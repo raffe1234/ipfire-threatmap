@@ -3,6 +3,7 @@ package main
 import (
 	_ "embed"
 	"encoding/json"
+	"fmt"
 	"log"
 	"net"
 	"net/http"
@@ -110,6 +111,17 @@ func (s *store) snapshot() snapshot {
 	return result
 }
 
+func parseSyslogPort(value string) (int, error) {
+	if value == "" {
+		return 1514, nil
+	}
+	port, err := strconv.ParseUint(value, 10, 16)
+	if err != nil || port == 0 {
+		return 0, fmt.Errorf("SYSLOG_PORT must be between 1 and 65535")
+	}
+	return int(port), nil
+}
+
 func main() {
 	allowed, err := netip.ParseAddr(os.Getenv("IPFIRE_IP"))
 	if err != nil {
@@ -119,7 +131,11 @@ func main() {
 	if wan == "" {
 		wan = "red0"
 	}
-	conn, err := net.ListenUDP("udp", &net.UDPAddr{Port: 1514})
+	syslogPort, err := parseSyslogPort(os.Getenv("SYSLOG_PORT"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	conn, err := net.ListenUDP("udp", &net.UDPAddr{Port: syslogPort})
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -155,6 +171,6 @@ func main() {
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'")
 		mux.ServeHTTP(w, r)
 	}), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8192}
-	log.Print("ThreatMap listening on UDP 1514 and HTTP 8098")
+	log.Printf("ThreatMap listening on UDP %d and HTTP 8098", syslogPort)
 	log.Fatal(server.ListenAndServe())
 }

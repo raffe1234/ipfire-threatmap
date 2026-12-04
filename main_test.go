@@ -39,3 +39,24 @@ func TestStoreBounded(t *testing.T) {
 		t.Fatalf("unexpected snapshot: %+v", got)
 	}
 }
+
+func TestParseSyslogPort(t *testing.T) {
+	for _, tc := range []struct {
+		value string
+		want  int
+		valid bool
+	}{
+		{"", 1514, true},
+		{"514", 514, true},
+		{"65535", 65535, true},
+		{"0", 0, false},
+		{"65536", 0, false},
+		{"-1", 0, false},
+		{"abc", 0, false},
+	} {
+		got, err := parseSyslogPort(tc.value)
+		if got != tc.want || (err == nil) != tc.valid {
+			t.Errorf("parseSyslogPort(%q) = %d, %v; want %d, valid=%v", tc.value, got, err, tc.want, tc.valid)
+		}
+	}
+}
