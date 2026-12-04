@@ -1,6 +1,6 @@
 # Development preview
 
-This is an initial receiver, not yet a geographic threat map. It has no external Go dependencies, no persistence, and only retains the last 100 matching packets. Its counters reset on restart. It accepts UDP syslog only from the configured firewall LAN IP (source address filtering is not authentication). It currently matches kernel/klogd DROP_INPUT and DROP_FORWARD records on the configured WAN interface (default red0). Other block types and Suricata alerts are not yet supported. Private/local IPs are filtered, but not every special-purpose IP range is excluded yet.
+This is an initial receiver, not yet a geographic threat map. It has no external Go dependencies, no persistence, and only retains the last 100 matching packets. Its counters reset on restart. It accepts UDP syslog only from the configured firewall LAN IP (source address filtering is not authentication). It currently matches kernel/klogd DROP_INPUT, DROP_FORWARD and DROP_HOSTILE records on the configured WAN interface (default red0). Both timestamped legacy syslog and compact forwarded messages such as `<4>kernel: DROP_INPUT ...` are accepted. Full RFC5424 parsing, other block types and Suricata alerts are not yet supported. Private/local IPs are filtered, but not every special-purpose IP range is excluded yet.
 
 ## Run on a trusted LAN
 

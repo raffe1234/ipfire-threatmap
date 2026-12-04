@@ -30,9 +30,22 @@ type event struct {
 
 // parse accepts a deliberately narrow set of IPFire inbound DROP records.
 func parse(line, wan string) (event, bool) {
+	// Forwarded BSD syslog can start with "<4>kernel:" rather than
+	// a timestamp and hostname. Remove only a valid leading PRI field.
+	if strings.HasPrefix(line, "<") {
+		end := strings.IndexByte(line, '>')
+		if end < 2 || end > 4 {
+			return event{}, false
+		}
+		priority, err := strconv.ParseUint(line[1:end], 10, 8)
+		if err != nil || priority > 191 {
+			return event{}, false
+		}
+		line = line[end+1:]
+	}
 	fields := strings.Fields(line)
 	for i, field := range fields {
-		if field != "DROP_INPUT" && field != "DROP_FORWARD" {
+		if field != "DROP_INPUT" && field != "DROP_FORWARD" && field != "DROP_HOSTILE" {
 			continue
 		}
 		if i == 0 || (fields[i-1] != "kernel:" && fields[i-1] != "klogd:") {

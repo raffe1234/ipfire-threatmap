@@ -60,3 +60,33 @@ func TestParseSyslogPort(t *testing.T) {
 		}
 	}
 }
+
+// sysklogd 2.7.2 forwards kernel records without a timestamp or hostname.
+// Addresses and MACs in these fixtures are reserved or synthetic.
+func TestParseForwardedSyslog(t *testing.T) {
+	for _, tc := range []struct {
+		name, line, wan, rule, source, protocol, port string
+		want                                          bool
+	}{
+		{"compact input", "<4>kernel: DROP_INPUT IN=red0 OUT= MAC=02:00:00:00:00:01:02:00:00:00:00:02:08:00 SRC=192.0.2.77 DST=198.51.100.10 LEN=40 TOS=0x00 PREC=0x00 TTL=240 ID=37902 PROTO=TCP SPT=48304 DPT=47960 WINDOW=1024 RES=0x00 SYN URGP=0", "red0", "DROP_INPUT", "192.0.2.77", "TCP", "47960", true},
+		{"compact hostile", "<4>kernel: DROP_HOSTILE IN=red0 OUT= SRC=203.0.113.12 DST=198.51.100.10 PROTO=TCP SPT=50434 DPT=8888", "red0", "DROP_HOSTILE", "203.0.113.12", "TCP", "8888", true},
+		{"compact forward", "<4>klogd: DROP_FORWARD IN=red0 OUT=green0 SRC=192.0.2.2 PROTO=UDP DPT=53", "red0", "DROP_FORWARD", "192.0.2.2", "UDP", "53", true},
+		{"legacy hostile", "<4>Dec 4 13:54:01 ipfire kernel: DROP_HOSTILE IN=red0 OUT= SRC=203.0.113.12 PROTO=TCP DPT=8888", "red0", "DROP_HOSTILE", "203.0.113.12", "TCP", "8888", true},
+		{"custom WAN", "<4>kernel: DROP_INPUT IN=ppp0 SRC=192.0.2.2 PROTO=ICMP", "ppp0", "DROP_INPUT", "192.0.2.2", "ICMP", "", true},
+		{"wrong interface", "<4>kernel: DROP_HOSTILE IN=green0 SRC=192.0.2.2 PROTO=TCP DPT=443", "red0", "", "", "", "", false},
+		{"private source", "<4>kernel: DROP_HOSTILE IN=red0 SRC=192.168.1.1 PROTO=TCP DPT=443", "red0", "", "", "", "", false},
+		{"other application", "<4>app: DROP_INPUT IN=red0 SRC=192.0.2.2 PROTO=TCP DPT=443", "red0", "", "", "", "", false},
+		{"invalid priority", "<192>kernel: DROP_INPUT IN=red0 SRC=192.0.2.2 PROTO=TCP DPT=443", "red0", "", "", "", "", false},
+		{"non-numeric priority", "<abc>kernel: DROP_INPUT IN=red0 SRC=192.0.2.2 PROTO=TCP DPT=443", "red0", "", "", "", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e, ok := parse(tc.line, tc.wan)
+			if ok != tc.want {
+				t.Fatalf("matched = %v; want %v", ok, tc.want)
+			}
+			if ok && (e.Rule != tc.rule || e.Source != tc.source || e.Protocol != tc.protocol || e.Port != tc.port) {
+				t.Fatalf("unexpected event: %+v", e)
+			}
+		})
+	}
+}
