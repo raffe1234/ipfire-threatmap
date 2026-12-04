@@ -18,3 +18,13 @@ jobs:
       - run: go vet ./...
       - run: go test -race ./...
       - run: docker build -t ipfire-threatmap:ci .
+      - run: docker build --target test -t ipfire-threatmap:ci-test .
+      - name: Verify native lookup against signed public database
+        run: |
+          curl --fail --location --retry 3 --max-time 180 https://location.ipfire.org/databases/1/location.db.xz -o /tmp/location.db.xz
+          xz -dc /tmp/location.db.xz > /tmp/location.db
+          chmod 644 /tmp/location.db
+          docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+            -e GEOIP_FILE=/location.db -v /tmp/location.db:/location.db:ro ipfire-threatmap:ci \
+            --check-geoip 8.8.8.8 2001:4860:4860::8888 | tee /tmp/location-result.json
+          jq -e '.geoip.verified and (.results["8.8.8.8"].asn > 0) and (.results["2001:4860:4860::8888"].asn > 0)' /tmp/location-result.json

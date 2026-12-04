@@ -21,11 +21,12 @@ var page []byte
 const capacity = 100
 
 type event struct {
-	Time     time.Time `json:"time"`
-	Rule     string    `json:"rule"`
-	Source   string    `json:"source"`
-	Protocol string    `json:"protocol"`
-	Port     string    `json:"port"`
+	Time     time.Time     `json:"time"`
+	Rule     string        `json:"rule"`
+	Source   string        `json:"source"`
+	Protocol string        `json:"protocol"`
+	Port     string        `json:"port"`
+	Location *locationInfo `json:"location,omitempty"`
 }
 
 // parse accepts a deliberately narrow set of IPFire inbound DROP records.
@@ -83,12 +84,13 @@ func parse(line, wan string) (event, bool) {
 				port = strconv.FormatUint(n, 10)
 			}
 		}
-		return event{time.Now().UTC(), field, src.String(), proto, port}, true
+		return event{Time: time.Now().UTC(), Rule: field, Source: src.String(), Protocol: proto, Port: port}, true
 	}
 	return event{}, false
 }
 
 type store struct {
+	geo      geoDatabase
 	mu       sync.Mutex
 	received uint64
 	total    uint64
@@ -96,13 +98,17 @@ type store struct {
 }
 
 type snapshot struct {
-	Received uint64  `json:"received"`
-	Total    uint64  `json:"total"`
-	Events   []event `json:"events"`
+	Received uint64    `json:"received"`
+	Total    uint64    `json:"total"`
+	Events   []event   `json:"events"`
+	GeoIP    geoStatus `json:"geoip"`
 }
 
 func (s *store) add(line, wan string) {
 	e, ok := parse(line, wan)
+	if ok && s.geo != nil {
+		e.Location = s.geo.Lookup(e.Source)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.received++
@@ -118,6 +124,9 @@ func (s *store) snapshot() snapshot {
 	defer s.mu.Unlock()
 	n := min(s.total, capacity)
 	result := snapshot{Received: s.received, Total: s.total, Events: make([]event, 0, n)}
+	if s.geo != nil {
+		result.GeoIP = s.geo.Status()
+	}
 	for i := uint64(0); i < n; i++ {
 		result.Events = append(result.Events, s.events[(s.total-1-i)%capacity])
 	}
@@ -136,6 +145,36 @@ func parseSyslogPort(value string) (int, error) {
 }
 
 func main() {
+	var geo geoDatabase
+	if path := os.Getenv("GEOIP_FILE"); path != "" {
+		var err error
+		geo, err = openGeoIP(path)
+		if err != nil {
+			log.Fatal(err)
+		}
+		defer geo.Close()
+		log.Printf("GeoIP enabled: IPFire Location, signature verified, database %s", geo.Status().Created)
+	}
+	if len(os.Args) > 1 {
+		if os.Args[1] != "--check-geoip" || geo == nil {
+			log.Fatal("Use --check-geoip [IP ...] with GEOIP_FILE set")
+		}
+		results := make(map[string]*locationInfo)
+		for _, ip := range os.Args[2:] {
+			result := geo.Lookup(ip)
+			if result == nil {
+				log.Fatalf("No GeoIP result for %q", ip)
+			}
+			results[ip] = result
+		}
+		if err := json.NewEncoder(os.Stdout).Encode(struct {
+			GeoIP   geoStatus                `json:"geoip"`
+			Results map[string]*locationInfo `json:"results"`
+		}{geo.Status(), results}); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	allowed, err := netip.ParseAddr(os.Getenv("IPFIRE_IP"))
 	if err != nil {
 		log.Fatal("Set IPFIRE_IP to the firewall's LAN IPv4 or IPv6 address")
@@ -153,7 +192,7 @@ func main() {
 		log.Fatal(err)
 	}
 	defer conn.Close()
-	s := &store{}
+	s := &store{geo: geo}
 	go func() {
 		buf := make([]byte, 8193)
 		for {
