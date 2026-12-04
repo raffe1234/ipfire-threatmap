@@ -22,7 +22,7 @@ CI runs gofmt, go vet, Go tests with the race detector, and a Docker build. Actu
 
 ## Optional native IPFire Location (004a)
 
-The Docker image dynamically links Debian's `libloc1t64` (LGPL-2.1-or-later). It includes the official public verification key from the Debian `location` package but not Python or the database. IPFire Location data is CC BY-SA 4.0 (IPFire Project, https://location.ipfire.org/). The Debian package copyright and license notices are retained in the runtime image. The corresponding library source is available from https://packages.debian.org/source/trixie/libloc; the shared library can be replaced by a compatible version. ThreatMap's own code remains MIT.
+The Docker image dynamically links libloc from IPFire's signed Debian package repository (minimum 0.9.19) (LGPL-2.1-or-later). It includes the official public verification key from the `location` package but not Python or the database. IPFire Location data is CC BY-SA 4.0 (IPFire Project, https://location.ipfire.org/). The library package copyright and license notices are retained in the runtime image. The corresponding library source is available from https://www.ipfire.org/location/install; the shared library can be replaced by a compatible version. ThreatMap's own code remains MIT.
 
 Download and decompress the official database outside the repository. Mount it read-only and set `GEOIP_FILE=/geoip/location.db`. Without this variable the application behaves as before. If set but the database cannot be opened or verified, startup fails explicitly. Do not edit or truncate a mapped file in place. Updates and hot reload are not implemented yet; replace the file outside the container and recreate the container to load it.
 
@@ -40,3 +40,11 @@ services:
 On QNAP installations with a pre-existing Qnet network, the same image can be built with `docker build --network=host -t ipfire-threatmap-threatmap .` if the build network cannot resolve Debian mirrors. Use the existing Qnet network and an unused static address; mount the database and set the environment variable as above. No changes to IPFire are required.
 
 Offline verification before deployment: run the image with `--network none`, a read-only database mount, `GEOIP_FILE`, and the argument `--check-geoip 8.8.8.8 2001:4860:4860::8888`. The command exits after printing database status and lookup results. Native tests run in the Docker `test` stage; pure Go tests can run without libloc. CI also checks a signed public database in the final image. Country/ASN data is approximate; a hostile database flag is distinct from the firewall's DROP_HOSTILE rule. The API adds optional `location` to matching events and `geoip` metadata to the snapshot.
+
+## Recent event display
+
+The dashboard shows 10 rows by default. Choose 10, 25, 50, or 100 rows; the preference is saved locally in the browser when local storage is available. The API, receiver counters and in-memory capacity of 100 events are unchanged.
+
+## libloc compatibility
+
+The Docker build requires libloc 0.9.19 or newer to avoid the known lookup backtracking defect in 0.9.18. The upstream IPFire APT repository is scoped to its published signing key, and the final image uses the same package version as the build stage. The CI smoke test still requires both IPv4 and IPv6 lookups from the signed database. See https://www.ipfire.org/location/install for upstream package and source information. Automatic database updates are not implemented yet.

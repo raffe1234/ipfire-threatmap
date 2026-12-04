@@ -1,6 +1,26 @@
 FROM golang:1.26-trixie AS build
 WORKDIR /src
-RUN apt-get update && apt-get install -y --no-install-recommends libloc-dev location && rm -rf /var/lib/apt/lists/*
+# Debian stable currently ships libloc 0.9.18, which has a known lookup bug.
+# Use IPFire's signed package repository (see https://www.ipfire.org/location/install).
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl gnupg \
+    && curl --fail --location --retry 3 --max-time 120 \
+       https://repo.ipfire.org/debian/libloc/master/E4D20FA6FAA108D54ABDFC6541836ADF9D5E2AD9.asc \
+       -o /usr/share/keyrings/libloc.asc \
+    && fingerprint="$(gpg --batch --show-keys --with-colons /usr/share/keyrings/libloc.asc | awk -F: '$1=="pub"{n++} $1=="fpr" && n==1 && !seen++{print $10} END{if(n!=1)exit 1}')" \
+    && test "$fingerprint" = E4D20FA6FAA108D54ABDFC6541836ADF9D5E2AD9 \
+    && echo 'deb [signed-by=/usr/share/keyrings/libloc.asc] https://repo.ipfire.org/debian/libloc/master trixie main' > /etc/apt/sources.list.d/libloc.list \
+    && apt-get update && apt-get install -y --no-install-recommends libloc-dev location \
+    && version="$(dpkg-query -W -f='${Version}' libloc-dev)" \
+    && dpkg --compare-versions "$version" ge 0.9.19 \
+    && for pkg in libloc1t64 libloc1; do \
+         if [ "$(dpkg-query -W -f='${db:Status-Status}' "$pkg" 2>/dev/null || true)" = installed ]; then \
+           runtime_version="$(dpkg-query -W -f='${Version}' "$pkg")"; \
+           if [ "$runtime_version" = "$version" ]; then printf '%s=%s\n' "$pkg" "$runtime_version" > /libloc-runtime-package; break; fi; \
+         fi; \
+       done \
+    && test -s /libloc-runtime-package \
+    && location --version \
+    && rm -rf /var/lib/apt/lists/*
 COPY go.mod *.go ./
 COPY web ./web
 RUN CGO_ENABLED=1 go build -tags libloc -trimpath -ldflags="-s -w" -o /threatmap .
@@ -9,7 +29,11 @@ FROM build AS test
 RUN test -z "$(gofmt -l .)" && go vet -tags libloc ./... && go test -race -tags libloc ./...
 
 FROM debian:trixie-slim
-RUN apt-get update && apt-get install -y --no-install-recommends libloc1t64 && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
+COPY --from=build /usr/share/keyrings/libloc.asc /usr/share/keyrings/libloc.asc
+COPY --from=build /etc/apt/sources.list.d/libloc.list /etc/apt/sources.list.d/libloc.list
+COPY --from=build /libloc-runtime-package /libloc-runtime-package
+RUN apt-get update && apt-get install -y --no-install-recommends "$(cat /libloc-runtime-package)" && rm -rf /var/lib/apt/lists/*
 COPY --from=build /threatmap /threatmap
 COPY --from=build /var/lib/location/signing-key.pem /var/lib/location/signing-key.pem
 USER 65532:65532
