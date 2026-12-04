@@ -17,6 +17,10 @@ jobs:
       - run: test -z "$(gofmt -l .)"
       - run: go vet ./...
       - run: go test -race ./...
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/map.test.cjs
       - run: docker build -t ipfire-threatmap:ci .
       - run: docker build --target test -t ipfire-threatmap:ci-test .
       - name: Verify native lookup against signed public database

@@ -1,6 +1,6 @@
 # Development preview
 
-This is an initial receiver, not yet a geographic threat map. It has no external Go module dependencies, no event persistence, and only retains the last 100 matching packets. Its counters reset on restart. It accepts UDP syslog only from the configured firewall LAN IP (source address filtering is not authentication). It currently matches kernel/klogd DROP_INPUT, DROP_FORWARD and DROP_HOSTILE records on the configured WAN interface (default red0). Both timestamped legacy syslog and compact forwarded messages such as `<4>kernel: DROP_INPUT ...` are accepted. Full RFC5424 parsing, other block types and Suricata alerts are not yet supported. Private/local IPs are filtered, but not every special-purpose IP range is excluded yet.
+This is a development-preview receiver and geographic threat map. It has no external Go module dependencies, no event persistence, and only retains the last 100 matching packets. Its counters reset on restart. It accepts UDP syslog only from the configured firewall LAN IP (source address filtering is not authentication). It currently matches kernel/klogd DROP_INPUT, DROP_FORWARD and DROP_HOSTILE records on the configured WAN interface (default red0). Both timestamped legacy syslog and compact forwarded messages such as `<4>kernel: DROP_INPUT ...` are accepted. Full RFC5424 parsing, other block types and Suricata alerts are not yet supported. Private/local IPs are filtered, but not every special-purpose IP range is excluded yet.
 
 ## Run on a trusted LAN
 
@@ -44,7 +44,7 @@ Offline verification before deployment: run the image with `--network none`, a r
 
 ## Recent event display
 
-The dashboard shows 10 rows by default. Choose 10, 25, 50, or 100 rows; the preference is saved locally in the browser when local storage is available. The API, receiver counters and in-memory capacity of 100 events are unchanged.
+The dashboard shows 10 rows by default. Choose 1, 3, 5, 10, 25, 50, or 100 rows; the preference is saved locally in the browser when local storage is available. The API, receiver counters and in-memory capacity of 100 events are unchanged.
 
 ## libloc compatibility
 
@@ -56,3 +56,7 @@ The Docker build requires libloc 0.9.19 or newer to avoid the known lookup backt
 Compose enables automatic updates by default and provides a named volume at `/data`. Direct `docker run` is opt-in (`GEOIP_AUTO_UPDATE=true`). The default managed file is `/data/location.db`; `GEOIP_FILE` can override it, but its parent directory must be writable by UID/GID 65532 and must not be a single-file bind mount. Keep the rest of the root filesystem read-only. Use one container per data volume. On NAS bind mounts, prepare a dedicated directory and set its ownership to 65532:65532 (do not change shared directory ownership). Seed it with a previously verified database if desired. Set `GEOIP_AUTO_UPDATE=false` for an entirely offline installation.
 
 The receiver starts immediately even when no database is available in automatic mode. A background check starts at launch and every `GEOIP_UPDATE_INTERVAL` (default `168h`; allowed `1h`–`720h`). Failures retry after an hour. Each check downloads the official HTTPS compressed database (no source IPs are sent), with time and size limits and a bounded xz decompressor. It opens and verifies a temporary candidate using libloc and the bundled key, rejects an older signed version, and atomically renames a newer candidate into place. The active database handle is swapped under a lock; existing enriched events remain unchanged. A failure keeps the last verified database. The database survives container recreation; check timestamps are in memory and a new check runs on startup. A missing or invalid existing file is reported and recovered by downloading, if possible. No Python, cron, extra container or per-IP network requests. Allow outbound HTTPS and DNS if automatic updates are enabled. Database data is CC BY-SA 4.0, IPFire Project.
+
+## Live world map (005)
+
+Choose a destination country in the dashboard. The choice, animation preference and table row limit are browser-local settings. The map highlights countries from the most recent 100 retained events independently of the visible table row count. New events from each two-second poll produce colored arcs, capped at 20 active arcs; the first snapshot is not replayed. Unknown locations are counted but not plotted. Use zoom controls and drag when zoomed, reset, or fullscreen (where supported). Reduced-motion preferences disable animations. The map needs no external requests. See [MAP-DATA.md](MAP-DATA.md) for map provenance and limitations. Run `node --test tests/map.test.cjs` for frontend logic tests.
