@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	_ "embed"
 	"encoding/json"
 	"fmt"
@@ -146,7 +147,25 @@ func parseSyslogPort(value string) (int, error) {
 
 func main() {
 	var geo geoDatabase
-	if path := os.Getenv("GEOIP_FILE"); path != "" {
+	path := os.Getenv("GEOIP_FILE")
+	auto, interval, err := updateConfig(os.Getenv("GEOIP_AUTO_UPDATE"), os.Getenv("GEOIP_UPDATE_INTERVAL"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	if len(os.Args) > 1 {
+		auto = false
+	} // The offline diagnostic never downloads.
+	if auto {
+		if path == "" {
+			path = "/data/location.db"
+		}
+		manager := newManagedGeo(path, interval, openGeoIP, downloadLocation)
+		geo = manager
+		ctx, cancel := context.WithCancel(context.Background())
+		defer manager.Close()
+		defer cancel()
+		go manager.run(ctx)
+	} else if path != "" {
 		var err error
 		geo, err = openGeoIP(path)
 		if err != nil {

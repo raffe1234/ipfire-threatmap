@@ -24,7 +24,7 @@ CI runs gofmt, go vet, Go tests with the race detector, and a Docker build. Actu
 
 The Docker image dynamically links libloc from IPFire's signed Debian package repository (minimum 0.9.19) (LGPL-2.1-or-later). It includes the official public verification key from the `location` package but not Python or the database. IPFire Location data is CC BY-SA 4.0 (IPFire Project, https://location.ipfire.org/). The library package copyright and license notices are retained in the runtime image. The corresponding library source is available from https://www.ipfire.org/location/install; the shared library can be replaced by a compatible version. ThreatMap's own code remains MIT.
 
-Download and decompress the official database outside the repository. Mount it read-only and set `GEOIP_FILE=/geoip/location.db`. Without this variable the application behaves as before. If set but the database cannot be opened or verified, startup fails explicitly. Do not edit or truncate a mapped file in place. Updates and hot reload are not implemented yet; replace the file outside the container and recreate the container to load it.
+Download and decompress the official database outside the repository. Mount it read-only and set `GEOIP_FILE=/geoip/location.db`. Without this variable and with automatic updates disabled the application behaves as before. If set but the database cannot be opened or verified, startup fails explicitly. Do not edit or truncate a mapped file in place. For this manual mode set GEOIP_AUTO_UPDATE=false; replace the file outside the container and recreate the container to load it.
 
 For normal Compose installations, add a local override file (do not commit paths specific to your machine):
 
@@ -32,6 +32,7 @@ For normal Compose installations, add a local override file (do not commit paths
 services:
   threatmap:
     environment:
+      GEOIP_AUTO_UPDATE: "false"
       GEOIP_FILE: /geoip/location.db
     volumes:
       - ./path-to-db/location.db:/geoip/location.db:ro
@@ -47,4 +48,11 @@ The dashboard shows 10 rows by default. Choose 10, 25, 50, or 100 rows; the pref
 
 ## libloc compatibility
 
-The Docker build requires libloc 0.9.19 or newer to avoid the known lookup backtracking defect in 0.9.18. The upstream IPFire APT repository is scoped to its published signing key, and the final image uses the same package version as the build stage. The CI smoke test still requires both IPv4 and IPv6 lookups from the signed database. See https://www.ipfire.org/location/install for upstream package and source information. Automatic database updates are not implemented yet.
+The Docker build requires libloc 0.9.19 or newer to avoid the known lookup backtracking defect in 0.9.18. The upstream IPFire APT repository is scoped to its published signing key, and the final image uses the same package version as the build stage. The CI smoke test still requires both IPv4 and IPv6 lookups from the signed database. See https://www.ipfire.org/location/install for upstream package and source information. Automatic updates are described below.
+
+
+## Automatic GeoIP updates (004b)
+
+Compose enables automatic updates by default and provides a named volume at `/data`. Direct `docker run` is opt-in (`GEOIP_AUTO_UPDATE=true`). The default managed file is `/data/location.db`; `GEOIP_FILE` can override it, but its parent directory must be writable by UID/GID 65532 and must not be a single-file bind mount. Keep the rest of the root filesystem read-only. Use one container per data volume. On NAS bind mounts, prepare a dedicated directory and set its ownership to 65532:65532 (do not change shared directory ownership). Seed it with a previously verified database if desired. Set `GEOIP_AUTO_UPDATE=false` for an entirely offline installation.
+
+The receiver starts immediately even when no database is available in automatic mode. A background check starts at launch and every `GEOIP_UPDATE_INTERVAL` (default `168h`; allowed `1h`–`720h`). Failures retry after an hour. Each check downloads the official HTTPS compressed database (no source IPs are sent), with time and size limits and a bounded xz decompressor. It opens and verifies a temporary candidate using libloc and the bundled key, rejects an older signed version, and atomically renames a newer candidate into place. The active database handle is swapped under a lock; existing enriched events remain unchanged. A failure keeps the last verified database. The database survives container recreation; check timestamps are in memory and a new check runs on startup. A missing or invalid existing file is reported and recovered by downloading, if possible. No Python, cron, extra container or per-IP network requests. Allow outbound HTTPS and DNS if automatic updates are enabled. Database data is CC BY-SA 4.0, IPFire Project.

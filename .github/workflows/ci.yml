@@ -28,3 +28,9 @@ jobs:
             -e GEOIP_FILE=/location.db -v /tmp/location.db:/location.db:ro ipfire-threatmap:ci \
             --check-geoip 8.8.8.8 2001:4860:4860::8888 | tee /tmp/location-result.json
           jq -e '.geoip.verified and (.results["8.8.8.8"].asn > 0) and (.results["2001:4860:4860::8888"].asn > 0)' /tmp/location-result.json
+      - name: Verify native managed database bootstrap and rejection
+        run: |
+          docker run --rm --network none \
+            -e THREATMAP_TEST_LOCATION_DB=/location.db \
+            -v /tmp/location.db:/location.db:ro ipfire-threatmap:ci-test \
+            go test -race -tags libloc -run '^TestNativeManagedBootstrap$' -v .

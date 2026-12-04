@@ -16,10 +16,11 @@ type locationInfo struct {
 }
 
 type geoStatus struct {
-	Enabled  bool   `json:"enabled"`
-	Provider string `json:"provider,omitempty"`
-	Created  string `json:"created,omitempty"`
-	Verified bool   `json:"verified"`
+	Enabled  bool          `json:"enabled"`
+	Provider string        `json:"provider,omitempty"`
+	Created  string        `json:"created,omitempty"`
+	Verified bool          `json:"verified"`
+	Updates  *updateStatus `json:"updates,omitempty"`
 }
 
 type geoDatabase interface {

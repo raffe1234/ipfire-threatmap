@@ -2,7 +2,7 @@ FROM golang:1.26-trixie AS build
 WORKDIR /src
 # Debian stable currently ships libloc 0.9.18, which has a known lookup bug.
 # Use IPFire's signed package repository (see https://www.ipfire.org/location/install).
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl gnupg \
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl gnupg xz-utils \
     && curl --fail --location --retry 3 --max-time 120 \
        https://repo.ipfire.org/debian/libloc/master/E4D20FA6FAA108D54ABDFC6541836ADF9D5E2AD9.asc \
        -o /usr/share/keyrings/libloc.asc \
@@ -29,13 +29,14 @@ FROM build AS test
 RUN test -z "$(gofmt -l .)" && go vet -tags libloc ./... && go test -race -tags libloc ./...
 
 FROM debian:trixie-slim
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates xz-utils && rm -rf /var/lib/apt/lists/*
 COPY --from=build /usr/share/keyrings/libloc.asc /usr/share/keyrings/libloc.asc
 COPY --from=build /etc/apt/sources.list.d/libloc.list /etc/apt/sources.list.d/libloc.list
 COPY --from=build /libloc-runtime-package /libloc-runtime-package
 RUN apt-get update && apt-get install -y --no-install-recommends "$(cat /libloc-runtime-package)" && rm -rf /var/lib/apt/lists/*
 COPY --from=build /threatmap /threatmap
 COPY --from=build /var/lib/location/signing-key.pem /var/lib/location/signing-key.pem
+RUN mkdir -p /data && chown 65532:65532 /data && chmod 0700 /data
 USER 65532:65532
 EXPOSE 1514/udp 8098/tcp
 ENTRYPOINT ["/threatmap"]

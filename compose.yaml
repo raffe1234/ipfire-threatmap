@@ -4,12 +4,19 @@ services:
     restart: unless-stopped
     environment:
       IPFIRE_IP: "${IPFIRE_IP:?Set IPFIRE_IP to the firewall LAN address}"
+      GEOIP_AUTO_UPDATE: "${GEOIP_AUTO_UPDATE:-true}"
+      GEOIP_UPDATE_INTERVAL: "${GEOIP_UPDATE_INTERVAL:-168h}"
       WAN_INTERFACE: "${WAN_INTERFACE:-red0}"
     ports:
       - "${NAS_IP:?Set NAS_IP to the server LAN address}:514:1514/udp"
       - "${NAS_IP}:8098:8098/tcp"
+    volumes:
+      - threatmap-data:/data
     read_only: true
     cap_drop:
       - ALL
     security_opt:
       - no-new-privileges:true
+
+volumes:
+  threatmap-data:
