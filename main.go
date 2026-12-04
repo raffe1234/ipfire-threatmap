@@ -1,0 +1,160 @@
+package main
+
+import (
+	_ "embed"
+	"encoding/json"
+	"log"
+	"net"
+	"net/http"
+	"net/netip"
+	"os"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+//go:embed web/index.html
+var page []byte
+
+const capacity = 100
+
+type event struct {
+	Time     time.Time `json:"time"`
+	Rule     string    `json:"rule"`
+	Source   string    `json:"source"`
+	Protocol string    `json:"protocol"`
+	Port     string    `json:"port"`
+}
+
+// parse accepts a deliberately narrow set of IPFire inbound DROP records.
+func parse(line, wan string) (event, bool) {
+	fields := strings.Fields(line)
+	for i, field := range fields {
+		if field != "DROP_INPUT" && field != "DROP_FORWARD" {
+			continue
+		}
+		if i == 0 || (fields[i-1] != "kernel:" && fields[i-1] != "klogd:") {
+			continue
+		}
+		kv := map[string]string{}
+		for _, f := range fields[i+1:] {
+			k, v, ok := strings.Cut(f, "=")
+			if ok {
+				if _, exists := kv[k]; !exists {
+					kv[k] = v
+				}
+			}
+		}
+		if kv["IN"] != wan {
+			return event{}, false
+		}
+		src, err := netip.ParseAddr(kv["SRC"])
+		if err != nil || !src.IsGlobalUnicast() || src.IsPrivate() || src.Zone() != "" {
+			return event{}, false
+		}
+		src = src.Unmap()
+		if !src.IsGlobalUnicast() || src.IsPrivate() {
+			return event{}, false
+		}
+		proto := kv["PROTO"]
+		switch proto {
+		case "TCP", "UDP", "ICMP", "ICMPv6", "ESP", "AH":
+		default:
+			proto = "OTHER"
+		}
+		port := ""
+		if proto == "TCP" || proto == "UDP" {
+			if n, err := strconv.ParseUint(kv["DPT"], 10, 16); err == nil {
+				port = strconv.FormatUint(n, 10)
+			}
+		}
+		return event{time.Now().UTC(), field, src.String(), proto, port}, true
+	}
+	return event{}, false
+}
+
+type store struct {
+	mu       sync.Mutex
+	received uint64
+	total    uint64
+	events   [capacity]event
+}
+
+type snapshot struct {
+	Received uint64  `json:"received"`
+	Total    uint64  `json:"total"`
+	Events   []event `json:"events"`
+}
+
+func (s *store) add(line, wan string) {
+	e, ok := parse(line, wan)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.received++
+	if !ok {
+		return
+	}
+	s.events[s.total%capacity] = e
+	s.total++
+}
+
+func (s *store) snapshot() snapshot {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := min(s.total, capacity)
+	result := snapshot{Received: s.received, Total: s.total, Events: make([]event, 0, n)}
+	for i := uint64(0); i < n; i++ {
+		result.Events = append(result.Events, s.events[(s.total-1-i)%capacity])
+	}
+	return result
+}
+
+func main() {
+	allowed, err := netip.ParseAddr(os.Getenv("IPFIRE_IP"))
+	if err != nil {
+		log.Fatal("Set IPFIRE_IP to the firewall's LAN IPv4 or IPv6 address")
+	}
+	wan := os.Getenv("WAN_INTERFACE")
+	if wan == "" {
+		wan = "red0"
+	}
+	conn, err := net.ListenUDP("udp", &net.UDPAddr{Port: 1514})
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer conn.Close()
+	s := &store{}
+	go func() {
+		buf := make([]byte, 8193)
+		for {
+			n, from, err := conn.ReadFromUDPAddrPort(buf)
+			if err != nil {
+				log.Fatal(err)
+			}
+			if from.Addr().Unmap() != allowed.Unmap() || n > 8192 {
+				continue
+			}
+			s.add(string(buf[:n]), wan)
+		}
+	}()
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Write(page)
+	})
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok\n")) })
+	mux.HandleFunc("GET /api/events", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		json.NewEncoder(w).Encode(s.snapshot())
+	})
+	server := &http.Server{Addr: ":8098", Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'")
+		mux.ServeHTTP(w, r)
+	}), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8192}
+	log.Print("ThreatMap listening on UDP 1514 and HTTP 8098")
+	log.Fatal(server.ListenAndServe())
+}
