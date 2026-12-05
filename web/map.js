@@ -92,11 +92,12 @@
     const stopMotion=startArcMotion(path,glow,dot,requestAnimationFrame.bind(window),cancelAnimationFrame.bind(window));
     const item={node:group,stopMotion,timer:setTimeout(()=>{removeArc(item);active=active.filter(x=>x!==item);},LIFETIME)};active.push(item);
   }
-  function update(events){
+  function update(events,fresh,reset=false){
     current=Array.isArray(events)?events:[];
     renderMarkers(current);
-    if(previous!==null && animate.checked && !motion.matches && destination()){
-      const fresh=freshEvents(previous,current).slice(-MAX_ARCS);for(const e of fresh)addArc(e);
+    if(reset)clearArcs();
+    if(!reset && previous!==null && animate.checked && !motion.matches && destination()){
+      const additions=(fresh??freshEvents(previous,current)).slice(-MAX_ARCS);for(const e of additions)addArc(e);
     }
     previous=current.slice();
   }

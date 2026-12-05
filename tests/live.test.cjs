@@ -1,0 +1,58 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {startLive}=require('../web/live.js');
+
+class FakeSource {
+  constructor(url){this.url=url;this.readyState=0;FakeSource.instance=this;}
+  addEventListener(name,fn){assert.equal(name,'snapshot-v1');this.receive=fn;}
+  open(){this.readyState=1;this.onopen();}
+  send(data){this.receive({data:JSON.stringify(data)});}
+  error(state){this.readyState=state;this.onerror();}
+  close(){this.readyState=2;this.closed=true;}
+}
+const snap=(total,events=[],received=total)=>({total,received,events});
+function setup(EventSource=FakeSource,fetch=()=>{throw Error('unexpected fetch')}){
+  const updates=[],statuses=[],timers=new Map();let id=0;
+  const stop=startLive({EventSource,fetch,schedule:(fn,delay)=>{timers.set(++id,{fn,delay});return id;},cancel:i=>timers.delete(i),apply:(data,meta)=>updates.push({data,...meta}),status:s=>statuses.push(s)});
+  return {stop,updates,statuses,timers};
+}
+
+test('initial snapshot, duplicate packets, counters and burst use sequence positions',()=>{
+  const {stop,updates,statuses,timers}=setup();const s=FakeSource.instance;
+  assert.equal(s.url,'/api/stream');s.open();
+  const packet={time:'same',source:'192.0.2.1'};
+  s.send(snap(1,[packet]));assert.equal(updates.at(-1).reset,true);assert.deepEqual(updates.at(-1).fresh,[]);
+  s.send(snap(2,[packet,packet]));assert.deepEqual(updates.at(-1).fresh,[packet]);
+  s.send(snap(2,[packet,packet],3));assert.equal(updates.at(-1).changed,false);assert.deepEqual(updates.at(-1).fresh,[]);
+  const recent=Array.from({length:100},(_,i)=>({port:i}));s.send(snap(150,recent));assert.deepEqual(updates.at(-1).fresh,recent.slice().reverse());
+  assert.equal(statuses.at(-1),'Live · Connected');assert.equal(timers.size,0);
+  stop();assert.equal(s.closed,true);
+});
+
+test('native reconnect and server restart establish a baseline without replay',()=>{
+  const {stop,updates,statuses}=setup();const s=FakeSource.instance;s.open();s.send(snap(10,[{}]));
+  s.error(0);assert.equal(statuses.at(-1),'Reconnecting…');s.open();s.send(snap(20,[{}]));assert.equal(updates.at(-1).reset,true);assert.deepEqual(updates.at(-1).fresh,[]);
+  s.send(snap(0));assert.equal(updates.at(-1).reset,true);assert.match(statuses.at(-1),/Waiting for IPFire logs/);
+  stop();
+});
+
+test('terminal SSE error switches to one polling loop and cleanup stops it',async()=>{
+  let requests=0;
+  const fetch=async(url)=>{assert.equal(url,'/api/events');requests++;return {ok:true,json:async()=>snap(4,[{}])};};
+  const {stop,updates,statuses,timers}=setup(FakeSource,fetch);const s=FakeSource.instance;s.open();s.send(snap(2,[{}]));s.error(2);
+  await new Promise(setImmediate);assert.equal(s.closed,true);assert.equal(requests,1);assert.equal(updates.at(-1).reset,true);assert.equal(statuses.at(-1),'Polling fallback');
+  assert.equal(timers.size,1);assert.equal([...timers.values()][0].delay,2000);stop();assert.equal(timers.size,0);
+});
+
+test('unsupported SSE falls back and aborts in-flight polling on cleanup',async()=>{
+  let signal;
+  const fetch=async(url,options)=>{signal=options.signal;return new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(Error('aborted')),{once:true}));};
+  const {stop,timers}=setup(null,fetch);assert.equal(signal.aborted,false);stop();assert.equal(signal.aborted,true);
+  await new Promise(setImmediate);assert.equal(timers.size,0);
+});
+
+test('invalid live snapshot resets the next valid baseline',()=>{
+  const {stop,updates,statuses}=setup();const s=FakeSource.instance;s.open();s.send(snap(1,[{}]));
+  s.receive({data:'not json'});assert.match(statuses.at(-1),/Invalid live snapshot/);
+  s.send(snap(2,[{},{}]));assert.equal(updates.at(-1).reset,true);assert.deepEqual(updates.at(-1).fresh,[]);stop();
+});

@@ -1,0 +1,61 @@
+/* One live transport per page. Reconnects always establish a new baseline. */
+(function () {
+  'use strict';
+  function startLive({EventSource, fetch, schedule, cancel, apply, status}) {
+    let source=null, timer=null, stopped=false, previous=null, controller=null;
+    function accept(data, mode) {
+      if(!data || !Number.isSafeInteger(data.total) || data.total<0 ||
+          !Number.isSafeInteger(data.received) || data.received<data.total || !Array.isArray(data.events)) {
+        throw Error('Invalid snapshot');
+      }
+      const reset=previous===null || data.total<previous.total || data.received<previous.received;
+      const count=reset?0:Math.min(data.total-previous.total,data.events.length);
+      const changed=reset || data.total!==previous.total;
+      previous=data;
+      apply(data,{reset,changed,fresh:data.events.slice(0,count).reverse()});
+      status(mode+(data.received?'':' · Waiting for IPFire logs'));
+    }
+    async function poll() {
+      if(stopped)return;
+      controller=new AbortController();
+      const timeout=schedule(()=>controller?.abort(),5000);
+      try {
+        const response=await fetch('/api/events',{cache:'no-store',signal:controller.signal});
+        if(!response.ok)throw Error('HTTP '+response.status);
+        const data=await response.json();
+        if(!stopped)accept(data,'Polling fallback');
+      } catch {
+        previous=null;
+        if(!stopped)status('Receiver unreachable · Retrying');
+      } finally {
+        cancel(timeout);controller=null;
+        if(!stopped)timer=schedule(poll,2000);
+      }
+    }
+    if(typeof EventSource==='function') {
+      source=new EventSource('/api/stream');
+      source.onopen=()=>{previous=null;};
+      source.addEventListener('snapshot-v1',e=>{
+        if(stopped)return;
+        try{accept(JSON.parse(e.data),'Live · Connected');}
+        catch{previous=null;status('Invalid live snapshot · Waiting for update');}
+      });
+      source.onerror=()=>{
+        if(stopped)return;
+        previous=null;
+        if(source.readyState===2){
+          source.close();source=null;
+          status('Live unavailable · Polling fallback');poll();
+        }else status('Reconnecting…');
+      };
+    } else { status('Polling fallback');poll(); }
+    return ()=>{
+      stopped=true;
+      if(source){source.close();source=null;}
+      if(timer!==null)cancel(timer);
+      controller?.abort();
+    };
+  }
+  if(typeof module!=='undefined' && module.exports){module.exports={startLive};return;}
+  window.threatMapLive=startLive;
+}());

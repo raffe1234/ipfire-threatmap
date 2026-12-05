@@ -25,6 +25,9 @@ var worldData []byte
 //go:embed web/map.js
 var mapScript []byte
 
+//go:embed web/live.js
+var liveScript []byte
+
 const capacity = 100
 
 type event struct {
@@ -127,13 +130,14 @@ func (s *store) add(line, wan string) {
 }
 
 func (s *store) snapshot() snapshot {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	result, _ := s.snapshotSince(snapshot{}, true)
+	return result
+}
+
+// snapshotLocked requires s.mu to be held by the caller.
+func (s *store) snapshotLocked(status geoStatus) snapshot {
 	n := min(s.total, capacity)
-	result := snapshot{Received: s.received, Total: s.total, Events: make([]event, 0, n)}
-	if s.geo != nil {
-		result.GeoIP = s.geo.Status()
-	}
+	result := snapshot{Received: s.received, Total: s.total, Events: make([]event, 0, n), GeoIP: status}
 	for i := uint64(0); i < n; i++ {
 		result.Events = append(result.Events, s.events[(s.total-1-i)%capacity])
 	}
@@ -231,12 +235,17 @@ func main() {
 			s.add(string(buf[:n]), wan)
 		}
 	}()
+	hub := newStreamHub(s, streamHeartbeat)
+	streamCtx, stopStream := context.WithCancel(context.Background())
+	defer stopStream()
+	go hub.run(streamCtx.Done())
 	mux := http.NewServeMux()
+	mux.Handle("GET /api/stream", hub)
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Write(page)
 	})
-	for path, asset := range map[string][]byte{"/assets/world-data.js": worldData, "/assets/map.js": mapScript} {
+	for path, asset := range map[string][]byte{"/assets/world-data.js": worldData, "/assets/map.js": mapScript, "/assets/live.js": liveScript} {
 		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 			w.Header().Set("Cache-Control", "no-cache")
