@@ -1,0 +1,220 @@
+// SPDX-FileCopyrightText: 2026 raffe1234
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"math/rand"
+	"net/http"
+	"net/netip"
+	"strconv"
+	"time"
+)
+
+// Demo state and the synthetic ring share store.mu. The mode cannot be switched
+// at runtime, and no demo process opens a UDP socket or GeoIP database.
+type demoState struct {
+	Paused     bool   `json:"paused"`
+	Speed      string `json:"speed"`
+	Country    string `json:"country"`
+	Generation uint64 `json:"generation"`
+}
+
+type demoCountry struct {
+	code, name, prefix string
+	asn                uint32
+}
+
+// RFC 5737 and RFC 3849 documentation addresses, RFC 6996 private-use ASNs.
+// Countries and organizations are entirely fictional associations.
+var demoCountries = []demoCountry{
+	{"US", "United States", "192.0.2.0/28", 64512},
+	{"DE", "Germany", "192.0.2.16/28", 64513},
+	{"BR", "Brazil", "198.51.100.0/28", 64514},
+	{"JP", "Japan", "198.51.100.16/28", 64515},
+	{"AU", "Australia", "203.0.113.0/28", 64516},
+	{"ZA", "South Africa", "203.0.113.16/28", 64517},
+	{"FR", "France", "2001:db8:1::/64", 64518},
+	{"PL", "Poland", "2001:db8:2::/64", 64519},
+}
+
+func demoConfig(value string) (bool, error) {
+	if value == "" {
+		return false, nil
+	}
+	enabled, err := strconv.ParseBool(value)
+	if err != nil {
+		return false, fmt.Errorf("DEMO_MODE must be true or false")
+	}
+	return enabled, nil
+}
+
+func newDemoStore() *store { return &store{demo: &demoState{Speed: "normal"}} }
+
+func demoRate(speed string) (time.Duration, int) {
+	switch speed {
+	case "slow":
+		return 3 * time.Second, 1
+	case "fast":
+		return 200 * time.Millisecond, 1
+	case "burst":
+		return 200 * time.Millisecond, 5
+	default:
+		return time.Second, 1
+	}
+}
+
+func (s *store) runDemo(ctx context.Context) {
+	rng := rand.New(rand.NewSource(time.Now().UnixNano()))
+	ticker := time.NewTicker(200 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case now := <-ticker.C:
+			s.demoTick(rng, now)
+		}
+	}
+}
+
+func (s *store) demoTick(rng *rand.Rand, now time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.demo == nil || s.demo.Paused || now.Before(s.nextDemo) {
+		return
+	}
+	interval, n := demoRate(s.demo.Speed)
+	s.nextDemo = now.Add(interval)
+	for i := 0; i < n; i++ {
+		s.received++
+		if rng.Intn(5) == 0 {
+			continue
+		} // simulate unmatched messages too
+		c := demoCountries[rng.Intn(len(demoCountries))]
+		if s.demo.Country != "" {
+			for _, candidate := range demoCountries {
+				if candidate.code == s.demo.Country {
+					c = candidate
+					break
+				}
+			}
+		}
+		addr := demoAddress(c, rng.Intn(6)+1)
+		rule := "DROP_INPUT"
+		switch rng.Intn(5) {
+		case 0:
+			rule = "DROP_HOSTILE"
+		case 1:
+			rule = "DROP_FORWARD"
+		}
+		proto := "TCP"
+		ports := []string{"22", "23", "80", "443", "3389", "8080"}
+		port := ports[rng.Intn(len(ports))]
+		switch rng.Intn(8) {
+		case 0, 1:
+			proto = "UDP"
+			port = []string{"53", "123", "500"}[rng.Intn(3)]
+		case 2:
+			proto = "ICMP"
+			if c.asn >= 64518 {
+				proto = "ICMPv6"
+			}
+			port = ""
+		}
+		loc := &locationInfo{Country: c.code, CountryName: c.name, ASN: c.asn, Org: "Demo Network " + c.code, Network: c.prefix, Hostile: rng.Intn(5) == 0, Anycast: rng.Intn(12) == 0, Proxy: rng.Intn(10) == 0}
+		// Occasionally omit mapping metadata to exercise unknown-country handling.
+		if s.demo.Country == "" && rng.Intn(12) == 0 {
+			loc = nil
+		}
+		e := event{Time: now.UTC(), Rule: rule, Source: addr, Protocol: proto, Port: port, Location: loc}
+		s.events[s.total%capacity] = e
+		s.total++
+	}
+}
+
+func demoAddress(c demoCountry, host int) string {
+	addr := netip.MustParsePrefix(c.prefix).Addr()
+	for i := 0; i < host; i++ {
+		addr = addr.Next()
+	}
+	return addr.String()
+}
+
+type demoCommand struct {
+	Action string `json:"action"`
+	Value  string `json:"value,omitempty"`
+}
+
+func (s *store) controlDemo(cmd demoCommand) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.demo == nil {
+		return false
+	}
+	switch cmd.Action {
+	case "pause", "resume", "reset":
+		if cmd.Value != "" {
+			return false
+		}
+		switch cmd.Action {
+		case "pause":
+			s.demo.Paused = true
+		case "resume":
+			s.demo.Paused = false
+		case "reset":
+			s.received = 0
+			s.total = 0
+			s.events = [capacity]event{}
+			s.demo.Generation++
+		}
+	case "speed":
+		switch cmd.Value {
+		case "slow", "normal", "fast", "burst":
+			s.demo.Speed = cmd.Value
+		default:
+			return false
+		}
+	case "country":
+		valid := cmd.Value == ""
+		for _, c := range demoCountries {
+			if c.code == cmd.Value {
+				valid = true
+				break
+			}
+		}
+		if !valid {
+			return false
+		}
+		s.demo.Country = cmd.Value
+	default:
+		return false
+	}
+	s.nextDemo = time.Time{}
+	return true
+}
+
+func (s *store) demoHandler() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		// Non-simple custom header prevents cross-origin browser form submissions;
+		// no CORS headers are sent. Controls are shared on the trusted LAN.
+		if r.Header.Get("X-ThreatMap-Demo") != "1" {
+			http.Error(w, "Demo control header required", http.StatusForbidden)
+			return
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, 512)
+		decoder := json.NewDecoder(r.Body)
+		decoder.DisallowUnknownFields()
+		var cmd demoCommand
+		if decoder.Decode(&cmd) != nil || decoder.Decode(new(any)) != io.EOF || !s.controlDemo(cmd) {
+			http.Error(w, "Invalid demo command", http.StatusBadRequest)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+}

@@ -12,6 +12,19 @@ Lightweight, real-time dashboard for blocked inbound packets reported by an IPFi
 - Server-Sent Events with polling fallback; no external frontend dependencies or per-IP lookup requests.
 - Recent statistics, top countries, source IPs, ASNs, networks, destination ports and rules; filterable packet table and details.
 
+- Dedicated demo mode with fictional traffic and shared pause, speed, country and reset controls.
+
+## Try the demo (no firewall or GeoIP database required)
+
+```sh
+docker build -t ipfire-threatmap:demo .
+docker run --rm --name threatmap-demo --read-only --cap-drop ALL \
+  --security-opt no-new-privileges:true -e DEMO_MODE=true \
+  -p 127.0.0.1:8099:8098 ipfire-threatmap:demo
+```
+
+Open <http://localhost:8099> on the Docker host. For a remote NAS, bind port 8099 to the host's trusted LAN address instead of `127.0.0.1`, or use an SSH tunnel. Do not mount the live data volume or pass the live `.env` file. The demo can run alongside a real instance on a different host port. No UDP port is opened in demo mode and no external database is used. It generates only in-memory synthetic data, not actual network traffic. All viewers of one demo share the controls; resetting affects only that demo instance. `DEMO_MODE` is off by default and cannot be changed through the UI. The UI remains unauthenticated; keep it on a trusted LAN.
+
 ## Quick start (Docker Compose)
 
 Install Docker and Docker Compose on a trusted LAN host, with UDP port 514 and TCP port 8098 available. Docker builds need access to the base images and IPFire's signed package repository. Set the actual LAN addresses in place of these examples:

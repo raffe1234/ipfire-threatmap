@@ -2,6 +2,13 @@
 
 Development patch numbers are milestones, not semantic versions or published release tags.
 
+## Patch 008
+
+- Add an isolated, opt-in demo process with documentation IP addresses, private-use ASNs and explicitly fictional location metadata; no UDP listener or GeoIP access.
+- Demonstrate the existing map, packet details, statistics, SSE and polling using synthetic snapshots.
+- Add shared pause/resume, four bounded speeds, source-country selection and reset controls; publish state changes and reset generations over the existing stream.
+- Add demo startup instructions and automated isolation/control tests. Live API snapshots retain their existing fields.
+
 ## Patch 007-license
 
 - License project-owned code under AGPL-3.0-or-later; preserve the historical MIT notice and third-party data licenses.

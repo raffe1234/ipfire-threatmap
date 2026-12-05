@@ -32,6 +32,25 @@ jobs:
           done
           test ! -e /tmp/threatmap-source/.env
           test ! -e /tmp/threatmap-source/.git
+      - name: Verify isolated demo startup and controls
+        run: |
+          id=$(docker run -d --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+            -e DEMO_MODE=true -e GEOIP_FILE=/nonexistent -e GEOIP_AUTO_UPDATE=true \
+            -e IPFIRE_IP=invalid -e SYSLOG_PORT=invalid \
+            -p 127.0.0.1::8098 ipfire-threatmap:ci)
+          trap 'docker logs "$id"; docker rm -f "$id"' EXIT
+          base="http://$(docker port "$id" 8098/tcp)"
+          curl -fsS --retry 10 --retry-connrefused --retry-delay 1 "$base/healthz"
+          control() { curl -fsS -X POST -H 'X-ThreatMap-Demo: 1' -H 'Content-Type: application/json' -d "$1" "$base/api/demo/control"; }
+          control '{"action":"speed","value":"burst"}'
+          for i in $(seq 1 10); do
+            if curl -fsS "$base/api/events" | jq -e '.demo.speed == "burst" and (.geoip.enabled | not) and .total > 0'; then break; fi
+            sleep 1
+          done
+          curl -fsS "$base/api/events" | jq -e '.demo.speed == "burst" and (.geoip.enabled | not) and .total > 0'
+          control '{"action":"pause"}'
+          control '{"action":"reset"}'
+          curl -fsS "$base/api/events" | jq -e '.demo.paused and .demo.generation == 1 and .total == 0 and .received == 0 and (.events | length == 0)'
       - run: docker build --target test -t ipfire-threatmap:ci-test .
       - name: Verify native lookup against signed public database
         run: |

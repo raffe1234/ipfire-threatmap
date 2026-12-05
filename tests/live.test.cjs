@@ -59,3 +59,12 @@ test('invalid live snapshot resets the next valid baseline',()=>{
   s.receive({data:'not json'});assert.match(statuses.at(-1),/Invalid live snapshot/);
   s.send(snap(2,[{},{}]));assert.equal(updates.at(-1).reset,true);assert.deepEqual(updates.at(-1).fresh,[]);stop();
 });
+
+test('demo state updates and generation resets are recognized even after counters catch up',()=>{
+  const {stop,updates,statuses}=setup();const s=FakeSource.instance;s.open();
+  const demo=(total,generation,paused=false)=>({...snap(total,[{}]),demo:{generation,paused,speed:'normal',country:''}});
+  s.send(demo(2,0));assert.equal(statuses.at(-1),'Live · Connected · Demo running');
+  s.send(demo(2,0,true));assert.equal(updates.at(-1).changed,false);assert.match(statuses.at(-1),/Demo paused/);
+  s.send(demo(4,1));assert.equal(updates.at(-1).reset,true);assert.deepEqual(updates.at(-1).fresh,[]);
+  s.send(snap(5,[{}]));assert.equal(updates.at(-1).reset,true);stop();
+});

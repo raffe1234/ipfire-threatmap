@@ -147,7 +147,7 @@ func (s *store) snapshotSince(previous snapshot, force bool) (snapshot, bool) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if !force && s.received == previous.Received && s.total == previous.Total && reflect.DeepEqual(status, previous.GeoIP) {
+	if !force && s.received == previous.Received && s.total == previous.Total && reflect.DeepEqual(status, previous.GeoIP) && reflect.DeepEqual(s.demo, previous.Demo) {
 		return snapshot{}, false
 	}
 	return s.snapshotLocked(status), true

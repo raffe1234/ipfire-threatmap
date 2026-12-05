@@ -11,12 +11,12 @@
           !Number.isSafeInteger(data.received) || data.received<data.total || !Array.isArray(data.events)) {
         throw Error('Invalid snapshot');
       }
-      const reset=previous===null || data.total<previous.total || data.received<previous.received;
+      const reset=previous===null || data.total<previous.total || data.received<previous.received || Boolean(data.demo)!==Boolean(previous.demo) || data.demo?.generation!==previous.demo?.generation;
       const count=reset?0:Math.min(data.total-previous.total,data.events.length);
       const changed=reset || data.total!==previous.total;
       previous=data;
       apply(data,{reset,changed,fresh:data.events.slice(0,count).reverse()});
-      status(mode+(data.received?'':' · Waiting for IPFire logs'));
+      status(mode+(data.demo?(data.demo.paused?' · Demo paused':' · Demo running'):(data.received?'':' · Waiting for IPFire logs')));
     }
     async function poll() {
       if(stopped)return;
