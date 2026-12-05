@@ -1,0 +1,45 @@
+# Changelog
+
+Development patch numbers are milestones, not semantic versions or published release tags.
+
+## Unreleased — patch 007
+
+- Add recent-snapshot statistics and top-five lists for countries, source IPs, ASNs/organizations, networks, destination ports and firewall rules.
+- Show distinct source IPs, distinct known countries and packets without country information.
+- Add table-only filters for country, rule, protocol and destination port; packet details and rule colors.
+- Clarify startup counters versus the last 100 retained packets; keep the map and live transport unchanged.
+- Expand README and start this changelog. License unchanged.
+
+## Patch 006 — 2026-12-05
+
+- Add Server-Sent Events with bounded clients, coalesced snapshots, heartbeats, reconnect and JSON polling fallback.
+- Preserve the existing JSON endpoint, map settings and signed database updates.
+
+## Patch 005 / 005-fix — 2026-12-04
+
+- Add local Natural Earth world map, selectable destination, zoom, pan, fullscreen, animation and reduced-motion support.
+- Add 1/3/5 row options and correct source-to-destination animation timing.
+
+## Patch 004b
+
+- Add automatic signed IPFire Location database updates, bounded downloads, atomic replacement and recovery using a persistent data directory.
+
+## Patch 004a / 004a-fix
+
+- Integrate native IPFire Location (libloc) with signature verification, country, ASN, organization, prefix and flags.
+- Use IPFire's signed package repository with libloc >= 0.9.19 and matching build/runtime library versions; retain IPv4/IPv6 lookup tests.
+- Add persistent table row preferences and improve table layout.
+
+## Patch 003
+
+- Accept compact forwarded syslog with a leading PRI field and support DROP_HOSTILE; add parser regression tests.
+
+## Patch 002
+
+- Make the syslog UDP port configurable, with default 1514 and port validation.
+
+## Patch 001
+
+- Initial Go UDP syslog receiver, bounded recent-event buffer, HTTP dashboard and CI.
+
+The proposed DB-IP patch 004 was never applied; IPFire Location was selected instead.

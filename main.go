@@ -28,6 +28,9 @@ var mapScript []byte
 //go:embed web/live.js
 var liveScript []byte
 
+//go:embed web/stats.js
+var statsScript []byte
+
 const capacity = 100
 
 type event struct {
@@ -245,7 +248,7 @@ func main() {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Write(page)
 	})
-	for path, asset := range map[string][]byte{"/assets/world-data.js": worldData, "/assets/map.js": mapScript, "/assets/live.js": liveScript} {
+	for path, asset := range map[string][]byte{"/assets/world-data.js": worldData, "/assets/map.js": mapScript, "/assets/live.js": liveScript, "/assets/stats.js": statsScript} {
 		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 			w.Header().Set("Cache-Control", "no-cache")
