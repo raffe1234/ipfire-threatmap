@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 raffe1234
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 /* One live transport per page. Reconnects always establish a new baseline. */
 (function () {
   'use strict';

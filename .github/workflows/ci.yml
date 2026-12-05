@@ -22,6 +22,16 @@ jobs:
           node-version: '22'
       - run: node --test tests/*.test.cjs
       - run: docker build -t ipfire-threatmap:ci .
+      - name: Verify packaged project source
+        run: |
+          docker run --rm --entrypoint /bin/cat ipfire-threatmap:ci /usr/share/threatmap/source.tar.gz > /tmp/threatmap-source.tar.gz
+          mkdir /tmp/threatmap-source
+          tar -xzf /tmp/threatmap-source.tar.gz -C /tmp/threatmap-source
+          git ls-files -z | while IFS= read -r -d '' file; do
+            cmp "$file" "/tmp/threatmap-source/$file" || exit 1
+          done
+          test ! -e /tmp/threatmap-source/.env
+          test ! -e /tmp/threatmap-source/.git
       - run: docker build --target test -t ipfire-threatmap:ci-test .
       - name: Verify native lookup against signed public database
         run: |

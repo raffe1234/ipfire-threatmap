@@ -22,19 +22,29 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
     && location --version \
     && rm -rf /var/lib/apt/lists/*
 COPY go.mod *.go ./
-COPY web ./web
+COPY web/index.html web/world-data.js web/map.js web/live.js web/stats.js ./web/
+COPY LICENSE README.md CHANGELOG.md Dockerfile compose.yaml .dockerignore .gitignore ./
+COPY docs/DEVELOPMENT.md docs/MAP-DATA.md docs/LICENSES.md docs/MIT-THROUGH-007.txt ./docs/
+COPY tests/live.test.cjs tests/map.test.cjs tests/stats.test.cjs ./tests/
+COPY .github/workflows/ci.yml ./.github/workflows/
+# Archive only the project source/build files; never include .env, .git or runtime data.
+RUN tar -czf /threatmap-source.tar.gz go.mod *.go web LICENSE README.md CHANGELOG.md Dockerfile compose.yaml .dockerignore .gitignore docs tests .github/workflows/ci.yml
 RUN CGO_ENABLED=1 go build -tags libloc -trimpath -ldflags="-s -w" -o /threatmap .
 
 FROM build AS test
 RUN test -z "$(gofmt -l .)" && go vet -tags libloc ./... && go test -race -tags libloc ./...
 
 FROM debian:trixie-slim
+LABEL org.opencontainers.image.licenses="AGPL-3.0-or-later" \
+      org.opencontainers.image.source="https://github.com/raffe1234/ipfire-threatmap"
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates xz-utils && rm -rf /var/lib/apt/lists/*
 COPY --from=build /usr/share/keyrings/libloc.asc /usr/share/keyrings/libloc.asc
 COPY --from=build /etc/apt/sources.list.d/libloc.list /etc/apt/sources.list.d/libloc.list
 COPY --from=build /libloc-runtime-package /libloc-runtime-package
 RUN apt-get update && apt-get install -y --no-install-recommends "$(cat /libloc-runtime-package)" && rm -rf /var/lib/apt/lists/*
 COPY --from=build /threatmap /threatmap
+COPY --from=build /threatmap-source.tar.gz /usr/share/threatmap/source.tar.gz
+COPY --from=build /src/LICENSE /usr/share/threatmap/LICENSE
 COPY --from=build /var/lib/location/signing-key.pem /var/lib/location/signing-key.pem
 RUN mkdir -p /data && chown 65532:65532 /data && chmod 0700 /data
 USER 65532:65532

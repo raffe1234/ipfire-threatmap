@@ -2,7 +2,12 @@
 
 Development patch numbers are milestones, not semantic versions or published release tags.
 
-## Unreleased — patch 007
+## Patch 007-license
+
+- License project-owned code under AGPL-3.0-or-later; preserve the historical MIT notice and third-party data licenses.
+- Add a dashboard source link and package a build-time project source archive in the Docker image.
+
+## Patch 007
 
 - Add recent-snapshot statistics and top-five lists for countries, source IPs, ASNs/organizations, networks, destination ports and firewall rules.
 - Show distinct source IPs, distinct known countries and packets without country information.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 raffe1234
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
 package main
 
 import (
@@ -244,6 +247,7 @@ func main() {
 	go hub.run(streamCtx.Done())
 	mux := http.NewServeMux()
 	mux.Handle("GET /api/stream", hub)
+	mux.Handle("GET /source", sourceHandler("/usr/share/threatmap/source.tar.gz"))
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Write(page)
