@@ -1,0 +1,272 @@
+// SPDX-FileCopyrightText: 2026 raffe1234
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//go:build cgo
+
+package main
+
+import (
+	"encoding/json"
+	"math/rand"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+	"time"
+)
+
+func histEvent(t time.Time) event {
+	return event{Time: t.UTC(), Rule: "DROP_INPUT", Source: "192.0.2.1", Protocol: "TCP", Port: "443", Location: &locationInfo{Country: "SE", ASN: 64512}}
+}
+func testHistCfg(t *testing.T) historyConfig {
+	return historyConfig{dir: t.TempDir(), days: 7, maxRows: 250000}
+}
+func testDB(t *testing.T, c historyConfig) *sqliteHistory {
+	t.Helper()
+	d, err := openHistoryDB(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d.(*sqliteHistory)
+}
+func mustWrite(t *testing.T, d historyDB, e []event, now time.Time) {
+	t.Helper()
+	if err := d.write(e, now); err != nil {
+		t.Fatal(err)
+	}
+}
+func mustReport(t *testing.T, d historyDB, now time.Time, p string) historyReport {
+	t.Helper()
+	r, err := d.report(now, historyPeriods[p])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+func TestHistoryConfig(t *testing.T) {
+	m := map[string]string{}
+	get := func(k string) string { return m[k] }
+	c, on, err := readHistoryConfig(get, false)
+	if err != nil || on || c.days != 7 || c.maxRows != 250000 {
+		t.Fatal(c, on, err)
+	}
+	m["HISTORY_ENABLED"] = "true"
+	c, on, err = readHistoryConfig(get, true)
+	if err != nil || !on || c.path() != "/history/demo.sqlite3" {
+		t.Fatal(c, on, err)
+	}
+	for _, k := range []string{"RETENTION_DAYS", "HISTORY_MAX_ROWS"} {
+		m[k] = "0"
+		if _, _, err := readHistoryConfig(get, false); err == nil {
+			t.Fatal(k)
+		}
+		delete(m, k)
+	}
+	m["HISTORY_ENABLED"] = "yes"
+	if _, _, err := readHistoryConfig(get, false); err == nil {
+		t.Fatal("accepted invalid bool")
+	}
+}
+func TestHistoryPersistencePeriodsAndRetention(t *testing.T) {
+	c := testHistCfg(t)
+	d := testDB(t, c)
+	now := time.Now().UTC().Truncate(time.Second)
+	mustWrite(t, d, []event{histEvent(now.Add(-8 * 24 * time.Hour)), histEvent(now.Add(-6 * 24 * time.Hour)), histEvent(now.Add(-23 * time.Hour)), histEvent(now.Add(-59 * time.Minute)), histEvent(now)}, now)
+	for _, v := range []struct {
+		p string
+		n int64
+		b int
+	}{{"1h", 2, 12}, {"24h", 3, 24}, {"7d", 4, 28}, {"30d", 4, 30}} {
+		r := mustReport(t, d, now, v.p)
+		if r.Total != v.n || r.Stored != 4 || len(r.Buckets) != v.b || int64(len(r.Recent)) != v.n {
+			t.Fatalf("%s: %+v", v.p, r)
+		}
+		sum := int64(0)
+		for _, b := range r.Buckets {
+			sum += b.Count
+		}
+		if sum != r.Total {
+			t.Fatal(sum, r.Total)
+		}
+	}
+	if err := d.close(); err != nil {
+		t.Fatal(err)
+	}
+	d = testDB(t, c)
+	defer d.close()
+	if r := mustReport(t, d, now, "7d"); r.Total != 4 || r.Recent[0].Source != "192.0.2.1" {
+		t.Fatal(r)
+	}
+	mustWrite(t, d, nil, now.Add(8*24*time.Hour))
+	if r := mustReport(t, d, now.Add(8*24*time.Hour), "30d"); r.Stored != 0 {
+		t.Fatal(r)
+	}
+}
+func TestHistoryRowLimitAndMode(t *testing.T) {
+	c := testHistCfg(t)
+	c.maxRows = 3
+	d := testDB(t, c)
+	now := time.Now().UTC()
+	es := []event{}
+	for i := 0; i < 7; i++ {
+		e := histEvent(now.Add(time.Duration(i-7) * time.Second))
+		e.Port = string(rune('1' + i))
+		es = append(es, e)
+	}
+	mustWrite(t, d, es[:5], now)
+	mustWrite(t, d, es[5:], now)
+	r := mustReport(t, d, now, "1h")
+	if r.Stored != 3 || r.Recent[0].Port != "7" || r.Recent[2].Port != "5" {
+		t.Fatal(r)
+	}
+	if err := d.close(); err != nil {
+		t.Fatal(err)
+	}
+	demo := c
+	demo.demo = true
+	dd := testDB(t, demo)
+	if r := mustReport(t, dd, now, "1h"); r.Stored != 0 {
+		t.Fatal(r)
+	}
+	dd.close()
+	if err := os.Remove(demo.path()); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(c.path(), demo.path()); err != nil {
+		t.Fatal(err)
+	}
+	if d, err := openHistoryDB(demo); err == nil {
+		d.close()
+		t.Fatal("accepted live database as demo")
+	}
+}
+func TestHistoryLockedFullCorrupt(t *testing.T) {
+	c := testHistCfg(t)
+	d := testDB(t, c)
+	defer d.close()
+	now := time.Now().UTC()
+	mustWrite(t, d, []event{histEvent(now)}, now)
+	lock := testDB(t, c)
+	defer lock.close()
+	if err := lock.exec("BEGIN IMMEDIATE"); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.write([]event{histEvent(now)}, now); err == nil {
+		t.Fatal("expected locked DB error")
+	}
+	if err := lock.exec("ROLLBACK"); err != nil {
+		t.Fatal(err)
+	}
+	mustWrite(t, d, []event{histEvent(now)}, now)
+	if err := d.exec("PRAGMA max_page_count=1"); err != nil {
+		t.Fatal(err)
+	}
+	many := make([]event, 200)
+	for i := range many {
+		many[i] = histEvent(now)
+		many[i].Location.Org = strings.Repeat("x", 4000)
+	}
+	if err := d.write(many, now); err == nil {
+		t.Fatal("expected SQLITE_FULL")
+	}
+	if r := mustReport(t, d, now, "1h"); r.Stored != 2 {
+		t.Fatal("partial batch", r.Stored)
+	}
+	if err := d.exec("PRAGMA max_page_count=65536"); err != nil {
+		t.Fatal(err)
+	}
+	mustWrite(t, d, []event{histEvent(now)}, now)
+	corrupt := testHistCfg(t)
+	if err := os.WriteFile(corrupt.path(), []byte("not a database"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if db, err := openHistoryDB(corrupt); err == nil {
+		db.close()
+		t.Fatal("accepted corrupt database")
+	}
+}
+func TestHistoryQueueAndHandler(t *testing.T) {
+	c := testHistCfg(t)
+	h, err := startHistory(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Freeze DB operations, saturate the bounded queue without blocking ingestion.
+	h.mu.Lock()
+	for i := 0; i < 5000; i++ {
+		h.offer(histEvent(time.Now()))
+	}
+	if h.dropped.Load() == 0 || h.pending.Load() > historyQueue+historyBatch {
+		t.Fatal(h.dropped.Load(), h.pending.Load())
+	}
+	h.mu.Unlock()
+	h.close()
+	if h.pending.Load() != 0 {
+		t.Fatal("undrained", h.pending.Load())
+	}
+	d := testDB(t, c)
+	defer d.close()
+	r := mustReport(t, d, time.Now(), "1h")
+	if r.Stored+int64(h.dropped.Load()) != 5000 {
+		t.Fatal(r.Stored, h.dropped.Load())
+	}
+	var off *history
+	w := httptest.NewRecorder()
+	off.handler().ServeHTTP(w, httptest.NewRequest("GET", "/api/history?period=1h", nil))
+	var status historyReport
+	if err := json.Unmarshal(w.Body.Bytes(), &status); err != nil || status.Enabled || w.Code != 200 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	w = httptest.NewRecorder()
+	off.handler().ServeHTTP(w, httptest.NewRequest("GET", "/api/history?period=bad", nil))
+	if w.Code != 400 {
+		t.Fatal(w.Code)
+	}
+}
+func TestHistoryLiveAndDemoProducers(t *testing.T) {
+	c := testHistCfg(t)
+	h, err := startHistory(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &store{history: h}
+	s.add("kernel: DROP_INPUT IN=red0 SRC=8.8.8.8 PROTO=TCP DPT=443", "red0")
+	s.add("not matched", "red0")
+	h.close()
+	d := testDB(t, c)
+	defer d.close()
+	r := mustReport(t, d, time.Now(), "1h")
+	if r.Stored != 1 || r.Recent[0].Source != "8.8.8.8" {
+		t.Fatal(r)
+	}
+}
+
+func TestHistoryDemoResetPreservesStoredData(t *testing.T) {
+	c := testHistCfg(t)
+	c.demo = true
+	h, err := startHistory(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := newDemoStore()
+	s.history = h
+	rng := rand.New(rand.NewSource(42))
+	now := time.Now().UTC()
+	for i := 0; i < 20; i++ {
+		s.demoTick(rng, now.Add(time.Duration(i-20)*time.Second))
+	}
+	total := s.snapshot().Total
+	if total == 0 {
+		t.Fatal("no generated events")
+	}
+	if !s.controlDemo(demoCommand{Action: "pause"}) || !s.controlDemo(demoCommand{Action: "reset"}) || s.snapshot().Total != 0 {
+		t.Fatal("demo reset failed")
+	}
+	h.close()
+	d := testDB(t, c)
+	defer d.close()
+	r := mustReport(t, d, now, "1h")
+	if r.Stored != int64(total) {
+		t.Fatal(r.Stored, total)
+	}
+}

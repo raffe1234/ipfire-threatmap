@@ -14,6 +14,7 @@ jobs:
         with:
           go-version: '1.26.x'
           cache: false
+      - run: sudo apt-get update && sudo apt-get install -y libsqlite3-dev
       - run: test -z "$(gofmt -l .)"
       - run: go vet ./...
       - run: go test -race ./...
@@ -51,6 +52,29 @@ jobs:
           control '{"action":"pause"}'
           control '{"action":"reset"}'
           curl -fsS "$base/api/events" | jq -e '.demo.paused and .demo.generation == 1 and .total == 0 and .received == 0 and (.events | length == 0)'
+      - name: Verify native persistent demo history across container recreation
+        run: |
+          volume=$(docker volume create)
+          id=""
+          trap 'if [ -n "$id" ]; then docker logs "$id"; docker rm -f "$id"; fi; docker volume rm "$volume"' EXIT
+          start() {
+            id=$(docker run -d --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+              -e DEMO_MODE=true -e HISTORY_ENABLED=true -v "$volume:/history" \
+              -p 127.0.0.1::8098 ipfire-threatmap:ci)
+            base="http://$(docker port "$id" 8098/tcp)"
+            curl -fsS --retry 10 --retry-connrefused --retry-delay 1 "$base/healthz"
+          }
+          start
+          for i in $(seq 1 10); do
+            if curl -fsS "$base/api/history?period=1h" | jq -e '.enabled and .mode == "demo" and .stored > 0'; then break; fi
+            sleep 1
+          done
+          before=$(curl -fsS "$base/api/history?period=1h" | jq -er '.stored | select(. > 0)')
+          docker stop -t 30 "$id"
+          docker rm "$id"
+          id=""
+          start
+          curl -fsS "$base/api/history?period=1h" | jq -e --argjson before "$before" '.stored >= $before and .mode == "demo"'
       - run: docker build --target test -t ipfire-threatmap:ci-test .
       - name: Verify native lookup against signed public database
         run: |

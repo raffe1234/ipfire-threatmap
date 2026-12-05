@@ -134,6 +134,7 @@ func (s *store) demoTick(rng *rand.Rand, now time.Time) {
 		e := event{Time: now.UTC(), Rule: rule, Source: addr, Protocol: proto, Port: port, Location: loc}
 		s.events[s.total%capacity] = e
 		s.total++
+		s.history.offer(e)
 	}
 }
 

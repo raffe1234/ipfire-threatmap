@@ -7,15 +7,18 @@ import (
 	"context"
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net"
 	"net/http"
 	"net/netip"
 	"os"
+	"os/signal"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -33,6 +36,9 @@ var liveScript []byte
 
 //go:embed web/stats.js
 var statsScript []byte
+
+//go:embed web/history.js
+var historyScript []byte
 
 const capacity = 100
 
@@ -107,6 +113,7 @@ func parse(line, wan string) (event, bool) {
 
 type store struct {
 	geo      geoDatabase
+	history  *history
 	mu       sync.Mutex
 	received uint64
 	total    uint64
@@ -139,6 +146,7 @@ func (s *store) add(line, wan string) {
 	}
 	s.events[s.total%capacity] = e
 	s.total++
+	s.history.offer(e)
 }
 
 func (s *store) snapshot() snapshot {
@@ -172,6 +180,12 @@ func parseSyslogPort(value string) (int, error) {
 }
 
 func main() {
+	if err := run(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func run() error {
 	demo, err := demoConfig(os.Getenv("DEMO_MODE"))
 	if err != nil {
 		log.Fatal(err)
@@ -182,9 +196,30 @@ func main() {
 	s := &store{}
 	if demo {
 		s = newDemoStore()
-		ctx, cancel := context.WithCancel(context.Background())
-		defer cancel()
-		go s.runDemo(ctx)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var producers sync.WaitGroup
+	var udp *net.UDPConn
+	udpErr := make(chan error, 1)
+	// Diagnostics never touch history. A configured DB failure is fatal at startup.
+	if len(os.Args) == 1 {
+		cfg, enabled, err := readHistoryConfig(os.Getenv, demo)
+		if err != nil {
+			log.Fatal(err)
+		}
+		if enabled {
+			s.history, err = startHistory(cfg)
+			if err != nil {
+				log.Fatalf("History startup: %v", err)
+			}
+			log.Printf("History enabled (%s): retention %d days, max %d rows", cfg.mode(), cfg.days, cfg.maxRows)
+		}
+	}
+	defer s.history.close()
+	if demo {
+		producers.Add(1)
+		go func() { defer producers.Done(); s.runDemo(ctx) }()
 		log.Print("ThreatMap DEMO MODE: synthetic data only; UDP and GeoIP disabled; HTTP 8098")
 	} else {
 		var geo geoDatabase
@@ -233,7 +268,7 @@ func main() {
 			}{geo.Status(), results}); err != nil {
 				log.Fatal(err)
 			}
-			return
+			return nil
 		}
 		allowed, err := netip.ParseAddr(os.Getenv("IPFIRE_IP"))
 		if err != nil {
@@ -252,13 +287,20 @@ func main() {
 			log.Fatal(err)
 		}
 		defer conn.Close()
+		udp = conn
 		s.geo = geo
+		producers.Add(1)
 		go func() {
+			defer producers.Done()
 			buf := make([]byte, 8193)
 			for {
 				n, from, err := conn.ReadFromUDPAddrPort(buf)
 				if err != nil {
-					log.Fatal(err)
+					if errors.Is(err, net.ErrClosed) {
+						return
+					}
+					udpErr <- fmt.Errorf("UDP receive: %w", err)
+					return
 				}
 				if from.Addr().Unmap() != allowed.Unmap() || n > 8192 {
 					continue
@@ -274,6 +316,7 @@ func main() {
 	go hub.run(streamCtx.Done())
 	mux := http.NewServeMux()
 	mux.Handle("GET /api/stream", hub)
+	mux.Handle("GET /api/history", s.history.handler())
 	if demo {
 		mux.Handle("POST /api/demo/control", s.demoHandler())
 	}
@@ -282,7 +325,7 @@ func main() {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Write(page)
 	})
-	for path, asset := range map[string][]byte{"/assets/world-data.js": worldData, "/assets/map.js": mapScript, "/assets/live.js": liveScript, "/assets/stats.js": statsScript} {
+	for path, asset := range map[string][]byte{"/assets/world-data.js": worldData, "/assets/map.js": mapScript, "/assets/live.js": liveScript, "/assets/stats.js": statsScript, "/assets/history.js": historyScript} {
 		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 			w.Header().Set("Cache-Control", "no-cache")
@@ -301,5 +344,26 @@ func main() {
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'")
 		mux.ServeHTTP(w, r)
 	}), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8192}
-	log.Fatal(server.ListenAndServe())
+	sig, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	serveErr := make(chan error, 1)
+	go func() { serveErr <- server.ListenAndServe() }()
+	var runErr error
+	select {
+	case <-sig.Done():
+		log.Print("ThreatMap shutting down")
+	case err := <-serveErr:
+		if !errors.Is(err, http.ErrServerClosed) {
+			runErr = fmt.Errorf("HTTP server: %w", err)
+		}
+	case runErr = <-udpErr:
+	}
+	server.Close()
+	cancel()
+	if udp != nil {
+		udp.Close()
+	}
+	producers.Wait()
+	stopStream()
+	return runErr
 }

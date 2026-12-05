@@ -2,6 +2,13 @@
 
 Development patch numbers are milestones, not semantic versions or published release tags.
 
+## Patch 009
+
+- Add opt-in SQLite history, separate live/demo databases, bounded asynchronous batch writes, WAL, age/row limits and a main database size ceiling.
+- Add historical packet counts, rolling periods, trend chart, recent stored packets and storage health reporting; keep the existing live ring and API unchanged.
+- Add graceful SIGTERM flushing, history configuration, privacy/backup/purge instructions and SQLite tests.
+- Simplify README license wording; retain the historical MIT notice in documentation.
+
 ## Patch 008
 
 - Add an isolated, opt-in demo process with documentation IP addresses, private-use ASNs and explicitly fictional location metadata; no UDP listener or GeoIP access.

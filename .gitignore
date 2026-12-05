@@ -32,3 +32,8 @@ go.work.sum
 # Editor/IDE
 # .idea/
 # .vscode/
+
+# Local history databases
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm

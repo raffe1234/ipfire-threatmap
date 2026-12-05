@@ -13,6 +13,7 @@ Docker builds package a snapshot of the project's source files, tests, build fil
 - IPFire Location data: CC BY-SA 4.0, IPFire Project (https://location.ipfire.org/). The data license is unchanged. The database is fetched separately at runtime.
 - libloc: LGPL-2.1-or-later, IPFire Project. The native container dynamically links the shared library; Debian package license notices are retained. The source and packaging information are available through https://www.ipfire.org/location/install.
 - Natural Earth map geometry: public domain; see [MAP-DATA.md](MAP-DATA.md). This data retains its original status.
+- SQLite: public domain (https://www.sqlite.org/copyright.html). Dynamically linked system library.
 - Debian runtime and other packaged components retain their own licenses.
 
 The included archive covers ThreatMap's project source, not the complete corresponding source of all third-party packages. Before public image distribution (GHCR or otherwise), review AGPL/LGPL and other package-specific obligations, provide the exact necessary dependency source and build information, and preserve notices and replacement/relinking rights as applicable. This is a development preview, not a complete distribution-compliance audit.
