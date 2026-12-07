@@ -6,6 +6,7 @@ Development patch numbers are milestones, not semantic versions or published rel
 
 - Centralize recent-event row count in Settings; retain saved values and accessible focus when closing packet details.
 - Require THREATMAP_IP as the Compose host bind address without a legacy fallback.
+- Bound CI startup probes and retry transient connection resets before running integration assertions.
 
 - Add a non-streaming Settings and onboarding page with dark/light/system theme, separate Live/Demo display preferences and scoped resets; preserve existing browser keys.
 - Expose an allowlisted read-only settings snapshot with effective receiver, GeoIP and storage health, without querying history or exposing event records.

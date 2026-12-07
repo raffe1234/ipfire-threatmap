@@ -54,7 +54,9 @@ jobs:
             -p 127.0.0.1::8098 ipfire-threatmap:ci)
           trap 'docker logs "$id"; docker rm -f "$id"' EXIT
           base="http://$(docker port "$id" 8098/tcp)"
-          curl -fsS --retry 10 --retry-connrefused --retry-delay 1 "$base/healthz"
+          # Docker may publish the port before the HTTP listener is ready.
+          curl -fsS --retry 20 --retry-all-errors --retry-delay 1 --retry-max-time 30 \
+            --connect-timeout 2 --max-time 3 "$base/healthz"
           control() { curl -fsS -X POST -H 'X-ThreatMap-Demo: 1' -H 'Content-Type: application/json' -d "$1" "$base/api/demo/control"; }
           control '{"action":"speed","value":"burst"}'
           for i in $(seq 1 10); do
@@ -75,7 +77,9 @@ jobs:
               -e DEMO_MODE=true -e HISTORY_ENABLED=true -v "$volume:/history" \
               -p 127.0.0.1::8098 ipfire-threatmap:ci)
             base="http://$(docker port "$id" 8098/tcp)"
-            curl -fsS --retry 10 --retry-connrefused --retry-delay 1 "$base/healthz"
+            # SQLite initialization can precede HTTP readiness.
+            curl -fsS --retry 20 --retry-all-errors --retry-delay 1 --retry-max-time 30 \
+              --connect-timeout 2 --max-time 3 "$base/healthz"
           }
           start
           for i in $(seq 1 10); do
@@ -99,7 +103,9 @@ jobs:
               -e IPFIRE_IP=127.0.0.1 -e SYSLOG_PORT=15149 -e HISTORY_ENABLED=true -e DEMO_HISTORY_ENABLED=true \
               -v "$live:/history" -v "$demo:/demo-history" ipfire-threatmap:ci)
             base=http://127.0.0.1:8098
-            curl -fsS --retry 10 --retry-connrefused --retry-delay 1 "$base/healthz"
+            # SQLite initialization can precede HTTP readiness.
+            curl -fsS --retry 20 --retry-all-errors --retry-delay 1 --retry-max-time 30 \
+              --connect-timeout 2 --max-time 3 "$base/healthz"
           }
           control() { curl -fsS -X POST -H 'X-ThreatMap-Demo: 1' -H 'Content-Type: application/json' -d "$1" "$base/api/demo/control"; }
           start
