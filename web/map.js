@@ -61,8 +61,8 @@
   for(const [code,c] of [...countries].sort((a,b)=>a[1].name.localeCompare(b[1].name))) {
     const option=document.createElement('option');option.value=code;option.textContent=c.name;select.append(option);
   }
-  const read=k=>{try{return localStorage.getItem('ipfire-threatmap.map.'+k)}catch{return null}};
-  const save=(k,v)=>{try{localStorage.setItem('ipfire-threatmap.map.'+k,v)}catch{}};
+  const read=k=>{try{return localStorage.getItem('ipfire-threatmap.map.'+(document.documentElement.dataset.source==='demo'?'demo.':'')+k)}catch{return null}};
+  const save=(k,v)=>{try{localStorage.setItem('ipfire-threatmap.map.'+(document.documentElement.dataset.source==='demo'?'demo.':'')+k,v)}catch{}};
   const saved=read('destination');if(countries.has(saved))select.value=saved;
   const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
   animate.checked=read('animate')===null?!motion.matches:read('animate')==='true';
@@ -119,6 +119,7 @@
   const full=el('map-fullscreen');if(!el('map-panel').requestFullscreen)full.hidden=true;
   full.addEventListener('click',async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await el('map-panel').requestFullscreen();}catch{note.textContent='Fullscreen is unavailable in this browser.';}});
   document.addEventListener('fullscreenchange',()=>{full.textContent=document.fullscreenElement?'Exit fullscreen':'Fullscreen';});
+  window.addEventListener('pagehide',clearArcs);
   renderTarget();renderMarkers([]);
   window.threatMapUpdate=update;
 }());

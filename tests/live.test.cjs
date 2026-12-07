@@ -68,3 +68,11 @@ test('demo state updates and generation resets are recognized even after counter
   s.send(demo(4,1));assert.equal(updates.at(-1).reset,true);assert.deepEqual(updates.at(-1).fresh,[]);
   s.send(snap(5,[{}]));assert.equal(updates.at(-1).reset,true);stop();
 });
+
+test('explicit demo endpoint rejects live snapshots and restart establishes baseline',()=>{
+  const updates=[],statuses=[];
+  const stop=startLive({EventSource:FakeSource,fetch:()=>{},schedule:setTimeout,cancel:clearTimeout,apply:(data,meta)=>updates.push(meta),status:s=>statuses.push(s),sourceName:'demo'});
+  const s=FakeSource.instance;assert.equal(s.url,'/api/demo/stream');s.open();s.send(snap(1,[{}]));assert.equal(updates.length,0);
+  s.send({...snap(1,[{}]),session:'first',demo:{generation:0}});assert.equal(updates.at(-1).reset,true);
+  s.send({...snap(3,[{},{}]),session:'second',demo:{generation:0}});assert.equal(updates.at(-1).reset,true);assert.deepEqual(updates.at(-1).fresh,[]);stop();
+});

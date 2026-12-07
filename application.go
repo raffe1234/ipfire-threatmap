@@ -1,0 +1,158 @@
+// SPDX-FileCopyrightText: 2026 raffe1234
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strings"
+	"time"
+)
+
+// DEMO_MODE retains its 009 meaning. Normal installations enable both sources.
+func applicationMode(get func(string) string) (live, demo bool, err error) {
+	only, err := demoConfig(get("DEMO_MODE"))
+	if err != nil {
+		return false, false, err
+	}
+	enabled := true
+	if v := get("DEMO_ENABLED"); v != "" {
+		enabled, err = demoConfig(v)
+		if err != nil {
+			return false, false, fmt.Errorf("DEMO_ENABLED must be true or false")
+		}
+	}
+	if only && !enabled {
+		return false, false, fmt.Errorf("DEMO_MODE=true conflicts with DEMO_ENABLED=false")
+	}
+	return !only, enabled, nil
+}
+
+func sourceHistoryConfig(get func(string) string, demo, combined bool) (historyConfig, bool, error) {
+	if !demo || !combined {
+		return readHistoryConfig(get, demo)
+	}
+	return readHistoryConfig(func(key string) string {
+		v := get("DEMO_" + key)
+		if key == "HISTORY_DIR" && v == "" {
+			return "/demo-history"
+		}
+		return v
+	}, true)
+}
+
+type sourceStatus struct {
+	Enabled      bool   `json:"enabled"`
+	UDPListening bool   `json:"udp_listening"`
+	LastReceived string `json:"last_received,omitempty"`
+	Paused       *bool  `json:"paused,omitempty"`
+}
+
+func (s *store) status() sourceStatus {
+	if s == nil {
+		return sourceStatus{}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	status := sourceStatus{Enabled: true, UDPListening: s.demo == nil}
+	if !s.lastReceived.IsZero() {
+		status.LastReceived = s.lastReceived.UTC().Format(time.RFC3339)
+	}
+	if s.demo != nil {
+		paused := s.demo.Paused
+		status.Paused = &paused
+	}
+	return status
+}
+
+// Bind each route permanently to one source. The semaphore limits both hubs
+// together, including compatibility routes, without changing their fan-out.
+func applicationRoutes(mux *http.ServeMux, live, demo *store, liveHub, demoHub *streamHub) {
+	budget := make(chan struct{}, streamMaxClients)
+	unavailable := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		http.Error(w, "Source unavailable", http.StatusServiceUnavailable)
+	})
+	register := func(prefix string, s *store, hub *streamHub) {
+		if s == nil {
+			for _, name := range []string{"events", "stream", "history"} {
+				mux.Handle("GET "+prefix+name, unavailable)
+			}
+			return
+		}
+		mux.HandleFunc("GET "+prefix+"events", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, s.snapshot()) })
+		mux.Handle("GET "+prefix+"history", s.history.handler())
+		mux.HandleFunc("GET "+prefix+"stream", func(w http.ResponseWriter, r *http.Request) {
+			select {
+			case budget <- struct{}{}:
+				defer func() { <-budget }()
+			default:
+				http.Error(w, "Too many streaming clients", http.StatusServiceUnavailable)
+				return
+			}
+			hub.ServeHTTP(w, r)
+		})
+	}
+	register("/api/live/", live, liveHub)
+	register("/api/demo/", demo, demoHub)
+	if live != nil {
+		register("/api/", live, liveHub)
+	} else {
+		register("/api/", demo, demoHub)
+	}
+	if demo != nil {
+		mux.Handle("POST /api/demo/control", demo.demoHandler())
+	} else {
+		mux.Handle("POST /api/demo/control", unavailable)
+	}
+	mux.HandleFunc("GET /api/status", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, map[string]sourceStatus{"live": live.status(), "demo": demo.status()})
+	})
+	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
+		view := r.URL.Query().Get("view")
+		if view != "live" && view != "demo" && view != "settings" && view != "situationroom" {
+			view = "live"
+			if live == nil {
+				view = "demo"
+			}
+		}
+		nav := `<nav aria-label="Views">`
+		for _, item := range []struct{ key, label string }{{"live", "Live"}, {"demo", "Demo"}, {"situationroom", "Situation Room"}, {"settings", "Settings"}} {
+			current := ""
+			if item.key == view {
+				current = ` aria-current="page"`
+			}
+			nav += `<a href="?view=` + item.key + `"` + current + `>` + item.label + `</a> `
+		}
+		nav += `</nav>`
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		if view == "settings" || view == "situationroom" || (view == "live" && live == nil) || (view == "demo" && demo == nil) {
+			message := "This source is disabled. Choose another view."
+			if view == "settings" {
+				message = "Settings will be available in a later patch. Server configuration remains environment-based."
+			}
+			if view == "situationroom" {
+				message = "Situation Room will be available in a later patch. No data stream is opened."
+			}
+			fmt.Fprint(w, `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>IPFire ThreatMap</title><style>body{font:16px system-ui;background:#09111e;color:#e3edf8;margin:2rem}a{color:#70e1d3;margin-right:1rem}[aria-current]{font-weight:bold}</style><h1>IPFire ThreatMap</h1>`+nav+`<p>`+message+`</p><p><a href="/source">Source (AGPL-3.0-or-later)</a></p></html>`)
+			return
+		}
+		html := strings.Replace(string(page), `data-source="live"`, `data-source="`+view+`"`, 1)
+		html = strings.Replace(html, "<!-- navigation -->", nav, 1)
+		if view == "demo" {
+			html = strings.Replace(html, `<div class="demo-panel" id="demo-panel" hidden>`, `<div class="demo-panel" id="demo-panel">`, 1)
+			html = strings.Replace(html, `id="demo-map-mark" class="demo-mark" hidden`, `id="demo-map-mark" class="demo-mark"`, 1)
+			html = strings.Replace(html, `Received syslog messages`, `Simulated messages`, 1)
+			html = strings.Replace(html, `Matched inbound drops`, `Simulated inbound drops`, 1)
+		}
+		fmt.Fprint(w, html)
+	})
+}
+func writeJSON(w http.ResponseWriter, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	json.NewEncoder(w).Encode(v)
+}

@@ -2,6 +2,13 @@
 
 Development patch numbers are milestones, not semantic versions or published release tags.
 
+## Patch 010
+
+- Run independent live and synthetic engines behind one HTTP server; combined demo starts paused, while demo-only compatibility and live-only startup remain available.
+- Add source-specific events, SSE, history and status endpoints, retain legacy aliases, and share the 16-client SSE budget. Add source session IDs and last accepted live syslog time.
+- Add Live/Demo navigation, direct links and explicit Settings/Situation Room placeholders; isolate browser preferences and use a fresh document on view changes.
+- Keep separate opt-in history mounts and schema v1; document migration, rollback, failure policy and combined resource ceilings. Add isolation and restart tests.
+
 ## Patch 009
 
 - Add opt-in SQLite history, separate live/demo databases, bounded asynchronous batch writes, WAL, age/row limits and a main database size ceiling.

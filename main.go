@@ -5,7 +5,9 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	_ "embed"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -112,22 +114,26 @@ func parse(line, wan string) (event, bool) {
 }
 
 type store struct {
-	geo      geoDatabase
-	history  *history
-	mu       sync.Mutex
-	received uint64
-	total    uint64
-	events   [capacity]event
-	demo     *demoState // non-nil only in a dedicated demo process
-	nextDemo time.Time
+	geo          geoDatabase
+	history      *history
+	mu           sync.Mutex
+	received     uint64
+	total        uint64
+	events       [capacity]event
+	demo         *demoState // non-nil only in the synthetic store
+	lastReceived time.Time
+	session      string
+	nextDemo     time.Time
 }
 
 type snapshot struct {
-	Received uint64     `json:"received"`
-	Total    uint64     `json:"total"`
-	Events   []event    `json:"events"`
-	GeoIP    geoStatus  `json:"geoip"`
-	Demo     *demoState `json:"demo,omitempty"`
+	Received     uint64     `json:"received"`
+	Total        uint64     `json:"total"`
+	Events       []event    `json:"events"`
+	GeoIP        geoStatus  `json:"geoip"`
+	Demo         *demoState `json:"demo,omitempty"`
+	LastReceived string     `json:"last_received,omitempty"`
+	Session      string     `json:"session,omitempty"`
 }
 
 func (s *store) add(line, wan string) {
@@ -141,6 +147,7 @@ func (s *store) add(line, wan string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.received++
+	s.lastReceived = time.Now().UTC()
 	if !ok {
 		return
 	}
@@ -157,7 +164,10 @@ func (s *store) snapshot() snapshot {
 // snapshotLocked requires s.mu to be held by the caller.
 func (s *store) snapshotLocked(status geoStatus) snapshot {
 	n := min(s.total, capacity)
-	result := snapshot{Received: s.received, Total: s.total, Events: make([]event, 0, n), GeoIP: status}
+	result := snapshot{Session: s.session, Received: s.received, Total: s.total, Events: make([]event, 0, n), GeoIP: status}
+	if !s.lastReceived.IsZero() {
+		result.LastReceived = s.lastReceived.Format(time.RFC3339)
+	}
 	if s.demo != nil {
 		d := *s.demo
 		result.Demo = &d
@@ -186,47 +196,56 @@ func main() {
 }
 
 func run() error {
-	demo, err := demoConfig(os.Getenv("DEMO_MODE"))
+	liveEnabled, demoEnabled, err := applicationMode(os.Getenv)
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
-	if demo && len(os.Args) > 1 {
-		log.Fatal("DEMO_MODE cannot be combined with diagnostic arguments")
-	}
-	s := &store{}
-	if demo {
-		s = newDemoStore()
+	if !liveEnabled && len(os.Args) > 1 {
+		return fmt.Errorf("DEMO_MODE cannot be combined with diagnostic arguments")
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	var producers sync.WaitGroup
 	var udp *net.UDPConn
 	udpErr := make(chan error, 1)
-	// Diagnostics never touch history. A configured DB failure is fatal at startup.
-	if len(os.Args) == 1 {
-		cfg, enabled, err := readHistoryConfig(os.Getenv, demo)
+	var live, demo *store
+	if liveEnabled {
+		live = &store{}
+	}
+	if demoEnabled && len(os.Args) == 1 {
+		demo = newDemoStore()
+		demo.demo.Paused = liveEnabled
+	}
+	// Explicitly enabled history failures are fatal before any producer starts.
+	for _, s := range []*store{live, demo} {
+		if s == nil || len(os.Args) > 1 {
+			continue
+		}
+		var token [16]byte
+		if _, err := rand.Read(token[:]); err != nil {
+			return err
+		}
+		s.session = hex.EncodeToString(token[:])
+		cfg, enabled, err := sourceHistoryConfig(os.Getenv, s.demo != nil, liveEnabled)
 		if err != nil {
-			log.Fatal(err)
+			return err
 		}
 		if enabled {
 			s.history, err = startHistory(cfg)
 			if err != nil {
-				log.Fatalf("History startup: %v", err)
+				return fmt.Errorf("%s history startup: %w", cfg.mode(), err)
 			}
+			defer s.history.close()
 			log.Printf("History enabled (%s): retention %d days, max %d rows", cfg.mode(), cfg.days, cfg.maxRows)
 		}
 	}
-	defer s.history.close()
-	if demo {
-		producers.Add(1)
-		go func() { defer producers.Done(); s.runDemo(ctx) }()
-		log.Print("ThreatMap DEMO MODE: synthetic data only; UDP and GeoIP disabled; HTTP 8098")
-	} else {
+	if liveEnabled {
+		s := live
 		var geo geoDatabase
 		path := os.Getenv("GEOIP_FILE")
 		auto, interval, err := updateConfig(os.Getenv("GEOIP_AUTO_UPDATE"), os.Getenv("GEOIP_UPDATE_INTERVAL"))
 		if err != nil {
-			log.Fatal(err)
+			return err
 		}
 		if len(os.Args) > 1 {
 			auto = false
@@ -245,20 +264,20 @@ func run() error {
 			var err error
 			geo, err = openGeoIP(path)
 			if err != nil {
-				log.Fatal(err)
+				return err
 			}
 			defer geo.Close()
 			log.Printf("GeoIP enabled: IPFire Location, signature verified, database %s", geo.Status().Created)
 		}
 		if len(os.Args) > 1 {
 			if os.Args[1] != "--check-geoip" || geo == nil {
-				log.Fatal("Use --check-geoip [IP ...] with GEOIP_FILE set")
+				return fmt.Errorf("Use --check-geoip [IP ...] with GEOIP_FILE set")
 			}
 			results := make(map[string]*locationInfo)
 			for _, ip := range os.Args[2:] {
 				result := geo.Lookup(ip)
 				if result == nil {
-					log.Fatalf("No GeoIP result for %q", ip)
+					return fmt.Errorf("No GeoIP result for %q", ip)
 				}
 				results[ip] = result
 			}
@@ -266,13 +285,13 @@ func run() error {
 				GeoIP   geoStatus                `json:"geoip"`
 				Results map[string]*locationInfo `json:"results"`
 			}{geo.Status(), results}); err != nil {
-				log.Fatal(err)
+				return err
 			}
 			return nil
 		}
 		allowed, err := netip.ParseAddr(os.Getenv("IPFIRE_IP"))
 		if err != nil {
-			log.Fatal("Set IPFIRE_IP to the firewall's LAN IPv4 or IPv6 address")
+			return fmt.Errorf("Set IPFIRE_IP to the firewall's LAN IPv4 or IPv6 address")
 		}
 		wan := os.Getenv("WAN_INTERFACE")
 		if wan == "" {
@@ -280,11 +299,11 @@ func run() error {
 		}
 		syslogPort, err := parseSyslogPort(os.Getenv("SYSLOG_PORT"))
 		if err != nil {
-			log.Fatal(err)
+			return err
 		}
 		conn, err := net.ListenUDP("udp", &net.UDPAddr{Port: syslogPort})
 		if err != nil {
-			log.Fatal(err)
+			return err
 		}
 		defer conn.Close()
 		udp = conn
@@ -310,21 +329,29 @@ func run() error {
 		}()
 		log.Printf("ThreatMap listening on UDP %d and HTTP 8098", syslogPort)
 	}
-	hub := newStreamHub(s, streamHeartbeat)
+	if demo != nil {
+		producers.Add(1)
+		go func() { defer producers.Done(); demo.runDemo(ctx) }()
+		log.Print("Synthetic demo engine enabled")
+	}
 	streamCtx, stopStream := context.WithCancel(context.Background())
 	defer stopStream()
-	go hub.run(streamCtx.Done())
-	mux := http.NewServeMux()
-	mux.Handle("GET /api/stream", hub)
-	mux.Handle("GET /api/history", s.history.handler())
-	if demo {
-		mux.Handle("POST /api/demo/control", s.demoHandler())
+	var liveHub, demoHub *streamHub
+	var publishers sync.WaitGroup
+	for _, entry := range []struct {
+		s *store
+		h **streamHub
+	}{{live, &liveHub}, {demo, &demoHub}} {
+		if entry.s != nil {
+			h := newStreamHub(entry.s, streamHeartbeat)
+			*entry.h = h
+			publishers.Add(1)
+			go func() { defer publishers.Done(); h.run(streamCtx.Done()) }()
+		}
 	}
+	mux := http.NewServeMux()
+	applicationRoutes(mux, live, demo, liveHub, demoHub)
 	mux.Handle("GET /source", sourceHandler("/usr/share/threatmap/source.tar.gz"))
-	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Write(page)
-	})
 	for path, asset := range map[string][]byte{"/assets/world-data.js": worldData, "/assets/map.js": mapScript, "/assets/live.js": liveScript, "/assets/stats.js": statsScript, "/assets/history.js": historyScript} {
 		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
@@ -333,12 +360,7 @@ func run() error {
 		})
 	}
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok\n")) })
-	mux.HandleFunc("GET /api/events", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.Header().Set("Cache-Control", "no-store")
-		json.NewEncoder(w).Encode(s.snapshot())
-	})
-	server := &http.Server{Addr: ":8098", Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	server := &http.Server{BaseContext: func(net.Listener) context.Context { return streamCtx }, Addr: ":8098", Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'")
@@ -358,12 +380,18 @@ func run() error {
 		}
 	case runErr = <-udpErr:
 	}
-	server.Close()
+	stopStream()
 	cancel()
 	if udp != nil {
 		udp.Close()
 	}
 	producers.Wait()
-	stopStream()
+	publishers.Wait()
+	shutdownCtx, stopShutdown := context.WithTimeout(context.Background(), 5*time.Second)
+	defer stopShutdown()
+	if err := server.Shutdown(shutdownCtx); err != nil {
+		server.Close()
+		log.Printf("HTTP shutdown: %v", err)
+	}
 	return runErr
 }

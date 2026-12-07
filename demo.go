@@ -15,8 +15,8 @@ import (
 	"time"
 )
 
-// Demo state and the synthetic ring share store.mu. The mode cannot be switched
-// at runtime, and no demo process opens a UDP socket or GeoIP database.
+// Demo state and the synthetic ring share store.mu. A demo store never
+// receives UDP input or uses the GeoIP database.
 type demoState struct {
 	Paused     bool   `json:"paused"`
 	Speed      string `json:"speed"`

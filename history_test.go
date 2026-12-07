@@ -270,3 +270,42 @@ func TestHistoryDemoResetPreservesStoredData(t *testing.T) {
 		t.Fatal(r.Stored, total)
 	}
 }
+
+func TestCombinedHistoryIsolationAndReopen(t *testing.T) {
+	liveCfg, demoCfg := testHistCfg(t), testHistCfg(t)
+	demoCfg.demo = true
+	live, demo := &store{}, newDemoStore()
+	var err error
+	live.history, err = startHistory(liveCfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	demo.history, err = startHistory(demoCfg)
+	if err != nil {
+		live.history.close()
+		t.Fatal(err)
+	}
+	live.add(testDrop, "red0")
+	for i := 0; i < 20; i++ {
+		demo.demoTick(rand.New(rand.NewSource(int64(i))), time.Now().Add(time.Duration(i)*time.Second))
+	}
+	demo.controlDemo(demoCommand{Action: "pause"})
+	demo.controlDemo(demoCommand{Action: "reset"})
+	live.history.close()
+	demo.history.close()
+	// Same schema and mode marker as 009: old files open without migration.
+	l := testDB(t, liveCfg)
+	defer l.close()
+	d := testDB(t, demoCfg)
+	defer d.close()
+	now := time.Now().Add(time.Minute)
+	lr, dr := mustReport(t, l, now, "1h"), mustReport(t, d, now, "1h")
+	if lr.Stored != 1 || dr.Stored == 0 || len(lr.Recent) != 1 || lr.Recent[0].Source != "192.0.2.77" {
+		t.Fatal(lr.Stored, dr.Stored, lr.Recent)
+	}
+	for _, e := range dr.Recent {
+		if e.Source == "192.0.2.77" {
+			t.Fatal("live row in demo history")
+		}
+	}
+}

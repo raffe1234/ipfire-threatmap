@@ -1,0 +1,192 @@
+// SPDX-FileCopyrightText: 2026 raffe1234
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package main
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"math/rand"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestApplicationModesAndHistoryConfig(t *testing.T) {
+	for _, tc := range []struct {
+		only, enabled    string
+		live, demo, fail bool
+	}{{"", "", true, true, false}, {"true", "", false, true, false}, {"false", "false", true, false, false}, {"true", "false", false, false, true}, {"", "invalid", false, false, true}} {
+		env := map[string]string{"DEMO_MODE": tc.only, "DEMO_ENABLED": tc.enabled}
+		l, d, e := applicationMode(func(k string) string { return env[k] })
+		if l != tc.live || d != tc.demo || (e != nil) != tc.fail {
+			t.Fatal(tc, l, d, e)
+		}
+	}
+	env := map[string]string{"HISTORY_ENABLED": "true", "HISTORY_DIR": "/live", "DEMO_HISTORY_ENABLED": "true", "DEMO_HISTORY_DIR": "/synthetic", "DEMO_RETENTION_DAYS": "3"}
+	get := func(k string) string { return env[k] }
+	for _, tc := range []struct {
+		demo, combined bool
+		path           string
+		days           int
+	}{{false, true, "/live/live.sqlite3", 7}, {true, true, "/synthetic/demo.sqlite3", 3}, {true, false, "/live/demo.sqlite3", 7}} {
+		c, on, e := sourceHistoryConfig(get, tc.demo, tc.combined)
+		if e != nil || !on || c.path() != tc.path || c.days != tc.days {
+			t.Fatal(tc, c, on, e)
+		}
+	}
+	delete(env, "DEMO_HISTORY_ENABLED")
+	if _, on, e := sourceHistoryConfig(get, true, true); on || e != nil {
+		t.Fatal("live opt-in leaked into demo")
+	}
+}
+
+func TestApplicationRouteIsolation(t *testing.T) {
+	live, demo := &store{}, newDemoStore()
+	demo.demo.Paused = true
+	live.add(testDrop, "red0")
+	mux := http.NewServeMux()
+	applicationRoutes(mux, live, demo, newStreamHub(live, time.Second), newStreamHub(demo, time.Second))
+	get := func(path string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		return w
+	}
+	command := func(action string) {
+		r := httptest.NewRequest("POST", "/api/demo/control", strings.NewReader(`{"action":"`+action+`"}`))
+		r.Header.Set("X-ThreatMap-Demo", "1")
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		if w.Code != 204 {
+			t.Fatal(w.Code, w.Body.String())
+		}
+	}
+	snap := func(path string) snapshot {
+		w := get(path)
+		var s snapshot
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &s) != nil {
+			t.Fatal(w.Code, w.Body.String())
+		}
+		return s
+	}
+	for _, p := range []string{"/api/events", "/api/live/events"} {
+		s := snap(p)
+		if s.Demo != nil || s.Total != 1 || s.LastReceived == "" {
+			t.Fatal(p, s)
+		}
+	}
+	if s := snap("/api/demo/events"); s.Demo == nil || !s.Demo.Paused || s.Total != 0 {
+		t.Fatal(s)
+	}
+	for _, view := range []string{"live", "demo", "settings", "situationroom", "bad"} {
+		w := get("/?view=" + view)
+		if w.Code != 200 || !strings.Contains(w.Body.String(), "<nav") {
+			t.Fatal(view, w.Code)
+		}
+		if view == "demo" && !strings.Contains(w.Body.String(), `data-source="demo"`) {
+			t.Fatal("wrong view")
+		}
+		if (view == "settings" || view == "situationroom") && strings.Contains(w.Body.String(), "/assets/live.js") {
+			t.Fatal("placeholder opens stream")
+		}
+	}
+	if !demo.snapshot().Demo.Paused {
+		t.Fatal("view started demo")
+	}
+	command("resume")
+	rng := rand.New(rand.NewSource(42))
+	for i := 0; i < 20; i++ {
+		demo.demoTick(rng, time.Now().Add(time.Duration(i)*time.Second))
+	}
+	if demo.snapshot().Total == 0 {
+		t.Fatal("no demo packets")
+	}
+	live.add(testDrop, "red0")
+	command("pause")
+	command("reset")
+	if s := snap("/api/live/events"); s.Total != 2 || s.Demo != nil {
+		t.Fatal(s)
+	}
+	if s := snap("/api/demo/events"); s.Total != 0 || s.Demo.Generation != 1 {
+		t.Fatal(s)
+	}
+	var status map[string]sourceStatus
+	if e := json.Unmarshal(get("/api/status").Body.Bytes(), &status); e != nil || !status["live"].UDPListening || status["demo"].UDPListening || status["demo"].Paused == nil || !*status["demo"].Paused {
+		t.Fatal(status, e)
+	}
+}
+
+func TestApplicationDisabledSources(t *testing.T) {
+	for _, demoOnly := range []bool{false, true} {
+		var live, demo *store
+		var lh, dh *streamHub
+		disabled := "demo"
+		if demoOnly {
+			demo = newDemoStore()
+			dh = newStreamHub(demo, time.Second)
+			disabled = "live"
+		} else {
+			live = &store{}
+			lh = newStreamHub(live, time.Second)
+		}
+		mux := http.NewServeMux()
+		applicationRoutes(mux, live, demo, lh, dh)
+		for _, p := range []string{"events", "stream", "history?period=1h"} {
+			w := httptest.NewRecorder()
+			mux.ServeHTTP(w, httptest.NewRequest("GET", "/api/"+disabled+"/"+p, nil))
+			if w.Code != 503 {
+				t.Fatal(disabled, p, w.Code)
+			}
+		}
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequest("GET", "/api/events", nil))
+		var s snapshot
+		if json.Unmarshal(w.Body.Bytes(), &s) != nil || (s.Demo != nil) != demoOnly {
+			t.Fatal(w.Body.String())
+		}
+	}
+}
+
+func TestApplicationSharedStreamBudget(t *testing.T) {
+	live, demo := &store{}, newDemoStore()
+	lh, dh := newStreamHub(live, time.Second), newStreamHub(demo, time.Second)
+	mux := http.NewServeMux()
+	applicationRoutes(mux, live, demo, lh, dh)
+	server := httptest.NewServer(mux)
+	defer server.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	for i := 0; i < streamMaxClients; i++ {
+		path := "/api/live/stream"
+		if i%2 == 1 {
+			path = "/api/demo/stream"
+		}
+		req, _ := http.NewRequestWithContext(ctx, "GET", server.URL+path, nil)
+		r, e := server.Client().Do(req)
+		if e != nil {
+			t.Fatal(e)
+		}
+		defer r.Body.Close()
+		if r.StatusCode != 200 {
+			t.Fatal(r.StatusCode)
+		}
+		s := readStreamSnapshot(t, bufio.NewReader(r.Body))
+		if (s.Demo != nil) != (i%2 == 1) {
+			t.Fatal("mixed stream")
+		}
+	}
+	for _, p := range []string{"/api/stream", "/api/demo/stream"} {
+		req, _ := http.NewRequestWithContext(ctx, "GET", server.URL+p, nil)
+		r, e := server.Client().Do(req)
+		if e != nil {
+			t.Fatal(e)
+		}
+		r.Body.Close()
+		if r.StatusCode != 503 {
+			t.Fatal(p, r.StatusCode)
+		}
+	}
+}

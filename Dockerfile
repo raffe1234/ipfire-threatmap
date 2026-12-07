@@ -46,7 +46,7 @@ COPY --from=build /threatmap /threatmap
 COPY --from=build /threatmap-source.tar.gz /usr/share/threatmap/source.tar.gz
 COPY --from=build /src/LICENSE /usr/share/threatmap/LICENSE
 COPY --from=build /var/lib/location/signing-key.pem /var/lib/location/signing-key.pem
-RUN mkdir -p /data /history && chown 65532:65532 /data /history && chmod 0700 /data /history
+RUN mkdir -p /data /history /demo-history && chown 65532:65532 /data /history /demo-history && chmod 0700 /data /history /demo-history
 USER 65532:65532
 EXPOSE 1514/udp 8098/tcp
 ENTRYPOINT ["/threatmap"]

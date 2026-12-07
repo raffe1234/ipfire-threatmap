@@ -13,7 +13,7 @@ Lightweight, real-time dashboard for blocked inbound packets reported by an IPFi
 - Recent statistics, top countries, source IPs, ASNs, networks, destination ports and rules; filterable packet table and details.
 
 - Optional local SQLite history, rolling time windows, traffic chart and automatic retention.
-- Dedicated demo mode with fictional traffic and shared pause, speed, country and reset controls.
+- One application with independent Live and Demo sources; demo-only and live-only startup options. Fictional demo traffic and shared pause, speed, country and reset controls.
 
 ## Try the demo (no firewall or GeoIP database required)
 
@@ -40,7 +40,7 @@ docker compose up -d --build
 
 In IPFire, enable remote logging under **Logs > Log Settings** and enter the NAS LAN address (UDP 514). Enable relevant firewall drop logging if needed. The default WAN interface is `red0`; set `WAN_INTERFACE` if yours differs. The receiver must see the actual firewall source address, so check that your Docker network preserves it.
 
-Open `http://192.168.1.10:8098` (use your NAS address), choose your destination country and wait for matching packets. Compose enables signed GeoIP database updates and stores the database in a dedicated named volume. The first download needs outbound HTTPS and DNS. See [development and installation notes](docs/DEVELOPMENT.md) for QNAP/Qnet, offline GeoIP and troubleshooting.
+Open `http://192.168.1.10:8098` (use your NAS address), choose your destination country and wait for matching packets. Live and Demo run in the same container by default; Demo starts paused and selecting its view never starts generation. Use `?view=live` or `?view=demo` for direct links. Settings and Situation Room are placeholders. Set `DEMO_ENABLED=false` for live-only operation. Compose enables signed GeoIP database updates and stores the database in a dedicated named volume. The first download needs outbound HTTPS and DNS. See [development and installation notes](docs/DEVELOPMENT.md) for QNAP/Qnet, offline GeoIP and troubleshooting.
 
 ## Scope and safety
 
@@ -52,7 +52,7 @@ Open `http://192.168.1.10:8098` (use your NAS address), choose your destination 
 
 ## Optional stored history
 
-Set `HISTORY_ENABLED=true` to save matched packet records in a dedicated local SQLite volume. The default retention is 7 days and at most 250,000 records. Choose 1 hour, 24 hours, 7 days or 30 days in the history panel; the view reports only saved packets. Storage is off by default, including in demo mode. See [history configuration, backup, deletion and privacy](docs/HISTORY.md) before enabling it. For Compose, set `HISTORY_ENABLED=true` before `docker compose up -d --build`.
+Set `HISTORY_ENABLED=true` to save matched packet records in a dedicated local SQLite volume. The default retention is 7 days and at most 250,000 records. Choose 1 hour, 24 hours, 7 days or 30 days in the history panel; the view reports only saved packets. Storage is off by default, including in demo mode. In combined operation `DEMO_HISTORY_ENABLED=true` independently enables synthetic history at `/demo-history`; live history still uses `/history`. In demo-only mode the original `HISTORY_*` settings apply. See [history configuration, backup, deletion and privacy](docs/HISTORY.md) before enabling it. For Compose, set `HISTORY_ENABLED=true` before `docker compose up -d --build`.
 
 ## Development
 

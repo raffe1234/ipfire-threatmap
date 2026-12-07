@@ -7,6 +7,10 @@ services:
       GEOIP_AUTO_UPDATE: "${GEOIP_AUTO_UPDATE:-true}"
       GEOIP_UPDATE_INTERVAL: "${GEOIP_UPDATE_INTERVAL:-168h}"
       HISTORY_ENABLED: "${HISTORY_ENABLED:-false}"
+      DEMO_ENABLED: "${DEMO_ENABLED:-true}"
+      DEMO_HISTORY_ENABLED: "${DEMO_HISTORY_ENABLED:-false}"
+      DEMO_RETENTION_DAYS: "${DEMO_RETENTION_DAYS:-7}"
+      DEMO_HISTORY_MAX_ROWS: "${DEMO_HISTORY_MAX_ROWS:-250000}"
       RETENTION_DAYS: "${RETENTION_DAYS:-7}"
       HISTORY_MAX_ROWS: "${HISTORY_MAX_ROWS:-250000}"
       WAN_INTERFACE: "${WAN_INTERFACE:-red0}"
@@ -16,6 +20,7 @@ services:
     volumes:
       - threatmap-data:/data
       - threatmap-history:/history
+      - threatmap-demo-history:/demo-history
     read_only: true
     cap_drop:
       - ALL
@@ -25,3 +30,4 @@ services:
 volumes:
   threatmap-data:
   threatmap-history:
+  threatmap-demo-history:
