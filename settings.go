@@ -8,7 +8,7 @@ import (
 	"os"
 )
 
-const developmentPatch = "010b.2"
+const developmentPatch = "010c"
 
 type receiverSettings struct {
 	Port        int    `json:"port"`
@@ -52,6 +52,7 @@ type settingsSource struct {
 	Activity *activityHealth   `json:"activity,omitempty"`
 	History  *storageSettings  `json:"history,omitempty"`
 	Receiver *receiverSettings `json:"receiver,omitempty"`
+	Relay    *relayStatus      `json:"relay,omitempty"`
 	GeoIP    *geoStatus        `json:"geoip,omitempty"`
 }
 
@@ -65,6 +66,7 @@ func sourceSettings(s *store, live bool) settingsSource {
 	result.Activity = s.activity.health()
 	if live {
 		result.Receiver = &s.receiver
+		result.Relay = s.relay.status()
 		geo := geoStatus{}
 		if s.geo != nil {
 			geo = s.geo.Status()

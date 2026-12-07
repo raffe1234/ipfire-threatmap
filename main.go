@@ -129,6 +129,7 @@ func parse(line, wan string) (event, bool) {
 }
 
 type store struct {
+	relay        *syslogRelay     // immutable, live only
 	receiver     receiverSettings // immutable after startup; live only
 	geo          geoDatabase
 	history      *history
@@ -332,6 +333,17 @@ func run() error {
 		if err != nil {
 			return err
 		}
+		var local []netip.Addr
+		if enabled, _ := demoConfig(os.Getenv("SYSLOG_RELAY_ENABLED")); enabled {
+			local, err = localRelayAddresses()
+			if err != nil {
+				return fmt.Errorf("inspect relay interfaces: %w", err)
+			}
+		}
+		targets, err := relayConfig(os.Getenv, allowed, syslogPort, local)
+		if err != nil {
+			return err
+		}
 		conn, err := net.ListenUDP("udp", &net.UDPAddr{Port: syslogPort})
 		if err != nil {
 			return err
@@ -339,6 +351,8 @@ func run() error {
 		defer conn.Close()
 		udp = conn
 		s.geo = geo
+		s.relay = startRelay(targets)
+		defer s.relay.close()
 		s.receiver = receiverSettings{Port: syslogPort, WAN: wan}
 		if auto {
 			s.receiver.GeoInterval = interval.String()
@@ -347,7 +361,7 @@ func run() error {
 		producers.Add(1)
 		go func() {
 			defer producers.Done()
-			buf := make([]byte, 8193)
+			buf := make([]byte, maxSyslogBytes+1)
 			for {
 				n, from, err := conn.ReadFromUDPAddrPort(buf)
 				if err != nil {
@@ -357,10 +371,7 @@ func run() error {
 					udpErr <- fmt.Errorf("UDP receive: %w", err)
 					return
 				}
-				if from.Addr().Unmap() != allowed.Unmap() || n > 8192 {
-					continue
-				}
-				s.add(string(buf[:n]), wan)
+				acceptSyslog(s, allowed, from.Addr(), buf[:n], wan)
 			}
 		}()
 		log.Printf("ThreatMap listening on UDP %d and HTTP 8098", syslogPort)

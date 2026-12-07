@@ -2,6 +2,11 @@
 
 Development patch numbers are milestones, not semantic versions or published release tags.
 
+## Patch 010c
+
+- Add opt-in Live-only asynchronous UDP syslog forwarding before parsing, with literal destinations, bounded per-target queues, shared rate budget, local loop checks and independent send/error/drop counters.
+- Expose read-only relay status in Settings; retain the single explicit transport-source filter, raw payload bytes and complete demo separation. Document both relay topologies and UDP best-effort limitations; no database or dependency changes.
+
 ## Patch 010b.2
 
 - Add automatically refreshed stored-period statistics with separate live/demo endpoints, exact saved-row totals, bounded newest-10,000 analysis, top-five groups and explicit subset/coverage labels.

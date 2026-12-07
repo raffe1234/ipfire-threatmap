@@ -28,7 +28,14 @@
   function render(d){
     const l=d.live.status,m=d.demo.status,g=d.live.geoip,u=g?.updates,r=d.live.receiver;
     list('build-status',[['Development patch',d.patch],['HTTP listener port',d.http_port],['Configuration','Environment-based · read-only']]);
-    list('live-status',l.enabled?[['Source','Enabled'],['UDP listener',l.udp_listening?'Active':'Inactive'],['Container UDP port',r.port],['Sender filter','One configured IPFire address'],['WAN interface',r.wan_interface],['Last accepted syslog',date(l.last_received)]]:[['Source','Disabled']]);
+    list('live-status',l.enabled?[['Source','Enabled'],['UDP listener',l.udp_listening?'Active':'Inactive'],['Container UDP port',r.port],['Sender filter','One configured transport sender (firewall or upstream relay)'],['WAN interface',r.wan_interface],['Last accepted syslog',date(l.last_received)]]:[['Source','Disabled']]);
+    const relay=d.live.relay;
+    const relayRows=[['Forwarding',!relay?'Live source unavailable':relay.enabled?'Enabled · UDP':'Disabled']];
+    for(const [i,t] of (relay?.targets||[]).entries()){
+      const prefix='Target '+(i+1)+' · ';
+      relayRows.push([prefix+'Destination',t.destination],[prefix+'Status',t.send_error?'Send error':t.last_success?'Local send succeeded':'Waiting for traffic'],[prefix+'Enqueued / sent',t.enqueued+' / '+t.sent],[prefix+'Send errors',t.send_errors],[prefix+'Queue / rate drops',t.queue_drops+' / '+t.rate_drops],[prefix+'Queued',t.pending],[prefix+'Last attempt',date(t.last_attempt)],[prefix+'Last local send',date(t.last_success)],[prefix+'Last error',t.last_error||'None reported']);
+    }
+    list('relay-status',relayRows);
     list('demo-status',[['Source',m.enabled?(m.paused?'Paused':'Running'):'Disabled'],['UDP / GeoIP','Not used']]);
     list('geo-status',g?[['Database',g.enabled?'Available':'Unavailable / disabled'],['Signature verified',yes(g.verified)],['Database created',date(g.created)],['Automatic updates',yes(u?.auto_update)],['Update interval',r?.geoip_update_interval||'Not enabled'],['Update result',u?.updating?'Checking…':u?.update_result||'Not reported'],['Last check',date(u?.last_check)],['Next check',date(u?.next_check)],['Last installed',date(u?.last_update)]]:[['GeoIP','Live source disabled']]);
     const activity=a=>a?[['Activity retention ceiling',a.retained_minutes+' minutes'],['Activity persistence',a.persistent?'Enabled':'Memory only'],['Activity pending minutes',a.pending],['Activity minutes not saved',a.lost_minutes_since_start],['Activity write error',yes(a.write_error)]]:[];
@@ -40,7 +47,7 @@
     const c=controller=new AbortController();const timeout=setTimeout(()=>c.abort(),8000);
     el('refresh-status').disabled=true;el('status-message').textContent='Loading…';
     try{const response=await fetch('/api/settings',{cache:'no-store',signal:c.signal});if(!response.ok)throw Error('Status unavailable');const d=await response.json();if(!stopped){render(d);el('status-message').textContent='Snapshot received '+new Date().toLocaleString();}}
-    catch{if(!stopped){for(const id of ['build-status','live-status','demo-status','geo-status','live-storage','demo-storage'])list(id,[['Status','Unavailable']]);el('status-message').textContent='Status unavailable. Use Refresh status to retry.';}}
+    catch{if(!stopped){for(const id of ['build-status','live-status','relay-status','demo-status','geo-status','live-storage','demo-storage'])list(id,[['Status','Unavailable']]);el('status-message').textContent='Status unavailable. Use Refresh status to retry.';}}
     finally{clearTimeout(timeout);controller=null;el('refresh-status').disabled=false;}
   }
   el('refresh-status').addEventListener('click',refresh);

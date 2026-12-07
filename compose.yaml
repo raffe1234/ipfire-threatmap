@@ -4,6 +4,9 @@ services:
     restart: unless-stopped
     environment:
       IPFIRE_IP: "${IPFIRE_IP:?Set IPFIRE_IP to the firewall LAN address}"
+      THREATMAP_IP: "${THREATMAP_IP:?Set THREATMAP_IP to the Docker host LAN address}"
+      SYSLOG_RELAY_ENABLED: "${SYSLOG_RELAY_ENABLED:-false}"
+      SYSLOG_RELAY_TARGETS: "${SYSLOG_RELAY_TARGETS:-}"
       GEOIP_AUTO_UPDATE: "${GEOIP_AUTO_UPDATE:-true}"
       GEOIP_UPDATE_INTERVAL: "${GEOIP_UPDATE_INTERVAL:-168h}"
       HISTORY_ENABLED: "${HISTORY_ENABLED:-false}"

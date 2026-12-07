@@ -6,6 +6,7 @@ Lightweight, real-time dashboard for blocked inbound packets reported by an IPFi
 
 ## Features
 
+- Optional bounded UDP syslog forwarding to existing log servers, disabled by default.
 - Receives IPFire UDP syslog and matches inbound DROP_INPUT, DROP_HOSTILE and DROP_FORWARD records on the configured WAN interface.
 - Live world map with country-level source estimates, selectable destination, animated arcs, zoom and fullscreen.
 - Native IPFire Location lookup (country, ASN, organization, network and flags) with signed automatic database updates.
@@ -51,6 +52,20 @@ Open `http://192.168.1.10:8098` (use your Docker host LAN address), choose your 
 - UDP syslog and live snapshots are best effort. Source-address filtering is not authentication.
 - **Trusted LAN only.** The HTTP UI and API have no authentication or TLS. Restrict HTTP and UDP at your network firewall; never expose them to the internet or publish real logs or screenshots containing source IPs.
 - No Suricata integration or full RFC5424 support yet.
+
+## Optional syslog forwarding
+
+By default, ThreatMap does not forward any logs. Enable forwarding only to explicitly trusted receivers:
+
+```sh
+export SYSLOG_RELAY_ENABLED=true
+export SYSLOG_RELAY_TARGETS=192.168.1.20:514,192.168.1.21:514
+docker compose up -d
+```
+
+These are example destinations, not defaults. Configure up to four literal IPv4 `IP:port` or IPv6 `[IP]:port` endpoints. All accepted UDP datagrams (up to 8192 bytes), including logs not matched by ThreatMap, are offered for forwarding unchanged before parsing. Demo never forwards. See **Settings > System status > Syslog forwarding** for per-target counters and last local send. `Sent` does not prove remote delivery or persistence. UDP is unencrypted and best effort; logs may contain sensitive information. Use trusted LAN destinations and network access controls. There is no browser-based configuration or test-send endpoint.
+
+For audit-critical logging, prefer **IPFire → existing log server → ThreatMap** (a one-way copy). Set `IPFIRE_IP` to the upstream server's transport address instead of the firewall's address and leave ThreatMap forwarding disabled unless an acyclic downstream route is deliberately configured. ThreatMap accepts exactly one configured transport sender; it does not authenticate it. Never forward back to an upstream server. See [relay details and limits](docs/DEVELOPMENT.md#syslog-relay-010c). IPFire's [remote logging documentation](https://www.ipfire.org/docs/configuration/logs/logsettings) recommends UDP.
 
 ## Optional stored history
 
