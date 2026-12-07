@@ -5,7 +5,7 @@
   const el=id=>document.getElementById(id), prefs=window.threatMapPreferences();
   const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
   const countries=threatMapWorld.filter(c=>c[0]).map(c=>[c[0],c[1]]).sort((a,b)=>a[1].localeCompare(b[1]));
-  const fields=[['destination','Destination country',[['','Choose country'],...countries],()=> ''],['animate','Map animations',[['true','On'],['false','Off']],()=>String(!motion.matches)],['rows','Recent event rows',['1','3','5','10','25','50','100'].map(v=>[v,v]),()=> '10'],['period','Default history period',[['1h','Last hour'],['24h','Last 24 hours'],['7d','Last 7 days'],['30d','Last 30 days']],()=> '24h']];
+  const fields=[['destination','Destination country',[['','Choose country'],...countries],()=> ''],['animate','Map animations',[['true','On'],['false','Off']],()=>String(!motion.matches)],['rows','Recent event rows',['1','3','5','10','25','50','100'].map(v=>[v,v]),()=> '10'],['period','Default history period',[['1h','Last hour'],['24h','Last 24 hours'],['7d','Last 7 days'],['30d','Last 30 days']],()=> '24h'],['activityPeriod','Activity period',[['1h','Last hour'],['24h','Last 24 hours'],['7d','Last 7 days']],()=> '1h'],['rateUnit','Activity rate display',[['auto','Automatic'],['sec','Per second'],['min','Per minute'],['hour','Per hour'],['day','Per day']],()=> 'auto']];
   function message(ok){el('preference-message').textContent=ok?'Browser preferences saved. Reload other open views to apply changes.':'Could not save all preferences. Browser storage may be blocked or full.';}
   function theme(){el('theme').value=prefs.read('general','theme','dark');document.documentElement.dataset.theme=el('theme').value;}
   theme();el('theme').addEventListener('change',()=>{message(prefs.write('general','theme',el('theme').value));theme();});
@@ -31,7 +31,8 @@
     list('live-status',l.enabled?[['Source','Enabled'],['UDP listener',l.udp_listening?'Active':'Inactive'],['Container UDP port',r.port],['Sender filter','One configured IPFire address'],['WAN interface',r.wan_interface],['Last accepted syslog',date(l.last_received)]]:[['Source','Disabled']]);
     list('demo-status',[['Source',m.enabled?(m.paused?'Paused':'Running'):'Disabled'],['UDP / GeoIP','Not used']]);
     list('geo-status',g?[['Database',g.enabled?'Available':'Unavailable / disabled'],['Signature verified',yes(g.verified)],['Database created',date(g.created)],['Automatic updates',yes(u?.auto_update)],['Update interval',r?.geoip_update_interval||'Not enabled'],['Update result',u?.updating?'Checking…':u?.update_result||'Not reported'],['Last check',date(u?.last_check)],['Next check',date(u?.next_check)],['Last installed',date(u?.last_update)]]:[['GeoIP','Live source disabled']]);
-    list('live-storage',storage(d.live.history));list('demo-storage',storage(d.demo.history));
+    const activity=a=>a?[['Activity retention ceiling',a.retained_minutes+' minutes'],['Activity persistence',a.persistent?'Enabled':'Memory only'],['Activity pending minutes',a.pending],['Activity minutes not saved',a.lost_minutes_since_start],['Activity write error',yes(a.write_error)]]:[];
+    list('live-storage',[...storage(d.live.history),...activity(d.live.activity)]);list('demo-storage',[...storage(d.demo.history),...activity(d.demo.activity)]);
   }
   let controller=null,stopped=false;
   async function refresh(){

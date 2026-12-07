@@ -39,6 +39,9 @@ var liveScript []byte
 //go:embed web/stats.js
 var statsScript []byte
 
+//go:embed web/activity.js
+var activityScript []byte
+
 //go:embed web/history.js
 var historyScript []byte
 
@@ -129,6 +132,7 @@ type store struct {
 	receiver     receiverSettings // immutable after startup; live only
 	geo          geoDatabase
 	history      *history
+	activity     *activityTracker
 	mu           sync.Mutex
 	received     uint64
 	total        uint64
@@ -160,7 +164,13 @@ func (s *store) add(line, wan string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.received++
-	s.lastReceived = time.Now().UTC()
+	now := time.Now()
+	s.lastReceived = now.UTC()
+	matched := uint64(0)
+	if ok {
+		matched = 1
+	}
+	s.activity.record(1, matched)
 	if !ok {
 		return
 	}
@@ -251,6 +261,14 @@ func run() error {
 			defer s.history.close()
 			log.Printf("History enabled (%s): retention %d days, max %d rows", cfg.mode(), cfg.days, cfg.maxRows)
 		}
+		mode := "live"
+		if s.demo != nil {
+			mode = "demo"
+		}
+		s.activity, err = newActivity(time.Now(), s.history, mode)
+		if err != nil {
+			return fmt.Errorf("%s activity startup: %w", mode, err)
+		}
 	}
 	if liveEnabled {
 		s := live
@@ -325,6 +343,7 @@ func run() error {
 		if auto {
 			s.receiver.GeoInterval = interval.String()
 		}
+		s.activity.begin(time.Now())
 		producers.Add(1)
 		go func() {
 			defer producers.Done()
@@ -347,9 +366,19 @@ func run() error {
 		log.Printf("ThreatMap listening on UDP %d and HTTP 8098", syslogPort)
 	}
 	if demo != nil {
+		demo.activity.begin(time.Now())
 		producers.Add(1)
 		go func() { defer producers.Done(); demo.runDemo(ctx) }()
 		log.Print("Synthetic demo engine enabled")
+	}
+	activityCtx, stopActivity := context.WithCancel(context.Background())
+	defer stopActivity()
+	var samplers sync.WaitGroup
+	for _, s := range []*store{live, demo} {
+		if s != nil {
+			samplers.Add(1)
+			go func() { defer samplers.Done(); s.activity.run(activityCtx) }()
+		}
 	}
 	streamCtx, stopStream := context.WithCancel(context.Background())
 	defer stopStream()
@@ -369,7 +398,7 @@ func run() error {
 	mux := http.NewServeMux()
 	applicationRoutes(mux, live, demo, liveHub, demoHub)
 	mux.Handle("GET /source", sourceHandler("/usr/share/threatmap/source.tar.gz"))
-	for path, asset := range map[string][]byte{"/assets/world-data.js": worldData, "/assets/map.js": mapScript, "/assets/live.js": liveScript, "/assets/stats.js": statsScript, "/assets/history.js": historyScript, "/assets/preferences.js": preferencesScript, "/assets/settings.js": settingsScript} {
+	for path, asset := range map[string][]byte{"/assets/world-data.js": worldData, "/assets/map.js": mapScript, "/assets/live.js": liveScript, "/assets/stats.js": statsScript, "/assets/history.js": historyScript, "/assets/activity.js": activityScript, "/assets/preferences.js": preferencesScript, "/assets/settings.js": settingsScript} {
 		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 			w.Header().Set("Cache-Control", "no-cache")
@@ -408,6 +437,8 @@ func run() error {
 		udp.Close()
 	}
 	producers.Wait()
+	stopActivity()
+	samplers.Wait()
 	publishers.Wait()
 	shutdownCtx, stopShutdown := context.WithTimeout(context.Background(), 5*time.Second)
 	defer stopShutdown()

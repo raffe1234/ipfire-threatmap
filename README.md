@@ -46,7 +46,7 @@ Open `http://192.168.1.10:8098` (use your Docker host LAN address), choose your 
 
 ## Scope and safety
 
-- Counters are since receiver startup; statistics and map use the last 100 matching packets, not a 24-hour or lifetime history. Restart clears the live ring and counters. Optional stored history is separate. Table filters do not affect the map or statistics.
+- Activity displays observed totals and average rates for the last 1h, 24h or 7d of completed UTC minutes, plus the last completed minute and immediate session counters. Change the activity period and rate unit in the source-specific Settings section. Missing coverage is not zero. The map and recent statistics still use the last 100 matching packets; table filters do not affect activity, map or statistics.
 - Blocked packets are not necessarily attacks. Geolocation estimates network registration/location, not the physical location of an attacker or a real packet route.
 - UDP syslog and live snapshots are best effort. Source-address filtering is not authentication.
 - **Trusted LAN only.** The HTTP UI and API have no authentication or TLS. Restrict HTTP and UDP at your network firewall; never expose them to the internet or publish real logs or screenshots containing source IPs.
@@ -54,7 +54,7 @@ Open `http://192.168.1.10:8098` (use your Docker host LAN address), choose your 
 
 ## Optional stored history
 
-Set `HISTORY_ENABLED=true` to save matched packet records in a dedicated local SQLite volume. The default retention is 7 days and at most 250,000 records. Choose 1 hour, 24 hours, 7 days or 30 days in the history panel; the view reports only saved packets. Storage is off by default, including in demo mode. In combined operation `DEMO_HISTORY_ENABLED=true` independently enables synthetic history at `/demo-history`; live history still uses `/history`. In demo-only mode the original `HISTORY_*` settings apply. See [history configuration, backup, deletion and privacy](docs/HISTORY.md) before enabling it. For Compose, set `HISTORY_ENABLED=true` before `docker compose up -d --build`.
+Set `HISTORY_ENABLED=true` to save matched packet records and completed-minute aggregate activity totals in a dedicated local SQLite volume. The default retention is 7 days and at most 250,000 records. Choose 1 hour, 24 hours, 7 days or 30 days in the history panel; the view reports only saved packets. Storage is off by default, including in demo mode. In combined operation `DEMO_HISTORY_ENABLED=true` independently enables synthetic history at `/demo-history`; live history still uses `/history`. In demo-only mode the original `HISTORY_*` settings apply. See [history configuration, backup, deletion and privacy](docs/HISTORY.md) before enabling it. For Compose, set `HISTORY_ENABLED=true` before `docker compose up -d --build`.
 
 ## Development
 

@@ -12,19 +12,21 @@
       const demo=source==='demo';
       if(field==='rows')return 'ipfire-threatmap.row-limit'+(demo?'.demo':'');
       if(field==='destination'||field==='animate')return 'ipfire-threatmap.map.'+(demo?'demo.':'')+field;
-      if(field==='period')return 'ipfire-threatmap.v1.'+source+'.period';
+      if(['period','activityPeriod','rateUnit'].includes(field))return 'ipfire-threatmap.v1.'+source+'.'+field;
       throw Error('Invalid preference field');
     };
     function valid(field,value){
       if(field==='theme')return themes.includes(value);
       if(field==='rows')return rows.includes(value);
       if(field==='period')return periods.includes(value);
+      if(field==='activityPeriod')return ['1h','24h','7d'].includes(value);
+      if(field==='rateUnit')return ['auto','sec','min','hour','day'].includes(value);
       if(field==='animate')return value==='true'||value==='false';
       return field==='destination'&&(value===''||countries.has(value));
     }
     function read(source,field,fallback){const k=key(source,field);try{const v=storage.getItem(k);return valid(field,v)?v:fallback;}catch{return fallback;}}
     function write(source,field,value){const k=key(source,field);if(!valid(field,value))return false;try{storage.setItem(k,value);return true;}catch{return false;}}
-    function reset(source){const fields=source==='general'?['theme']:['destination','animate','rows','period'];let ok=true;for(const field of fields){const k=key(source,field);try{storage.removeItem(k);}catch{ok=false;}}return ok;}
+    function reset(source){const fields=source==='general'?['theme']:['destination','animate','rows','period','activityPeriod','rateUnit'];let ok=true;for(const field of fields){const k=key(source,field);try{storage.removeItem(k);}catch{ok=false;}}return ok;}
     return {read,write,reset};
   }
   if(typeof module!=='undefined'&&module.exports){module.exports={preferences,themes,rows,periods};return;}

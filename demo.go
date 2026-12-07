@@ -90,6 +90,7 @@ func (s *store) demoTick(rng *rand.Rand, now time.Time) {
 	}
 	interval, n := demoRate(s.demo.Speed)
 	s.nextDemo = now.Add(interval)
+	var matched uint64
 	for i := 0; i < n; i++ {
 		s.received++
 		if rng.Intn(5) == 0 {
@@ -134,8 +135,10 @@ func (s *store) demoTick(rng *rand.Rand, now time.Time) {
 		e := event{Time: now.UTC(), Rule: rule, Source: addr, Protocol: proto, Port: port, Location: loc}
 		s.events[s.total%capacity] = e
 		s.total++
+		matched++
 		s.history.offer(e)
 	}
+	s.activity.record(uint64(n), matched)
 }
 
 func demoAddress(c demoCountry, host int) string {

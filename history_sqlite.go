@@ -143,7 +143,7 @@ func openHistoryDB(c historyConfig) (historyDB, error) {
 		if err := d.exec("COMMIT"); err != nil {
 			return fail(err)
 		}
-	} else if version != 1 {
+	} else if version != 1 && version != 2 {
 		return fail(fmt.Errorf("unsupported history schema version %d", version))
 	}
 	var mode string
@@ -178,6 +178,11 @@ func openHistoryDB(c historyConfig) (historyDB, error) {
 	}
 	if err := d.exec("PRAGMA synchronous=FULL; PRAGMA wal_autocheckpoint=256; PRAGMA journal_size_limit=4194304; PRAGMA trusted_schema=OFF; PRAGMA secure_delete=ON;"); err != nil {
 		return fail(err)
+	}
+	if version < 2 {
+		if err := d.exec("BEGIN IMMEDIATE; CREATE TABLE activity_minutes(minute INTEGER PRIMARY KEY, received INTEGER NOT NULL CHECK(received>=0), matched INTEGER NOT NULL CHECK(matched>=0 AND matched<=received)); PRAGMA user_version=2; COMMIT;"); err != nil {
+			return fail(err)
+		}
 	}
 	return d, nil
 }
@@ -228,6 +233,9 @@ func (d *sqliteHistory) write(batch []event, now time.Time) error {
 			}
 		}
 	}
+	if err := d.query("DELETE FROM activity_minutes WHERE minute < ?", nil, now.Unix()/60-int64(min(activityMinutes, d.cfg.days*1440))); err != nil {
+		return err
+	}
 	return d.exec("COMMIT")
 }
 
@@ -271,4 +279,27 @@ func (d *sqliteHistory) report(now time.Time, p historyPeriod) (historyReport, e
 		return r, err
 	}
 	return r, nil
+}
+
+// Aggregate rows share the existing SQLite page ceiling and retention policy.
+func (d *sqliteHistory) loadActivity(from, limit int64) ([]activityMinute, error) {
+	rows := make([]activityMinute, 0)
+	err := d.query("SELECT minute,received,matched FROM activity_minutes WHERE minute>=? ORDER BY minute DESC LIMIT ?", func(s *C.sqlite3_stmt) error {
+		rows = append(rows, activityMinute{Minute: colInt(s, 0), Received: uint64(colInt(s, 1)), Matched: uint64(colInt(s, 2)), Valid: true})
+		return nil
+	}, from, limit)
+	return rows, err
+}
+func (d *sqliteHistory) saveActivity(b activityMinute, limit int64) error {
+	if err := d.exec("BEGIN IMMEDIATE"); err != nil {
+		return err
+	}
+	defer d.exec("ROLLBACK")
+	if err := d.query("DELETE FROM activity_minutes WHERE minute < ?", nil, b.Minute+1-limit); err != nil {
+		return err
+	}
+	if err := d.query("INSERT INTO activity_minutes(minute,received,matched) VALUES(?,?,?)", nil, b.Minute, int64(b.Received), int64(b.Matched)); err != nil {
+		return err
+	}
+	return d.exec("COMMIT")
 }

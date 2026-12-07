@@ -2,6 +2,15 @@
 
 Development patch numbers are milestones, not semantic versions or published release tags.
 
+## Patch 010b.1
+
+- Centralize activity period and rate unit in Settings; show the selected period in the existing coverage note, without extra dashboard controls or links.
+
+- Add independent activity counters for accepted syslog/simulated messages and matched drops, with completed-minute coverage, observed totals, average rates, last-minute counts and trends (1h, 24h, 7d).
+- Add automatic rate units with hysteresis and manual unit/period preferences per browser and source. Keep session counters independent of activity history and demo reset.
+- Keep up to 10,080 observed UTC minutes per source in memory; persist aggregates only when history is enabled, inside the existing source-specific SQLite file and disk ceiling. Upgrade schema v1 to v2 transactionally; no historical counts are inferred from old event records.
+- Distinguish missing coverage, startup, clock gaps and activity storage errors from observed zero; add targeted tests and API smoke checks.
+
 ## Patch 010b
 
 - Centralize recent-event row count in Settings; retain saved values and accessible focus when closing packet details.

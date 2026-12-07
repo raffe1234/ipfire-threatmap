@@ -293,7 +293,7 @@ func TestCombinedHistoryIsolationAndReopen(t *testing.T) {
 	demo.controlDemo(demoCommand{Action: "reset"})
 	live.history.close()
 	demo.history.close()
-	// Same schema and mode marker as 009: old files open without migration.
+	// Both source-specific schema v2 databases reopen independently.
 	l := testDB(t, liveCfg)
 	defer l.close()
 	d := testDB(t, demoCfg)
@@ -307,5 +307,90 @@ func TestCombinedHistoryIsolationAndReopen(t *testing.T) {
 		if e.Source == "192.0.2.77" {
 			t.Fatal("live row in demo history")
 		}
+	}
+}
+
+func TestActivityMigrationPersistenceFailureAndRetention(t *testing.T) {
+	c := testHistCfg(t)
+	c.days = 1
+	now := time.Now().Truncate(time.Minute)
+	d := testDB(t, c)
+	mustWrite(t, d, []event{histEvent(now)}, now)
+	// Reconstruct the v1 schema with an existing packet before upgrading.
+	if err := d.exec("DROP TABLE activity_minutes; PRAGMA user_version=1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.close(); err != nil {
+		t.Fatal(err)
+	}
+	d = testDB(t, c)
+	if r := mustReport(t, d, now, "1h"); r.Stored != 1 {
+		t.Fatal(r)
+	}
+	rows, err := d.loadActivity(now.Unix()/60-1440, 1440)
+	if err != nil || len(rows) != 0 {
+		t.Fatal(rows, err)
+	}
+	if err := d.close(); err != nil {
+		t.Fatal(err)
+	}
+	h, err := startHistory(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := newActivity(now, h, "live")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := activityMinute{Minute: now.Unix()/60 - 1, Received: 20, Matched: 3, Valid: true}
+	a.put(b)
+	a.pending <- b
+	a.flush()
+	// Force a real SQLite lock failure. Memory remains independent of storage.
+	lock := testDB(t, c)
+	if err := lock.exec("BEGIN IMMEDIATE"); err != nil {
+		t.Fatal(err)
+	}
+	b2 := activityMinute{Minute: b.Minute - 1, Received: 7, Matched: 2, Valid: true}
+	a.put(b2)
+	a.pending <- b2
+	a.flush()
+	r := a.report(now, historyPeriods["1h"])
+	if !r.WriteError || r.Lost != 1 || r.Received != 27 || r.ObservedSeconds != 120 {
+		t.Fatal(r)
+	}
+	if err := lock.exec("ROLLBACK"); err != nil {
+		t.Fatal(err)
+	}
+	if err := lock.close(); err != nil {
+		t.Fatal(err)
+	}
+	h.close()
+	h, err = startHistory(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err = newActivity(now, h, "live")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r = a.report(now, historyPeriods["1h"])
+	if r.Received != 20 || r.ObservedSeconds != 60 || r.Matched != 3 || !r.Persistent || r.LastMinute.Received != 20 {
+		t.Fatal(r)
+	}
+	// A previously saved minute is not counted twice after a backward clock step.
+	earlier, err := newActivity(now.Add(-2*time.Minute), h, "live")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if earlier.high < b.Minute {
+		t.Fatal("future persisted minute lost high-water mark")
+	}
+	h.close()
+	d = testDB(t, c)
+	defer d.close()
+	mustWrite(t, d, nil, now.Add(25*time.Hour))
+	if rows, err := d.loadActivity(0, 1440); err != nil || len(rows) != 0 {
+		t.Fatal(rows, err)
 	}
 }

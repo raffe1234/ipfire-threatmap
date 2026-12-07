@@ -66,6 +66,8 @@ func (c historyConfig) mode() string {
 func (c historyConfig) path() string { return filepath.Join(c.dir, c.mode()+".sqlite3") }
 
 type historyDB interface {
+	loadActivity(from, limit int64) ([]activityMinute, error)
+	saveActivity(activityMinute, int64) error
 	write([]event, time.Time) error
 	report(time.Time, historyPeriod) (historyReport, error)
 	close() error

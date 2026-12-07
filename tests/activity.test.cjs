@@ -1,0 +1,48 @@
+// SPDX-FileCopyrightText: 2026 raffe1234
+// SPDX-License-Identifier: AGPL-3.0-or-later
+const test=require('node:test'), assert=require('node:assert/strict');
+const {rate}=require('../web/activity.js');
+test('rates are based on observed seconds, distinguish no data from zero',()=>{
+ assert.equal(rate(0,0,'auto'),null);assert.equal(rate(0,3600,'auto').value,0);
+ assert.equal(rate(180,60,'auto').unit,'sec');assert.equal(rate(10,60,'auto').unit,'min');
+ assert.equal(rate(2,3600,'auto').unit,'hour');assert.equal(rate(1,604800,'auto').unit,'day');
+ assert.equal(rate(1,604800,'sec').text,'<0.01');assert.equal(rate(120,60,'hour').value,7200);
+});
+test('automatic units use hysteresis around thresholds',()=>{
+ assert.equal(rate(61,60,'auto','min').unit,'min');assert.equal(rate(70,60,'auto','min').unit,'sec');
+ assert.equal(rate(54,60,'auto','sec').unit,'sec');assert.equal(rate(50,60,'auto','sec').unit,'min');
+ assert.equal(rate(62,3600,'auto','hour').unit,'hour');assert.equal(rate(70,3600,'auto','hour').unit,'min');
+});
+test('activity dashboards read Settings without duplicate controls and keep missing coverage distinct from zero',async()=>{
+ const vm=require('node:vm'),fs=require('node:fs');
+ const html=fs.readFileSync('web/index.html','utf8');
+ assert.doesNotMatch(html,/id="activity-(period|unit|period-label|settings)"/);
+ const ids=new Set([...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]));
+ const {preferences}=require('../web/preferences.js');const data=new Map();
+ const p=preferences({getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)},new Set());
+ p.write('live','activityPeriod','7d');p.write('live','rateUnit','hour');
+ p.write('demo','activityPeriod','1h');p.write('demo','rateUnit','auto');
+ for(const source of ['live','demo']){
+  const elements=new Map(),requests=[];let nextRefresh;
+  const node=()=>({children:[],textContent:'',style:{},append(n){this.children.push(n)},replaceChildren(){this.children=[]},setAttribute(k,v){this[k]=v}});
+  const el=id=>{assert.ok(ids.has(id),'Unknown element '+id);if(!elements.has(id))elements.set(id,node());return elements.get(id)};
+  const document={documentElement:{dataset:{source}},getElementById:el,createElement:node,addEventListener(){},hidden:false};
+  const period=source==='live'?'7d':'1h',requested=source==='live'?604800:3600;
+  let payload={mode:source,period,observed_seconds:60,requested_seconds:requested,received:120,matched:0,last_minute:{observed_seconds:60,received:120,matched:0},buckets:[{start:'2026-12-07T10:00:00Z',observed_seconds:0,received:0,matched:0},{start:'2026-12-07T10:05:00Z',observed_seconds:60,received:120,matched:0}],persistent:false,to:'2026-12-07T10:10:00Z'};
+  const window={threatMapPreferences:()=>({read:p.read}),addEventListener(){}};
+  const fetch=async path=>{requests.push(path);return {ok:true,json:async()=>payload}};
+  vm.runInNewContext(fs.readFileSync('web/activity.js','utf8'),{document,window,fetch,AbortController,setTimeout:(fn,delay)=>{if(delay===15000)nextRefresh=fn;return 1},clearTimeout(){},Date});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(requests,['/api/'+source+'/activity?period='+period]);
+  assert.ok(el('activity-coverage').textContent.startsWith((source==='live'?'Last 7 days':'Last hour')+' · '));
+  assert.equal(el('activity-received-rate').textContent,source==='live'?(7200).toLocaleString()+' / hour':'2 / second');
+  assert.equal(el('activity-matched-total').textContent,'0');assert.match(el('activity-coverage').textContent,/minutes observed/);assert.match(el('activity-received-trend').children[0].className,/missing/);
+  payload={...payload,observed_seconds:0,last_minute:{observed_seconds:0}};await nextRefresh();
+  assert.equal(el('activity-received-rate').textContent,'—');assert.equal(el('activity-matched-total').textContent,'—');assert.match(el('activity-coverage').textContent,/No completed/);
+  assert.ok(el('activity-coverage').textContent.startsWith((source==='live'?'Last 7 days':'Last hour')+' · '));
+ }
+});
+test('activity preferences are source-specific and reset independently',()=>{
+ const {preferences}=require('../web/preferences.js');const data=new Map();const p=preferences({getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)},new Set());
+ assert.ok(p.write('live','activityPeriod','7d'));assert.ok(p.write('demo','rateUnit','sec'));assert.equal(p.read('demo','activityPeriod','1h'),'1h');assert.equal(p.write('live','activityPeriod','30d'),false);assert.equal(p.write('demo','rateUnit','year'),false);p.reset('live');assert.equal(p.read('live','activityPeriod','1h'),'1h');assert.equal(p.read('demo','rateUnit','auto'),'sec');
+});
