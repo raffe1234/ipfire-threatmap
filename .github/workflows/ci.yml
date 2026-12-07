@@ -22,6 +22,19 @@ jobs:
         with:
           node-version: '22'
       - run: node --test tests/*.test.cjs
+      - name: Verify Compose host address compatibility
+        run: |
+          check_ports() {
+            jq -e --arg host "$1" '.services.threatmap.ports | length == 2 and all(.[]; .host_ip == $host) and (map([(.published|tostring),(.target|tostring),.protocol]) | sort) == [["514","1514","udp"],["8098","8098","tcp"]]'
+          }
+          export IPFIRE_IP=192.0.2.1
+          THREATMAP_IP=192.0.2.10 NAS_IP= docker compose --env-file /dev/null config --format json | check_ports 192.0.2.10
+          THREATMAP_IP= NAS_IP=192.0.2.11 docker compose --env-file /dev/null config --format json | check_ports 192.0.2.11
+          THREATMAP_IP=192.0.2.10 NAS_IP=192.0.2.11 docker compose --env-file /dev/null config --format json | check_ports 192.0.2.10
+          if THREATMAP_IP= NAS_IP= docker compose --env-file /dev/null config --quiet; then
+            echo 'Expected explicit host address to be required' >&2
+            exit 1
+          fi
       - run: docker build -t ipfire-threatmap:ci .
       - name: Verify packaged project source
         run: |
@@ -91,6 +104,9 @@ jobs:
           control() { curl -fsS -X POST -H 'X-ThreatMap-Demo: 1' -H 'Content-Type: application/json' -d "$1" "$base/api/demo/control"; }
           start
           curl -fsS "$base/api/status" | jq -e '.live.udp_listening and .demo.paused and (.demo.udp_listening | not)'
+          curl -fsS "$base/?view=settings" | grep 'Settings &amp; onboarding' >/dev/null
+          curl -fsS "$base/assets/theme.css" | grep 'data-theme=light' >/dev/null
+          curl -fsS "$base/api/settings" | jq -e '.patch == "010b" and .live.receiver.port == 15149 and .demo.status.paused and .live.history.enabled and .demo.history.enabled and (.demo | has("receiver") | not)'
           curl -fsS "$base/?view=demo" | grep 'data-source="demo"' >/dev/null
           curl -fsS "$base/api/demo/events" | jq -e '.demo.paused and .total == 0'
           printf '%s' '<4>kernel: DROP_INPUT IN=red0 SRC=192.0.2.77 PROTO=TCP DPT=443' >/dev/udp/127.0.0.1/15149

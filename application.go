@@ -107,6 +107,7 @@ func applicationRoutes(mux *http.ServeMux, live, demo *store, liveHub, demoHub *
 	} else {
 		mux.Handle("POST /api/demo/control", unavailable)
 	}
+	mux.HandleFunc("GET /api/settings", settingsHandler(live, demo))
 	mux.HandleFunc("GET /api/status", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]sourceStatus{"live": live.status(), "demo": demo.status()})
 	})
@@ -129,15 +130,16 @@ func applicationRoutes(mux *http.ServeMux, live, demo *store, liveHub, demoHub *
 		nav += `</nav>`
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
-		if view == "settings" || view == "situationroom" || (view == "live" && live == nil) || (view == "demo" && demo == nil) {
+		if view == "settings" {
+			fmt.Fprint(w, strings.Replace(string(settingsPage), "<!-- navigation -->", nav, 1))
+			return
+		}
+		if view == "situationroom" || (view == "live" && live == nil) || (view == "demo" && demo == nil) {
 			message := "This source is disabled. Choose another view."
-			if view == "settings" {
-				message = "Settings will be available in a later patch. Server configuration remains environment-based."
-			}
 			if view == "situationroom" {
 				message = "Situation Room will be available in a later patch. No data stream is opened."
 			}
-			fmt.Fprint(w, `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>IPFire ThreatMap</title><style>body{font:16px system-ui;background:#09111e;color:#e3edf8;margin:2rem}a{color:#70e1d3;margin-right:1rem}[aria-current]{font-weight:bold}</style><h1>IPFire ThreatMap</h1>`+nav+`<p>`+message+`</p><p><a href="/source">Source (AGPL-3.0-or-later)</a></p></html>`)
+			fmt.Fprint(w, `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>IPFire ThreatMap</title><link rel="stylesheet" href="/assets/theme.css"><script src="/assets/preferences.js"></script><style>body{margin:2rem}a{margin-right:1rem}[aria-current]{font-weight:bold}</style><h1>IPFire ThreatMap</h1>`+nav+`<p>`+message+`</p><p><a href="/source">Source (AGPL-3.0-or-later)</a></p></html>`)
 			return
 		}
 		html := strings.Replace(string(page), `data-source="live"`, `data-source="`+view+`"`, 1)

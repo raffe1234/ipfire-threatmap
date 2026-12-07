@@ -7,12 +7,14 @@ This is a development-preview receiver and geographic threat map. It has no exte
 Install Docker with Compose. In the repository directory, set the actual addresses:
 
 ```sh
-export NAS_IP=192.168.1.10
+export THREATMAP_IP=192.168.1.10
 export IPFIRE_IP=192.168.1.1
 docker compose up -d --build
 ```
 
-Open `http://192.168.1.10:8098`. In IPFire, enable remote logging under Logs > Log Settings and use the NAS LAN address. IPFire sends UDP syslog on port 514. Enable firewall logging for dropped input/forward packets if required. If port 514 is already occupied on the NAS, stop and resolve the conflict before proceeding. The host must preserve the UDP sender address through Docker networking. QNAP Qnet with a separate container IP has been verified; see below.
+`THREATMAP_IP` is the Compose host bind address, not the container or firewall address. A non-empty value takes precedence over the legacy `NAS_IP` fallback. Both published ports require an explicit address.
+
+Open `http://192.168.1.10:8098`. In IPFire, enable remote logging under Logs > Log Settings and use the Docker host LAN address. IPFire sends UDP syslog on port 514. Enable firewall logging for dropped input/forward packets if required. If port 514 is already occupied on the host, stop and resolve the conflict before proceeding. The host must preserve the UDP sender address through Docker networking. QNAP Qnet with a separate container IP has been verified; see below.
 
 Keep both ports restricted to trusted LAN hosts; restrict UDP 514 to IPFire at the network firewall as well. The development web interface is unauthenticated and must not be exposed to the internet or untrusted clients. Do not publish actual firewall logs. No raw syslog or destination addresses are stored.
 
@@ -44,7 +46,7 @@ Offline verification before deployment: run the image with `--network none`, a r
 
 ## Recent event display
 
-The dashboard shows 10 rows by default. Choose 1, 3, 5, 10, 25, 50, or 100 rows; the preference is saved locally in the browser when local storage is available. The API, receiver counters and in-memory capacity of 100 events are unchanged.
+The dashboard shows 10 rows by default. In Settings, choose 1, 3, 5, 10, 25, 50, or 100 recent event rows for Live or Demo; the preference is saved locally in the browser when local storage is available. The API, receiver counters and in-memory capacity of 100 events are unchanged.
 
 ## libloc compatibility
 
@@ -86,7 +88,7 @@ The dashboard computes statistics in the browser from the existing snapshot of u
 
 The country, rule, protocol and destination-port filters combine with AND and affect only the recent-event table, before the saved row limit. The map, counters and statistics remain independent of filtering. Filters are page-local (not persisted) and an active value that leaves the buffer stays selected with a zero-result message until cleared or it reappears. Packet details are captured at selection and can outlive ring eviction until dismissed or a live baseline reset. GeoIP flags describe lookup metadata, not firewall rule names. All packet values are rendered as text, with no external links or lookups. A selected packet does not accumulate history.
 
-Run `node --test tests/*.test.cjs` to check empty and partial snapshots, distinct counts, group identity, unknown values, combined filters, ring eviction and details. In the browser, verify the statistics at zero, with incoming packets and after more than 100 matched packets; change row count and filters without changing the map or statistics, inspect a packet and clear filters. Separate hourly/daily stored history is available in patch 009. Map-click filtering and additional time windows are intentionally deferred.
+Run `node --test tests/*.test.cjs` to check empty and partial snapshots, distinct counts, group identity, unknown values, combined filters, ring eviction and details. In the browser, verify the statistics at zero, with incoming packets and after more than 100 matched packets; change row count in Settings, reload the view, and change filters without changing the map or statistics, inspect a packet and clear filters. Separate hourly/daily stored history is available in patch 009. Map-click filtering and additional time windows are intentionally deferred.
 
 
 ## Dedicated demo mode (008)
@@ -111,8 +113,16 @@ Normal startup creates independent live and synthetic stores, producers, stream 
 - `GET /api/live/{events,stream,history}` and `GET /api/demo/{events,stream,history}` are permanently bound to their source; disabled sources return HTTP 503. `GET /api/{events,stream,history}` remains live in normal operation and demo in explicitly configured demo-only mode (009 compatibility). No runtime fallback between sources.
 - `POST /api/demo/control` targets the synthetic engine only. The shared process-wide SSE budget remains 16 clients, including legacy aliases. Each source has one publisher and bounded latest-wins queues. `GET /api/status` exposes enabled sources, UDP listener state, last accepted live syslog time (if any), and demo pause state. `GET /healthz` is process liveness, not firewall readiness. UDP silence does not establish that the firewall is offline.
 - Snapshots add a source-local opaque session ID and last accepted live syslog time. The ID changes on process restart; demo reset also increments its existing generation. The browser validates the source and establishes a new baseline on navigation/reconnect/restart. Ordinary links load a fresh document for each view, avoiding shared mutable frontend state or overlapping source fetches. Browser back/forward restores a fresh document if a cached page returns. Map preferences and row limit keep their existing live keys; demo keys are distinct. Preferences at a different browser origin cannot be migrated automatically.
-- Direct links: `/?view=live`, `/?view=demo`, `/?view=settings`, `/?view=situationroom`. Unknown views use the configured default (live, or demo-only). Disabled explicit views show an unavailable page. Settings and Situation Room are non-streaming placeholders; Situation Room source selection is deferred to its own patch.
+- Direct links: `/?view=live`, `/?view=demo`, `/?view=settings`, `/?view=situationroom`. Unknown views use the configured default (live, or demo-only). Disabled explicit views show an unavailable page. Settings is a non-streaming page; Situation Room remains a placeholder and source selection is deferred to its own patch.
 - Invalid enabled-source configuration, explicit history startup failure, or fatal UDP/HTTP listener failure stops the application rather than silently presenting a healthy receiver. Managed GeoIP update failures and runtime history write/queue failures retain existing degraded behavior. Both producers stop before their history queues drain. HTTP request contexts and publishers are canceled, with a five-second HTTP shutdown deadline. SQLite drain and GeoIP cancellation follow their existing bounded queue/request behavior; a stalled filesystem can still delay process exit. Allow at least 30 seconds for a normal Docker stop.
 - Migration: first test the image with temporary history volumes or demo-only, then stop both 009 writers, back up offline, and attach existing source-specific volumes to the new paths. See HISTORY.md. Retain the old image and stopped container definitions until practical validation. No schema change. Do not run two writers against the same volume or run a second live receiver against production traffic. The HTTP API is still unauthenticated, for trusted LAN only.
 
 Acceptance checks: open Live and Demo simultaneously; verify paused demo does not advance until resumed, live receives while other views are displayed, demo reset leaves live totals and both histories intact, distinct history mode markers survive restart, and explicit disabled-source routes never substitute another source. Exercise browser back/forward, fullscreen demo marking, separate preferences, SSE reconnect and polling fallback. Compare CPU/RAM and storage against 009 under normal load on the target NAS before proceeding.
+
+## Settings and onboarding (010b)
+
+Settings uses the existing origin-local destination, animation and row-limit keys without rewriting them. Theme and default history period use v1 keys. Reset is limited to the selected preference group; invalid values fall back to defaults. Storage failure is reported in Settings. Existing open views apply changes on reload; changing the browser address does not transfer preferences. The map stays dark in light theme and honors reduced motion.
+
+`GET /api/settings` is an allowlisted read-only snapshot of effective receiver port/WAN, source state, GeoIP verification/update state, and independent history limits, approximate bytes, pending/dropped writes and error state. It does not query SQLite or expose events, paths, sender addresses or environment variables. Settings makes one request on entry and on explicit refresh, with a timeout; no SSE or background polling. HTTP liveness is not firewall connectivity. Development patch identifier is not a release version.
+
+Standard Compose already uses named GeoIP/history volumes; no host directory is needed on new installs. Keep existing bind mounts when upgrading. The setup guide uses example addresses only. Server changes still require container recreation; authenticated configuration, command generation, detailed Situation Room controls and arc tuning are deferred. The recent-event row count is configured only in Settings. No schema or Go runtime environment changes in 010b; Compose uses THREATMAP_IP with a legacy NAS_IP fallback.

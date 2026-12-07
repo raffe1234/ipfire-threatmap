@@ -1,0 +1,65 @@
+// SPDX-FileCopyrightText: 2026 raffe1234
+// SPDX-License-Identifier: AGPL-3.0-or-later
+const test=require('node:test'), assert=require('node:assert/strict');
+const {preferences}=require('../web/preferences.js');
+function fixture(entries=[]){const data=new Map(entries);return {data,p:preferences({getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)},new Set(['SE','DE']))};}
+test('legacy keys retained and sources independent',()=>{
+ const {p,data}=fixture([['ipfire-threatmap.map.destination','SE'],['ipfire-threatmap.row-limit','25'],['ipfire-threatmap.map.demo.animate','false']]);
+ assert.equal(p.read('live','destination',''),'SE');assert.equal(p.read('live','rows','10'),'25');assert.equal(p.read('demo','animate','true'),'false');
+ assert.equal(p.write('demo','destination','DE'),true);assert.equal(p.read('live','destination',''),'SE');assert.equal(p.reset('demo'),true);assert.equal(data.get('ipfire-threatmap.map.destination'),'SE');assert.equal(p.read('demo','destination',''),'');
+});
+test('invalid values and denied storage fall back safely',()=>{
+ const {p}=fixture([['ipfire-threatmap.row-limit','999'],['ipfire-threatmap.map.destination','ZZ'],['ipfire-threatmap.v1.theme','broken']]);
+ assert.equal(p.read('live','rows','10'),'10');assert.equal(p.read('live','destination',''),'');assert.equal(p.read('general','theme','dark'),'dark');assert.equal(p.write('live','period','forever'),false);assert.equal(p.write('live','destination','ZZ'),false);
+ const fail=()=>{throw Error('denied')};const denied=preferences({getItem:fail,setItem:fail,removeItem:fail},new Set());assert.equal(denied.read('general','theme','dark'),'dark');assert.equal(denied.write('general','theme','light'),false);assert.equal(denied.reset('live'),false);
+});
+test('theme and history period have independent resets',()=>{
+ const {p}=fixture();p.write('general','theme','system');p.write('live','period','7d');p.write('demo','period','1h');p.reset('general');assert.equal(p.read('live','period','24h'),'7d');p.reset('live');assert.equal(p.read('demo','period','24h'),'1h');assert.equal(p.read('live','period','24h'),'24h');
+});
+test('Settings renders controls, saves per source and does not open event streams',async()=>{
+ const vm=require('node:vm'),fs=require('node:fs');
+ const {p}=fixture();const elements=new Map();
+ function node(){return {children:[],value:'',textContent:'',handlers:{},append(...nodes){this.children.push(...nodes)},replaceChildren(){this.children=[]},addEventListener(name,fn){this.handlers[name]=fn}};}
+ const el=id=>{if(!elements.has(id))elements.set(id,node());return elements.get(id);};
+ const document={documentElement:{dataset:{}},getElementById:el,createElement:node,createTextNode:v=>v};
+ const window={threatMapPreferences:()=>p,matchMedia:()=>({matches:false}),addEventListener(){}};
+ const requests=[];
+ const fetch=async path=>{requests.push(path);return {ok:true,json:async()=>({patch:'010b',http_port:8098,live:{status:{enabled:true,udp_listening:true},receiver:{port:1514,wan_interface:'red0'},geoip:{enabled:false},history:{enabled:false}},demo:{status:{enabled:true,paused:true},history:{enabled:false}}})};};
+ vm.runInNewContext(fs.readFileSync('web/settings.js','utf8'),{window,document,threatMapWorld:[['SE','Sweden'],['DE','Germany']],fetch,AbortController,setTimeout,clearTimeout,Date});
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual(requests,['/api/settings']);assert.match(el('status-message').textContent,/Snapshot received/);assert.equal(el('live-preferences').children.length,4);
+ const select=el('demo-preferences').children[0].children[1];select.value='SE';select.handlers.change();assert.equal(p.read('demo','destination',''),'SE');assert.equal(p.read('live','destination',''),'');
+ el('theme').value='light';el('theme').handlers.change();assert.equal(document.documentElement.dataset.theme,'light');
+ el('reset-demo').handlers.click();assert.equal(p.read('demo','destination',''),'');assert.equal(p.read('general','theme','dark'),'light');
+});
+
+test('dashboard uses Settings row count independently for both sources and closes details safely',()=>{
+ const vm=require('node:vm'),fs=require('node:fs');
+ const html=fs.readFileSync('web/index.html','utf8');
+ assert.doesNotMatch(html,/id="row-limit"|class="row-control"/);
+ assert.match(html,/id="recent-events-heading" tabindex="-1"/);
+ const ids=new Set([...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]));
+ const script=html.match(/<script>\s*\n([\s\S]*?)<\/script>/)[1];
+ const {p}=fixture();p.write('live','rows','1');p.write('demo','rows','5');
+ for(const source of ['live','demo']){
+  const elements=new Map();let document,apply;
+  function node(){return {children:[],value:'',textContent:'',handlers:{},hidden:false,
+   append(...nodes){this.children.push(...nodes)},replaceChildren(...nodes){this.children=nodes},
+   get options(){return this.children},get selectedOptions(){return this.children.filter(n=>n.value===this.value)},
+   setAttribute(){},addEventListener(name,fn){this.handlers[name]=fn},focus(){document.activeElement=this},
+   contains(n){return n===this||this.children.some(c=>c.contains?.(n))}};}
+  const el=id=>{assert.ok(ids.has(id),'Unknown element '+id);if(!elements.has(id))elements.set(id,node());return elements.get(id);};
+  document={documentElement:{dataset:{source}},getElementById:el,createElement:node,activeElement:null};
+  const window={threatMapPreferences:()=>p,threatMapStats:require('../web/stats.js'),threatMapLive:o=>{apply=o.apply;return ()=>{}},fetch(){},addEventListener(){}};
+  function Option(label,value){return {textContent:label,value};}
+  vm.runInNewContext(script,{window,document,Option,setTimeout,clearTimeout,Date,AbortController});
+  const events=Array.from({length:8},(_,i)=>({time:'2026-01-01T00:00:00Z',source:'192.0.2.'+(i+1),rule:'DROP_INPUT',protocol:'TCP',port:'443'}));
+  apply({received:8,total:8,events,...(source==='demo'?{demo:{paused:false,speed:'normal',country:''}}:{})},{reset:true,changed:true,fresh:[]});
+  assert.equal(el('shown').textContent,source==='live'?1:5);assert.equal(el('available').textContent,8);assert.equal(el('stats-size').textContent,8);
+  el('events').children[0].children[7].children[0].handlers.click();
+  // The fake DOM has no parsed parent-child links, so explicitly model focus inside details.
+  el('packet-details').children=[el('close-details')];
+  assert.equal(document.activeElement,el('close-details'));el('close-details').handlers.click();
+  assert.equal(document.activeElement,el('recent-events-heading'));assert.equal(el('packet-details').hidden,true);
+ }
+});

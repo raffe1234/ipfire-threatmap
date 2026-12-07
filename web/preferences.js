@@ -1,0 +1,35 @@
+// SPDX-FileCopyrightText: 2026 raffe1234
+// SPDX-License-Identifier: AGPL-3.0-or-later
+(function () {
+  'use strict';
+  const themes=['dark','light','system'], rows=['1','3','5','10','25','50','100'], periods=['1h','24h','7d','30d'];
+  // Retain the 009/010 keys as the compatibility schema. New keys are versioned.
+  function preferences(storage, countries) {
+    const validSource=s=>s==='live'||s==='demo';
+    const key=(source,field)=>{
+      if(field==='theme'&&source==='general')return 'ipfire-threatmap.v1.theme';
+      if(!validSource(source))throw Error('Invalid preference source');
+      const demo=source==='demo';
+      if(field==='rows')return 'ipfire-threatmap.row-limit'+(demo?'.demo':'');
+      if(field==='destination'||field==='animate')return 'ipfire-threatmap.map.'+(demo?'demo.':'')+field;
+      if(field==='period')return 'ipfire-threatmap.v1.'+source+'.period';
+      throw Error('Invalid preference field');
+    };
+    function valid(field,value){
+      if(field==='theme')return themes.includes(value);
+      if(field==='rows')return rows.includes(value);
+      if(field==='period')return periods.includes(value);
+      if(field==='animate')return value==='true'||value==='false';
+      return field==='destination'&&(value===''||countries.has(value));
+    }
+    function read(source,field,fallback){const k=key(source,field);try{const v=storage.getItem(k);return valid(field,v)?v:fallback;}catch{return fallback;}}
+    function write(source,field,value){const k=key(source,field);if(!valid(field,value))return false;try{storage.setItem(k,value);return true;}catch{return false;}}
+    function reset(source){const fields=source==='general'?['theme']:['destination','animate','rows','period'];let ok=true;for(const field of fields){const k=key(source,field);try{storage.removeItem(k);}catch{ok=false;}}return ok;}
+    return {read,write,reset};
+  }
+  if(typeof module!=='undefined'&&module.exports){module.exports={preferences,themes,rows,periods};return;}
+  // Theme is loaded before the body, even if storage is denied.
+  const storage={getItem:k=>localStorage.getItem(k),setItem:(k,v)=>localStorage.setItem(k,v),removeItem:k=>localStorage.removeItem(k)};
+  window.threatMapPreferences=()=>preferences(storage,new Set(typeof threatMapWorld==='undefined'?[]:threatMapWorld.map(c=>c[0]).filter(Boolean)));
+  document.documentElement.dataset.theme=window.threatMapPreferences().read('general','theme','dark');
+})();

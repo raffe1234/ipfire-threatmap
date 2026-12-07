@@ -25,10 +25,11 @@ test('bundled world data has unique usable codes and finite points',()=>{
   for(const c of ['SE','PL','FR','GB','US','HK','SG'])assert.ok(codes.includes(c));
   for(const [,name,x,y,path] of data){assert.ok(name && Number.isFinite(x) && Number.isFinite(y));assert.ok(x>=0&&x<=1000&&y>=0&&y<=500);assert.ok(path===''||path.startsWith('M'));}
 });
-test('row options default to ten, support compact view',()=>{
+test('row options remain available in Settings including compact view',()=>{
+  const {rows}=require('../web/preferences.js');
+  assert.deepEqual(rows,['1','3','5','10','25','50','100']);
   const html=fs.readFileSync('web/index.html','utf8');
-  assert.match(html,/const rowOptions=\[1,3,5,10,25,50,100\]/);
-  assert.match(html,/<option value="10" selected>/);
+  assert.match(html,/preferences.read\(dataSource,'rows','10'\)/);
 });
 
 test('arc starts at source even late in document life and travels to destination',()=>{

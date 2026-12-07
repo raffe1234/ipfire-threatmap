@@ -42,6 +42,18 @@ var statsScript []byte
 //go:embed web/history.js
 var historyScript []byte
 
+//go:embed web/settings.html
+var settingsPage []byte
+
+//go:embed web/preferences.js
+var preferencesScript []byte
+
+//go:embed web/settings.js
+var settingsScript []byte
+
+//go:embed web/theme.css
+var themeCSS []byte
+
 const capacity = 100
 
 type event struct {
@@ -114,6 +126,7 @@ func parse(line, wan string) (event, bool) {
 }
 
 type store struct {
+	receiver     receiverSettings // immutable after startup; live only
 	geo          geoDatabase
 	history      *history
 	mu           sync.Mutex
@@ -308,6 +321,10 @@ func run() error {
 		defer conn.Close()
 		udp = conn
 		s.geo = geo
+		s.receiver = receiverSettings{Port: syslogPort, WAN: wan}
+		if auto {
+			s.receiver.GeoInterval = interval.String()
+		}
 		producers.Add(1)
 		go func() {
 			defer producers.Done()
@@ -352,18 +369,23 @@ func run() error {
 	mux := http.NewServeMux()
 	applicationRoutes(mux, live, demo, liveHub, demoHub)
 	mux.Handle("GET /source", sourceHandler("/usr/share/threatmap/source.tar.gz"))
-	for path, asset := range map[string][]byte{"/assets/world-data.js": worldData, "/assets/map.js": mapScript, "/assets/live.js": liveScript, "/assets/stats.js": statsScript, "/assets/history.js": historyScript} {
+	for path, asset := range map[string][]byte{"/assets/world-data.js": worldData, "/assets/map.js": mapScript, "/assets/live.js": liveScript, "/assets/stats.js": statsScript, "/assets/history.js": historyScript, "/assets/preferences.js": preferencesScript, "/assets/settings.js": settingsScript} {
 		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 			w.Header().Set("Cache-Control", "no-cache")
 			w.Write(asset)
 		})
 	}
+	mux.HandleFunc("GET /assets/theme.css", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/css; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-cache")
+		w.Write(themeCSS)
+	})
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok\n")) })
 	server := &http.Server{BaseContext: func(net.Listener) context.Context { return streamCtx }, Addr: ":8098", Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("X-Frame-Options", "DENY")
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'")
 		mux.ServeHTTP(w, r)
 	}), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8192}
 	sig, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

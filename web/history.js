@@ -27,7 +27,9 @@
     finally{clearTimeout(timeout);if(g===generation&&!stopped)timer=setTimeout(refresh,15000);}
   }
   // The script is loaded after the history markup.
-  el('history-period').addEventListener('change',refresh);
+  const prefs=window.threatMapPreferences(), source=document.documentElement.dataset.source;
+  el('history-period').value=prefs.read(source,'period','24h');
+  el('history-period').addEventListener('change',()=>{prefs.write(source,'period',el('history-period').value);refresh();});
   window.addEventListener('pagehide',()=>{stopped=true;generation++;clearTimeout(timer);controller?.abort();});
   // Restored pages reload in index.html to discard stale source data.
   refresh();

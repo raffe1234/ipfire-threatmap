@@ -1,0 +1,9 @@
+/* SPDX-FileCopyrightText: 2026 raffe1234
+   SPDX-License-Identifier: AGPL-3.0-or-later */
+:root{color-scheme:dark;--bg:#09111e;--text:#e3edf8;--muted:#a6b8ce;--accent:#70e1d3;--panel:#142236;--line:#344964;--input-rule:#ff849c;--hostile-rule:#e5aafa;--forward-rule:#ffbf70;--demo-bg:#332818;--demo-text:#ffe0a6;font:16px system-ui,sans-serif;background:var(--bg);color:var(--text)}
+:root[data-theme=light]{color-scheme:light;--bg:#f4f7fa;--text:#17283b;--muted:#41556b;--accent:#00665d;--panel:#e7edf4;--line:#788ca2;--input-rule:#a31e42;--hostile-rule:#772495;--forward-rule:#874800;--demo-bg:#fff0d4;--demo-text:#714100}
+@media(prefers-color-scheme:light){:root[data-theme=system]{color-scheme:light;--bg:#f4f7fa;--text:#17283b;--muted:#41556b;--accent:#00665d;--panel:#e7edf4;--line:#788ca2;--input-rule:#a31e42;--hostile-rule:#772495;--forward-rule:#874800;--demo-bg:#fff0d4;--demo-text:#714100}}
+a{color:var(--accent)}
+button,select{font:inherit;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:.35rem;padding:.35rem .65rem}
+button{cursor:pointer}button:disabled{cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px}

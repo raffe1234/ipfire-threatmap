@@ -102,7 +102,8 @@
   const save=(k,v)=>{try{localStorage.setItem('ipfire-threatmap.map.'+(document.documentElement.dataset.source==='demo'?'demo.':'')+k,v)}catch{}};
   const saved=read('destination');if(countries.has(saved))select.value=saved;
   const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
-  animate.checked=read('animate')===null?!motion.matches:read('animate')==='true';
+  const savedMotion=read('animate');
+  animate.checked=savedMotion==='true'?true:savedMotion==='false'?false:!motion.matches;
   let previous=null, current=[], active=[], view=[0,0,1000,500];
   const MAX_ARCS=20, LIFETIME=4200;
   function removeArc(item){clearTimeout(item.timer);item.stopMotion();item.node.remove();}

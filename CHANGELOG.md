@@ -2,6 +2,15 @@
 
 Development patch numbers are milestones, not semantic versions or published release tags.
 
+## Patch 010b
+
+- Centralize recent-event row count in Settings; retain saved values and accessible focus when closing packet details.
+- Recommend THREATMAP_IP as the Compose host bind address, retaining NAS_IP as a compatibility fallback.
+
+- Add a non-streaming Settings and onboarding page with dark/light/system theme, separate Live/Demo display preferences and scoped resets; preserve existing browser keys.
+- Expose an allowlisted read-only settings snapshot with effective receiver, GeoIP and storage health, without querying history or exposing event records.
+- Document standard Compose named volumes, demo-only and IPFire setup; defer writable server configuration and Situation Room controls.
+
 ## Patch 010a
 
 - Make short map arcs more visible with a perpendicular midpoint rise of 40–90 map units where space permits, and use larger inward-facing loops for coincident locations.

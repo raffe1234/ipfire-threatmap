@@ -33,14 +33,16 @@ Install Docker and Docker Compose on a trusted LAN host, with UDP port 514 and T
 ```sh
 git clone https://github.com/raffe1234/ipfire-threatmap.git
 cd ipfire-threatmap
-export NAS_IP=192.168.1.10
+export THREATMAP_IP=192.168.1.10
 export IPFIRE_IP=192.168.1.1
 docker compose up -d --build
 ```
 
-In IPFire, enable remote logging under **Logs > Log Settings** and enter the NAS LAN address (UDP 514). Enable relevant firewall drop logging if needed. The default WAN interface is `red0`; set `WAN_INTERFACE` if yours differs. The receiver must see the actual firewall source address, so check that your Docker network preserves it.
+`THREATMAP_IP` selects the Docker host LAN address for both published ports. Existing `NAS_IP` configurations still work as a fallback; a non-empty `THREATMAP_IP` takes precedence.
 
-Open `http://192.168.1.10:8098` (use your NAS address), choose your destination country and wait for matching packets. Live and Demo run in the same container by default; Demo starts paused and selecting its view never starts generation. Use `?view=live` or `?view=demo` for direct links. Settings and Situation Room are placeholders. Set `DEMO_ENABLED=false` for live-only operation. Compose enables signed GeoIP database updates and stores the database in a dedicated named volume. The first download needs outbound HTTPS and DNS. See [development and installation notes](docs/DEVELOPMENT.md) for QNAP/Qnet, offline GeoIP and troubleshooting.
+In IPFire, enable remote logging under **Logs > Log Settings** and enter the Docker host LAN address (UDP 514). Enable relevant firewall drop logging if needed. The default WAN interface is `red0`; set `WAN_INTERFACE` if yours differs. The receiver must see the actual firewall source address, so check that your Docker network preserves it.
+
+Open `http://192.168.1.10:8098` (use your Docker host LAN address), choose your destination country and wait for matching packets. Live and Demo run in the same container by default; Demo starts paused and selecting its view never starts generation. Use `?view=live` or `?view=demo` for direct links. Settings provides browser-local theme, separate Live/Demo display preferences (including recent event rows), read-only status and setup guidance. Situation Room remains a placeholder. Set `DEMO_ENABLED=false` for live-only operation. Compose enables signed GeoIP database updates and stores the database in a dedicated named volume. The first download needs outbound HTTPS and DNS. See [development and installation notes](docs/DEVELOPMENT.md) for QNAP/Qnet, offline GeoIP and troubleshooting.
 
 ## Scope and safety
 

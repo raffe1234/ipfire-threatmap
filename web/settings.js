@@ -1,0 +1,49 @@
+// SPDX-FileCopyrightText: 2026 raffe1234
+// SPDX-License-Identifier: AGPL-3.0-or-later
+(function () {
+  'use strict';
+  const el=id=>document.getElementById(id), prefs=window.threatMapPreferences();
+  const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
+  const countries=threatMapWorld.filter(c=>c[0]).map(c=>[c[0],c[1]]).sort((a,b)=>a[1].localeCompare(b[1]));
+  const fields=[['destination','Destination country',[['','Choose country'],...countries],()=> ''],['animate','Map animations',[['true','On'],['false','Off']],()=>String(!motion.matches)],['rows','Recent event rows',['1','3','5','10','25','50','100'].map(v=>[v,v]),()=> '10'],['period','Default history period',[['1h','Last hour'],['24h','Last 24 hours'],['7d','Last 7 days'],['30d','Last 30 days']],()=> '24h']];
+  function message(ok){el('preference-message').textContent=ok?'Browser preferences saved. Reload other open views to apply changes.':'Could not save all preferences. Browser storage may be blocked or full.';}
+  function theme(){el('theme').value=prefs.read('general','theme','dark');document.documentElement.dataset.theme=el('theme').value;}
+  theme();el('theme').addEventListener('change',()=>{message(prefs.write('general','theme',el('theme').value));theme();});
+  el('reset-general').addEventListener('click',()=>{message(prefs.reset('general'));theme();});
+  for(const source of ['live','demo']){
+    const controls=[];
+    for(const [field,label,options,fallback] of fields){
+      const wrapper=document.createElement('label'), select=document.createElement('select');wrapper.className='field';wrapper.append(document.createTextNode(label));
+      for(const [value,name] of options){const option=document.createElement('option');option.value=value;option.textContent=name;select.append(option);}
+      wrapper.append(select);el(source+'-preferences').append(wrapper);
+      const load=()=>{select.value=prefs.read(source,field,fallback());};load();controls.push(load);
+      select.addEventListener('change',()=>{message(prefs.write(source,field,select.value));load();});
+    }
+    el('reset-'+source).addEventListener('click',()=>{message(prefs.reset(source));controls.forEach(load=>load());});
+  }
+  function list(id,rows){const dl=el(id);dl.replaceChildren();for(const [label,value] of rows){const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;dd.textContent=value;dl.append(dt,dd);}}
+  const date=v=>v?new Date(v).toLocaleString():'Not reported';
+  const yes=v=>v?'Yes':'No';
+  const storage=h=>!h?.enabled?[['History',h?'Disabled':'Source unavailable']]:[['History','Enabled'],['Retention',h.retention_days+' days'],['Maximum rows',h.max_rows],['Approximate size',typeof h.bytes==='number'?(h.bytes/1048576).toFixed(2)+' MiB':'Unavailable'],['Pending writes',h.pending],['Dropped since startup',h.dropped_since_start],['Write error',yes(h.write_error)]];
+  function render(d){
+    const l=d.live.status,m=d.demo.status,g=d.live.geoip,u=g?.updates,r=d.live.receiver;
+    list('build-status',[['Development patch',d.patch],['HTTP listener port',d.http_port],['Configuration','Environment-based · read-only']]);
+    list('live-status',l.enabled?[['Source','Enabled'],['UDP listener',l.udp_listening?'Active':'Inactive'],['Container UDP port',r.port],['Sender filter','One configured IPFire address'],['WAN interface',r.wan_interface],['Last accepted syslog',date(l.last_received)]]:[['Source','Disabled']]);
+    list('demo-status',[['Source',m.enabled?(m.paused?'Paused':'Running'):'Disabled'],['UDP / GeoIP','Not used']]);
+    list('geo-status',g?[['Database',g.enabled?'Available':'Unavailable / disabled'],['Signature verified',yes(g.verified)],['Database created',date(g.created)],['Automatic updates',yes(u?.auto_update)],['Update interval',r?.geoip_update_interval||'Not enabled'],['Update result',u?.updating?'Checking…':u?.update_result||'Not reported'],['Last check',date(u?.last_check)],['Next check',date(u?.next_check)],['Last installed',date(u?.last_update)]]:[['GeoIP','Live source disabled']]);
+    list('live-storage',storage(d.live.history));list('demo-storage',storage(d.demo.history));
+  }
+  let controller=null,stopped=false;
+  async function refresh(){
+    if(stopped||controller)return;
+    const c=controller=new AbortController();const timeout=setTimeout(()=>c.abort(),8000);
+    el('refresh-status').disabled=true;el('status-message').textContent='Loading…';
+    try{const response=await fetch('/api/settings',{cache:'no-store',signal:c.signal});if(!response.ok)throw Error('Status unavailable');const d=await response.json();if(!stopped){render(d);el('status-message').textContent='Snapshot received '+new Date().toLocaleString();}}
+    catch{if(!stopped){for(const id of ['build-status','live-status','demo-status','geo-status','live-storage','demo-storage'])list(id,[['Status','Unavailable']]);el('status-message').textContent='Status unavailable. Use Refresh status to retry.';}}
+    finally{clearTimeout(timeout);controller=null;el('refresh-status').disabled=false;}
+  }
+  el('refresh-status').addEventListener('click',refresh);
+  window.addEventListener('pagehide',()=>{stopped=true;controller?.abort();});
+  window.addEventListener('pageshow',e=>{if(e.persisted)location.reload();});
+  refresh();
+})();
