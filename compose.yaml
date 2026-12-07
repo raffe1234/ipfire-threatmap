@@ -15,8 +15,8 @@ services:
       HISTORY_MAX_ROWS: "${HISTORY_MAX_ROWS:-250000}"
       WAN_INTERFACE: "${WAN_INTERFACE:-red0}"
     ports:
-      - "${THREATMAP_IP:-${NAS_IP:?Set THREATMAP_IP to the Docker host LAN address}}:514:1514/udp"
-      - "${THREATMAP_IP:-${NAS_IP:?Set THREATMAP_IP to the Docker host LAN address}}:8098:8098/tcp"
+      - "${THREATMAP_IP:?Set THREATMAP_IP to the Docker host LAN address}:514:1514/udp"
+      - "${THREATMAP_IP:?Set THREATMAP_IP to the Docker host LAN address}:8098:8098/tcp"
     volumes:
       - threatmap-data:/data
       - threatmap-history:/history

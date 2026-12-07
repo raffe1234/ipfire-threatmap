@@ -38,7 +38,7 @@ export IPFIRE_IP=192.168.1.1
 docker compose up -d --build
 ```
 
-`THREATMAP_IP` selects the Docker host LAN address for both published ports. Existing `NAS_IP` configurations still work as a fallback; a non-empty `THREATMAP_IP` takes precedence.
+`THREATMAP_IP` selects the Docker host LAN address for both published ports. An explicit non-empty value is required.
 
 In IPFire, enable remote logging under **Logs > Log Settings** and enter the Docker host LAN address (UDP 514). Enable relevant firewall drop logging if needed. The default WAN interface is `red0`; set `WAN_INTERFACE` if yours differs. The receiver must see the actual firewall source address, so check that your Docker network preserves it.
 

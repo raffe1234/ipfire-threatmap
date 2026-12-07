@@ -12,7 +12,7 @@ export IPFIRE_IP=192.168.1.1
 docker compose up -d --build
 ```
 
-`THREATMAP_IP` is the Compose host bind address, not the container or firewall address. A non-empty value takes precedence over the legacy `NAS_IP` fallback. Both published ports require an explicit address.
+`THREATMAP_IP` is the Compose host bind address, not the container or firewall address. Both published ports require an explicit address.
 
 Open `http://192.168.1.10:8098`. In IPFire, enable remote logging under Logs > Log Settings and use the Docker host LAN address. IPFire sends UDP syslog on port 514. Enable firewall logging for dropped input/forward packets if required. If port 514 is already occupied on the host, stop and resolve the conflict before proceeding. The host must preserve the UDP sender address through Docker networking. QNAP Qnet with a separate container IP has been verified; see below.
 
@@ -125,4 +125,4 @@ Settings uses the existing origin-local destination, animation and row-limit key
 
 `GET /api/settings` is an allowlisted read-only snapshot of effective receiver port/WAN, source state, GeoIP verification/update state, and independent history limits, approximate bytes, pending/dropped writes and error state. It does not query SQLite or expose events, paths, sender addresses or environment variables. Settings makes one request on entry and on explicit refresh, with a timeout; no SSE or background polling. HTTP liveness is not firewall connectivity. Development patch identifier is not a release version.
 
-Standard Compose already uses named GeoIP/history volumes; no host directory is needed on new installs. Keep existing bind mounts when upgrading. The setup guide uses example addresses only. Server changes still require container recreation; authenticated configuration, command generation, detailed Situation Room controls and arc tuning are deferred. The recent-event row count is configured only in Settings. No schema or Go runtime environment changes in 010b; Compose uses THREATMAP_IP with a legacy NAS_IP fallback.
+Standard Compose already uses named GeoIP/history volumes; no host directory is needed on new installs. Keep existing bind mounts when upgrading. The setup guide uses example addresses only. Server changes still require container recreation; authenticated configuration, command generation, detailed Situation Room controls and arc tuning are deferred. The recent-event row count is configured only in Settings. No schema or Go runtime environment changes in 010b; Compose requires THREATMAP_IP.
