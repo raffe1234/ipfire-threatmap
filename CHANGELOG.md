@@ -2,6 +2,12 @@
 
 Development patch numbers are milestones, not semantic versions or published release tags.
 
+## Patch 010a
+
+- Make short map arcs more visible with a perpendicular midpoint rise of 40–90 map units where space permits, and use larger inward-facing loops for coincident locations.
+- Keep curves within the world map, retain source-to-destination travel and add a single arrival pulse; stop decorative motion when the tab is hidden or motion is disabled.
+- Preserve the 20-event animation cap, map controls, source isolation and history. Add geometry and animation lifecycle tests.
+
 ## Patch 010
 
 - Run independent live and synthetic engines behind one HTTP server; combined demo starts paused, while demo-only compatibility and live-only startup remain available.

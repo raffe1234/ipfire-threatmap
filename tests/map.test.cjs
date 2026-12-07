@@ -14,7 +14,7 @@ test('new events only, oldest first; unchanged snapshot does not replay',()=>{
 test('identical events counted independently',()=>assert.deepEqual(freshEvents([event(1)],[event(1),event(1)]),[event(1)]));
 test('normal and same-country arcs are finite',()=>{
   assert.match(curve([10,20],[30,40]),/^M10,20Q/);
-  assert.match(curve([10,20],[10,20]),/^M10,20c/);
+  assert.match(curve([10,20],[10,20]),/^M10,20C/);
   assert.deepEqual(project(0,0),[500,250]);
 });
 test('country code checks',()=>{assert.equal(validLocation('SE'),true);assert.equal(validLocation(''),false);assert.equal(validLocation(null),false);});
@@ -34,18 +34,125 @@ test('row options default to ten, support compact view',()=>{
 test('arc starts at source even late in document life and travels to destination',()=>{
   const element=()=>({attrs:{},setAttribute(k,v){this.attrs[k]=v;}});
   const path=Object.assign(element(),{getTotalLength:()=>100,getPointAtLength:d=>({x:10+d,y:20})});
-  const glow=element(),dot=element();let pending,id=0;
-  const stop=startArcMotion(path,glow,dot,fn=>{pending=fn;return ++id;},()=>{pending=null;});
+  const glow=element(),dot=element();let pending,id=0,arrivals=0;
+  const stop=startArcMotion(path,glow,dot,fn=>{pending=fn;return ++id;},()=>{pending=null;},()=>{arrivals++;});
   assert.equal(dot.attrs.cx,'10');assert.equal(path.attrs['stroke-dashoffset'],'100');
   pending(60000); // An event arriving long after page load still starts at source.
   assert.equal(dot.attrs.cx,'10');
-  pending(60900);assert.equal(dot.attrs.cx,'60');assert.equal(glow.attrs['stroke-dashoffset'],'50');
+  pending(60900);assert.equal(dot.attrs.cx,'60');assert.equal(glow.attrs['stroke-dashoffset'],'50');assert.equal(arrivals,0);
   pending(61800);assert.equal(dot.attrs.cx,'110');assert.equal(path.attrs['stroke-dashoffset'],'0');
+  assert.equal(arrivals,1);pending(63000);assert.equal(arrivals,1);
   stop();
 });
 test('removing an arc cancels its pending animation frame',()=>{
-  const element={setAttribute(){}};let cancelled;
+  const element={setAttribute(){}};let cancelled,pending,arrivals=0;
   const path={...element,getTotalLength:()=>5,getPointAtLength:()=>({x:0,y:0})};
-  const stop=startArcMotion(path,element,element,()=>42,id=>{cancelled=id;});
-  stop();assert.equal(cancelled,42);
+  const stop=startArcMotion(path,element,element,fn=>{pending=fn;return 42;},id=>{cancelled=id;},()=>{arrivals++;});
+  stop();stop();assert.equal(cancelled,42);pending(10000);assert.equal(arrivals,0);
+});
+
+// Bounding the control points bounds the entire Bezier by its convex hull.
+function geometry(a,b){
+  const d=curve(a,b);
+  assert.match(d,/^M[^QC]+[QC]/);
+  const numbers=d.match(/-?\d+(?:\.\d+)?(?:e[+-]?\d+)?/gi).map(Number);
+  assert.ok(numbers.length===(d.includes('C')?8:6));
+  assert.deepEqual(numbers.slice(0,2),a);
+  assert.deepEqual(numbers.slice(-2),b);
+  for(let i=0;i<numbers.length;i++)assert.ok(Number.isFinite(numbers[i])&&numbers[i]>=-1e-8&&numbers[i]<=(i%2?500:1000)+1e-8,d);
+  return numbers;
+}
+function rise(a,b){
+  const [,,x,y]=geometry(a,b);
+  const dx=b[0]-a[0],dy=b[1]-a[1];
+  const offset=[x-(a[0]+b[0])/2,y-(a[1]+b[1])/2];
+  return Math.abs(dx*offset[1]-dy*offset[0])/Math.hypot(dx,dy)/2;
+}
+test('short arcs have a visible perpendicular rise in both directions and long arcs are capped',()=>{
+  for(const [a,b] of [[[500,100],[505,100]],[[500,100],[500,105]],[[500,100],[505,103]],[[20,2],[60,2]],[[20,498],[60,498]],[[1,200],[1,205]],[[999,200],[999,205]]]){
+    assert.ok(Math.abs(rise(a,b)-40)<1e-8);
+    assert.ok(Math.abs(rise(b,a)-40)<1e-8);
+    const [,,x,y]=geometry(a,b),[,,rx,ry]=geometry(b,a);
+    assert.ok(Math.hypot(x-rx,y-ry)<1e-8);
+  }
+  assert.ok(Math.abs(rise([5,250],[995,250])-90)<1e-8);
+});
+test('coincident and nearly coincident points have a visible loop, including map corners',()=>{
+  for(const a of [[500,250],[0,0],[1000,0],[0,500],[1000,500],[0,250],[500,0],[1000,250],[500,500]]){
+    const [,,x1,y1,x2,y2]=geometry(a,a);
+    assert.ok(Math.hypot(.375*(x1+x2-2*a[0]),.375*(y1+y2-2*a[1]))>50);
+    assert.ok(Math.hypot(x1-x2,y1-y2)>80);
+  }
+  assert.ok(curve([500,250],[500.5,250]).includes('C'));
+  geometry([500,250],[500.5,250]);
+});
+test('all bundled country pairs have finite bounded geometry and at least 40 units of rise for non-loops',()=>{
+  const points=vm.runInNewContext(fs.readFileSync('web/world-data.js','utf8')+'\nthreatMapWorld').filter(p=>p[0]).map(p=>[p[2],p[3]]);
+  for(const a of points)for(const b of points){
+    if(Math.hypot(b[0]-a[0],b[1]-a[1])<1)geometry(a,b);
+    else{const h=rise(a,b);assert.ok(h>=40-1e-8&&h<=90+1e-8);}
+  }
+});
+test('extreme synthetic corner and date-line chords remain bounded even when the desired bend cannot fit',()=>{
+  for(const [a,b] of [[[0,0],[1,1]],[[1000,500],[999,499]],[[0,0],[1000,500]],[[999,150],[1,160]],[[1,160],[999,150]]])geometry(a,b);
+});
+
+// A small DOM/scheduler double checks the map's event lifecycle without
+// requiring a browser or adding a frontend dependency to the build.
+function mapHarness(){
+  function element(){
+    const handlers=new Map(), classes=new Set();
+    return {children:[],attrs:{},value:'',checked:true,
+      classList:{add(c){classes.add(c);},toggle(c,on){if(on)classes.add(c);else classes.delete(c);}},
+      setAttribute(k,v){this.attrs[k]=v;},
+      append(...nodes){for(const node of nodes){node.parent=this;this.children.push(node);}},
+      replaceChildren(...nodes){this.children=[];this.append(...nodes);},
+      remove(){this.parent.children=this.parent.children.filter(x=>x!==this);},
+      addEventListener(name,fn){handlers.set(name,fn);},fire(name,event){handlers.get(name)?.(event);},
+      setPointerCapture(){},getBoundingClientRect(){return {width:1000,height:500};},
+      getTotalLength(){return 100;},getPointAtLength(d){return {x:d,y:10};}};
+  }
+  const nodes=new Map(), frames=new Map(), timers=new Map();let id=0;
+  const el=name=>{if(!nodes.has(name))nodes.set(name,element());return nodes.get(name);};
+  const document=Object.assign(element(),{hidden:false,documentElement:{dataset:{source:'demo'}},getElementById:el,createElementNS:element,createElement:element});
+  const motion=Object.assign(element(),{matches:false});
+  const window=Object.assign(element(),{matchMedia:()=>motion,requestAnimationFrame:fn=>{frames.set(++id,fn);return id;},cancelAnimationFrame:i=>frames.delete(i)});
+  vm.runInNewContext(fs.readFileSync('web/map.js','utf8'),{document,window,requestAnimationFrame:window.requestAnimationFrame,cancelAnimationFrame:window.cancelAnimationFrame,threatMapWorld:[['DE','Germany',530,110,'M0,0'],['PL','Poland',550,110,'M0,0']],localStorage:{getItem:()=>null,setItem(){}},setTimeout:fn=>{timers.set(++id,fn);return id;},clearTimeout:i=>timers.delete(i)});
+  el('map-destination').value='DE';el('map-destination').fire('change');
+  const e={location:{country:'PL'},rule:'DROP_INPUT'};
+  const add=(n=1,reset=false)=>window.threatMapUpdate([e],Array(n).fill(e),reset);
+  return {el,document,window,motion,frames,timers,add,arcs:el('map-arcs')};
+}
+test('map lifecycle caps arcs, clears motion on reset, controls, hidden tab and pagehide',()=>{
+  const h=mapHarness();
+  const count=n=>{assert.equal(h.arcs.children.length,n);assert.equal(h.frames.size,n);assert.equal(h.timers.size,n);};
+  h.add(1);count(0); // First snapshot is never replayed.
+  h.add(30);count(20);
+  h.add(7);count(20); // Eviction cancels both the frame and expiry timer.
+  h.add(1,true);count(0);
+  h.add(1,true);count(0);
+  h.add();count(1);
+  const expiry=[...h.timers.values()][0];expiry();count(0);
+  h.add();count(1);h.el('map-destination').fire('change');count(0);
+  h.add();count(1);h.el('map-animate').checked=false;h.el('map-animate').fire('change');count(0);
+  h.add();count(0);assert.equal(h.el('map-markers').children.length,1);
+  h.el('map-animate').checked=true;h.el('map-animate').fire('change');h.add();count(1);
+  h.motion.matches=true;h.motion.fire('change');count(0);h.add();count(0);
+  h.motion.matches=false;h.motion.fire('change');h.add();count(1);
+  h.document.hidden=true;h.document.fire('visibilitychange');count(0);h.add(20);count(0);
+  h.document.hidden=false;h.document.fire('visibilitychange');h.add(0);count(0);
+  h.add();count(1);h.window.fire('pagehide');count(0);
+});
+
+test('zoom, pan and repeated reset preserve arc geometry and restore the world view',()=>{
+  const h=mapHarness(),map=h.el('world-map');h.add();h.add();
+  const path=h.arcs.children[0].children[1],d=path.attrs.d;
+  h.el('map-zoom-in').fire('click');assert.equal(map.attrs.viewBox,'125 62.5 750 375');
+  map.fire('pointerdown',{button:0,clientX:500,clientY:250,pointerId:1});
+  map.fire('pointermove',{clientX:600,clientY:300});
+  assert.equal(map.attrs.viewBox,'50 25 750 375');
+  map.fire('pointerup');
+  map.fire('pointermove',{clientX:700,clientY:400});assert.equal(map.attrs.viewBox,'50 25 750 375');
+  h.el('map-reset').fire('click');h.el('map-reset').fire('click');
+  assert.equal(map.attrs.viewBox,'0 0 1000 500');assert.equal(path.attrs.d,d);
 });

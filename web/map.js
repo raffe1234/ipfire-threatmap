@@ -17,18 +17,53 @@
     }
     return result.reverse();
   }
+  // Coordinates use the fixed 1000 x 500 map, not screen pixels. Keeping
+  // control points inside the map also keeps the entire Bezier inside it.
+  const MAP_WIDTH=1000, MAP_HEIGHT=500, MIN_RISE=40, MAX_RISE=90;
+  function room(p,v){
+    let limit=Infinity;
+    for(const [i,size] of [[0,MAP_WIDTH],[1,MAP_HEIGHT]]){
+      if(v[i]>0)limit=Math.min(limit,(size-p[i])/v[i]);
+      if(v[i]<0)limit=Math.min(limit,-p[i]/v[i]);
+    }
+    return Math.max(0,limit);
+  }
+  const offset=(p,v,t)=>[p[0]+v[0]*t,p[1]+v[1]*t];
   function curve(a,b) {
     const dx=b[0]-a[0],dy=b[1]-a[1],distance=Math.hypot(dx,dy);
-    if(distance<1) return `M${a[0]},${a[1]}c-45,-48 45,-48 0,0`;
-    const lift=Math.min(145,Math.max(14,distance*.25));
-    return `M${a[0]},${a[1]}Q${(a[0]+b[0])/2},${Math.max(4,(a[1]+b[1])/2-lift)} ${b[0]},${b[1]}`;
+    const mid=[(a[0]+b[0])/2,(a[1]+b[1])/2];
+    if(distance<1){
+      // A teardrop with distinct outgoing/returning tangents. Prefer north,
+      // rotate inward near map edges/corners, and scale only if necessary.
+      let best;
+      for(const angle of [0,45,-45,90,-90,135,-135,180]){
+        const rad=angle*Math.PI/180, u=[Math.sin(rad),-Math.cos(rad)], v=[-u[1],u[0]];
+        const c=[76*u[0]-44*v[0],76*u[1]-44*v[1]];
+        const d=[76*u[0]+44*v[0],76*u[1]+44*v[1]];
+        const scale=Math.min(1,room(mid,c),room(mid,d));
+        if(!best||scale>best.scale)best={c,d,scale};
+        if(scale===1)break;
+      }
+      return `M${a}C${offset(mid,best.c,best.scale)} ${offset(mid,best.d,best.scale)} ${b}`;
+    }
+    // Perpendicular displacement at t=.5 is half the control offset.
+    // Prefer upward (rightward for vertical chords); flip if it fits better.
+    let n=[dy/distance,-dx/distance];
+    if(n[1]>0||(n[1]===0&&n[0]<0))n=n.map(x=>-x);
+    const desired=2*Math.min(MAX_RISE,Math.max(MIN_RISE,distance*.15));
+    const other=n.map(x=>-x), forward=room(mid,n), backward=room(mid,other);
+    if(forward<desired&&backward>forward)n=other;
+    const control=offset(mid,n,Math.min(desired,room(mid,n)));
+    // Deliberately use the displayed map chord, including across the date
+    // line: this is a visual connection, never a geographic network route.
+    return `M${a}Q${control} ${b}`;
   }
   function project(lon,lat) {return [(lon+180)*1000/360,(90-lat)*500/180];}
   function validLocation(code) {return typeof code==='string' && /^[A-Z]{2}$/.test(code);}
   // Start each event on its own clock, independent of the SVG document timeline.
-  function startArcMotion(path,glow,dot,schedule,cancel) {
+  function startArcMotion(path,glow,dot,schedule,cancel,onArrival=()=>{}) {
     const length=path.getTotalLength(),duration=1800;
-    let frame=null,start=null;
+    let frame=null,start=null,stopped=false;
     for(const line of [path,glow])line.setAttribute('stroke-dasharray',`${length} ${length}`);
     function draw(progress){
       const distance=length*progress,point=path.getPointAtLength(distance);
@@ -36,13 +71,15 @@
       dot.setAttribute('cx',String(point.x));dot.setAttribute('cy',String(point.y));
     }
     function tick(now){
+      if(stopped)return;
       if(start===null)start=now;
       const progress=Math.min(1,Math.max(0,(now-start)/duration));
       draw(progress);
       frame=progress<1?schedule(tick):null;
+      if(progress===1){stopped=true;onArrival();}
     }
     draw(0);frame=schedule(tick);
-    return ()=>{if(frame!==null){cancel(frame);frame=null;}};
+    return ()=>{stopped=true;if(frame!==null){cancel(frame);frame=null;}};
   }
   if(typeof module!=='undefined' && module.exports) {module.exports={freshEvents,curve,project,validLocation,startArcMotion};return;}
   const el=id=>document.getElementById(id);
@@ -72,10 +109,10 @@
   function clearArcs(){for(const item of active)removeArc(item);active=[];}
   function destination(){return countries.get(select.value)?.point;}
   function renderTarget(){
+    map.classList.toggle('motion-off',!animate.checked||motion.matches);
     target.replaceChildren();const p=destination();if(!p)return;
     target.append(svg('circle',{cx:p[0],cy:p[1],r:12,class:'target-ring'}),svg('circle',{cx:p[0],cy:p[1],r:4,class:'target-dot'}));
     const t=svg('title');t.textContent='Selected destination: '+countries.get(select.value).name;target.append(t);
-    map.classList.toggle('motion-off',!animate.checked||motion.matches);
   }
   function renderMarkers(events){
     const counts=new Map();let unmapped=0;
@@ -91,15 +128,16 @@
     const d=curve(a,b), color=colors[e.rule]||'#ff4569', group=svg('g');
     const glow=svg('path',{d,stroke:color,class:'event-glow'}),path=svg('path',{d,stroke:color,class:'event-arc'});
     const dot=svg('circle',{r:3.3,fill:color,class:'travel-dot'});
-    group.append(glow,path,dot);arcs.append(group);
-    const stopMotion=startArcMotion(path,glow,dot,requestAnimationFrame.bind(window),cancelAnimationFrame.bind(window));
+    const arrival=svg('circle',{cx:b[0],cy:b[1],r:9,stroke:color,class:'event-arrival'});
+    group.append(glow,path,dot,arrival);arcs.append(group);
+    const stopMotion=startArcMotion(path,glow,dot,requestAnimationFrame.bind(window),cancelAnimationFrame.bind(window),()=>arrival.classList.add('arrived'));
     const item={node:group,stopMotion,timer:setTimeout(()=>{removeArc(item);active=active.filter(x=>x!==item);},LIFETIME)};active.push(item);
   }
   function update(events,fresh,reset=false){
     current=Array.isArray(events)?events:[];
     renderMarkers(current);
     if(reset)clearArcs();
-    if(!reset && previous!==null && animate.checked && !motion.matches && destination()){
+    if(!reset && previous!==null && animate.checked && !motion.matches && !document.hidden && destination()){
       const additions=(fresh??freshEvents(previous,current)).slice(-MAX_ARCS);for(const e of additions)addArc(e);
     }
     previous=current.slice();
@@ -119,6 +157,7 @@
   const full=el('map-fullscreen');if(!el('map-panel').requestFullscreen)full.hidden=true;
   full.addEventListener('click',async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await el('map-panel').requestFullscreen();}catch{note.textContent='Fullscreen is unavailable in this browser.';}});
   document.addEventListener('fullscreenchange',()=>{full.textContent=document.fullscreenElement?'Exit fullscreen':'Fullscreen';});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)clearArcs();});
   window.addEventListener('pagehide',clearArcs);
   renderTarget();renderMarkers([]);
   window.threatMapUpdate=update;
