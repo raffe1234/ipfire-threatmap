@@ -112,7 +112,7 @@ jobs:
           curl -fsS "$base/api/status" | jq -e '.live.udp_listening and .demo.paused and (.demo.udp_listening | not)'
           curl -fsS "$base/?view=settings" | grep 'Settings &amp; onboarding' >/dev/null
           curl -fsS "$base/assets/theme.css" | grep 'data-theme=light' >/dev/null
-          curl -fsS "$base/api/settings" | jq -e '.patch == "010b.1" and .live.receiver.port == 15149 and .demo.status.paused and .live.history.enabled and .demo.history.enabled and (.demo | has("receiver") | not)'
+          curl -fsS "$base/api/settings" | jq -e '.patch == "010b.2" and .live.receiver.port == 15149 and .demo.status.paused and .live.history.enabled and .demo.history.enabled and (.demo | has("receiver") | not)'
           curl -fsS "$base/api/live/activity?period=1h" | jq -e '.mode == "live" and .persistent and .requested_seconds == 3600 and (.buckets | length == 12)'
           curl -fsS "$base/api/demo/activity?period=7d" | jq -e '.mode == "demo" and .persistent and .requested_seconds == 604800 and (.buckets | length == 28)'
           curl -fsS "$base/?view=demo" | grep 'data-source="demo"' >/dev/null
@@ -130,6 +130,8 @@ jobs:
           curl -fsS "$base/api/events" | jq -e '.total == 1 and (.demo | not) and .events[0].source == "192.0.2.77"'
           curl -fsS "$base/api/demo/events" | jq -e '.total == 0 and .demo.generation == 1 and .demo.paused'
           curl -fsS "$base/api/live/history?period=1h" | jq -e '.mode == "live" and .stored == 1'
+          curl -fsS --retry 5 --retry-delay 1 "$base/api/live/statistics?period=1h" | jq -e '.mode == "live" and .stored_in_period == 1 and .analyzed == 1 and .groups.source[0].key == "192.0.2.77"'
+          curl -fsS --retry 5 --retry-delay 1 "$base/api/demo/statistics?period=1h" | jq -e '.mode == "demo" and .analyzed > 0 and (.groups.source | all(.key != "192.0.2.77"))'
           before=$(curl -fsS "$base/api/demo/history?period=1h" | jq -er '.stored | select(. > 0)')
           docker stop -t 30 "$id"
           docker rm "$id"

@@ -134,7 +134,7 @@ func TestApplicationDisabledSources(t *testing.T) {
 		}
 		mux := http.NewServeMux()
 		applicationRoutes(mux, live, demo, lh, dh)
-		for _, p := range []string{"events", "stream", "history?period=1h"} {
+		for _, p := range []string{"events", "stream", "history?period=1h", "statistics?period=1h"} {
 			w := httptest.NewRecorder()
 			mux.ServeHTTP(w, httptest.NewRequest("GET", "/api/"+disabled+"/"+p, nil))
 			if w.Code != 503 {

@@ -25,7 +25,7 @@ COPY go.mod *.go ./
 COPY web/index.html web/world-data.js web/map.js web/live.js web/stats.js web/history.js web/activity.js web/settings.html web/preferences.js web/settings.js web/theme.css ./web/
 COPY LICENSE README.md CHANGELOG.md Dockerfile compose.yaml .dockerignore .gitignore ./
 COPY docs/DEVELOPMENT.md docs/MAP-DATA.md docs/LICENSES.md docs/MIT-THROUGH-007.txt docs/HISTORY.md ./docs/
-COPY tests/live.test.cjs tests/map.test.cjs tests/stats.test.cjs tests/preferences.test.cjs tests/activity.test.cjs ./tests/
+COPY tests/live.test.cjs tests/map.test.cjs tests/stats.test.cjs tests/preferences.test.cjs tests/activity.test.cjs tests/history.test.cjs ./tests/
 COPY .github/workflows/ci.yml ./.github/workflows/
 # Archive only the project source/build files; never include .env, .git or runtime data.
 RUN tar -czf /threatmap-source.tar.gz go.mod *.go web LICENSE README.md CHANGELOG.md Dockerfile compose.yaml .dockerignore .gitignore docs tests .github/workflows/ci.yml

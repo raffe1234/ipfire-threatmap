@@ -16,6 +16,7 @@ static int bind_text(sqlite3_stmt *s, int i, const char *v) {
 import "C"
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -302,4 +303,38 @@ func (d *sqliteHistory) saveActivity(b activityMinute, limit int64) error {
 		return err
 	}
 	return d.exec("COMMIT")
+}
+
+// The timestamp index supports the count and newest-first bounded range scan.
+// This read does not alter the schema or the stored packet records.
+func (d *sqliteHistory) statistics(ctx context.Context, now time.Time, p historyPeriod) (periodStatistics, error) {
+	end := now.UTC().Truncate(time.Second).Add(time.Second)
+	r := periodStatistics{From: end.Add(-p.duration), To: end, Limit: periodStatsLimit}
+	if err := ctx.Err(); err != nil {
+		return r, err
+	}
+	from, to := r.From.Unix(), r.To.Unix()
+	if err := d.query("SELECT count(*) FROM events WHERE ts>=? AND ts<?", func(s *C.sqlite3_stmt) error { r.Total = colInt(s, 0); return ctx.Err() }, from, to); err != nil {
+		return r, err
+	}
+	var a periodAccumulator
+	err := d.query("SELECT ts,payload FROM events WHERE ts>=? AND ts<? ORDER BY ts DESC,id DESC LIMIT ?", func(s *C.sqlite3_stmt) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		var e event
+		if err := json.Unmarshal([]byte(colText(s, 1)), &e); err != nil {
+			return err
+		}
+		a.add(e)
+		r.Analyzed++
+		t := time.Unix(colInt(s, 0), 0).UTC()
+		r.OldestAnalyzed = &t
+		return nil
+	}, from, to, int64(periodStatsLimit))
+	if err != nil {
+		return r, err
+	}
+	a.finish(&r)
+	return r, ctx.Err()
 }

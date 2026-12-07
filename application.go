@@ -77,13 +77,14 @@ func applicationRoutes(mux *http.ServeMux, live, demo *store, liveHub, demoHub *
 	})
 	register := func(prefix string, s *store, hub *streamHub) {
 		if s == nil {
-			for _, name := range []string{"events", "stream", "history", "activity"} {
+			for _, name := range []string{"events", "stream", "history", "activity", "statistics"} {
 				mux.Handle("GET "+prefix+name, unavailable)
 			}
 			return
 		}
 		mux.HandleFunc("GET "+prefix+"events", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, s.snapshot()) })
 		mux.Handle("GET "+prefix+"history", s.history.handler())
+		mux.Handle("GET "+prefix+"statistics", s.history.statisticsHandler())
 		mux.HandleFunc("GET "+prefix+"activity", activityHandler(s))
 		mux.HandleFunc("GET "+prefix+"stream", func(w http.ResponseWriter, r *http.Request) {
 			select {

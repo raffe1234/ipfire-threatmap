@@ -27,12 +27,13 @@ test('Settings renders controls, saves per source and does not open event stream
  const fetch=async path=>{requests.push(path);return {ok:true,json:async()=>({patch:'010b',http_port:8098,live:{status:{enabled:true,udp_listening:true},receiver:{port:1514,wan_interface:'red0'},geoip:{enabled:false},history:{enabled:false}},demo:{status:{enabled:true,paused:true},history:{enabled:false}}})};};
  vm.runInNewContext(fs.readFileSync('web/settings.js','utf8'),{window,document,threatMapWorld:[['SE','Sweden'],['DE','Germany']],fetch,AbortController,setTimeout,clearTimeout,Date});
  await new Promise(resolve=>setImmediate(resolve));
- assert.deepEqual(requests,['/api/settings']);assert.match(el('status-message').textContent,/Snapshot received/);assert.equal(el('live-preferences').children.length,6);
+ assert.deepEqual(requests,['/api/settings']);assert.match(el('status-message').textContent,/Snapshot received/);assert.equal(el('live-preferences').children.length,7);
  const select=el('demo-preferences').children[0].children[1];select.value='SE';select.handlers.change();assert.equal(p.read('demo','destination',''),'SE');assert.equal(p.read('live','destination',''),'');
  const activity=el('live-preferences').children[4],rate=el('demo-preferences').children[5];
  assert.equal(activity.children[0],'Activity period');assert.equal(rate.children[0],'Activity rate display');
  activity.children[1].value='7d';activity.children[1].handlers.change();rate.children[1].value='hour';rate.children[1].handlers.change();
  assert.equal(p.read('live','activityPeriod','1h'),'7d');assert.equal(p.read('demo','activityPeriod','1h'),'1h');assert.equal(p.read('demo','rateUnit','auto'),'hour');assert.equal(p.read('live','rateUnit','auto'),'auto');
+ const interval=el('live-preferences').children[6];assert.equal(interval.children[0],'Period statistics refresh');assert.equal(interval.children[1].value,'300');assert.equal(interval.children[1].children.length,10);interval.children[1].value='15';interval.children[1].handlers.change();assert.equal(p.read('live','statisticsInterval','300'),'15');assert.equal(p.read('demo','statisticsInterval','300'),'300');
  el('theme').value='light';el('theme').handlers.change();assert.equal(document.documentElement.dataset.theme,'light');
  el('reset-demo').handlers.click();assert.equal(p.read('demo','destination',''),'');assert.equal(p.read('general','theme','dark'),'light');
 });
@@ -66,4 +67,10 @@ test('dashboard uses Settings row count independently for both sources and close
   assert.equal(document.activeElement,el('close-details'));el('close-details').handlers.click();
   assert.equal(document.activeElement,el('recent-events-heading'));assert.equal(el('packet-details').hidden,true);
  }
+});
+
+test('statistics refresh preference validates and resets by source',()=>{
+ const {p}=fixture();for(const v of ['15','30','60','300','900','2700','7200','21600','43200','86400'])assert.equal(p.write('live','statisticsInterval',v),true);
+ for(const v of ['0','5','NaN','999999','-1'])assert.equal(p.write('live','statisticsInterval',v),false);
+ assert.equal(p.write('demo','statisticsInterval','30'),true);p.reset('live');assert.equal(p.read('live','statisticsInterval','300'),'300');assert.equal(p.read('demo','statisticsInterval','300'),'30');
 });

@@ -4,6 +4,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -70,6 +71,7 @@ type historyDB interface {
 	saveActivity(activityMinute, int64) error
 	write([]event, time.Time) error
 	report(time.Time, historyPeriod) (historyReport, error)
+	statistics(context.Context, time.Time, historyPeriod) (periodStatistics, error)
 	close() error
 }
 

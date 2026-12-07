@@ -2,6 +2,11 @@
 
 Development patch numbers are milestones, not semantic versions or published release tags.
 
+## Patch 010b.2
+
+- Add automatically refreshed stored-period statistics with separate live/demo endpoints, exact saved-row totals, bounded newest-10,000 analysis, top-five groups and explicit subset/coverage labels.
+- Preserve the recent 100-packet statistics, history trend, table filters and schema v2; no new dependencies. Configure the per-source refresh interval in Settings (default five minutes); pause statistics polling in hidden tabs and retry transient failures automatically.
+
 ## Patch 010b.1
 
 - Centralize activity period and rate unit in Settings; show the selected period in the existing coverage note, without extra dashboard controls or links.
