@@ -98,3 +98,32 @@ test('Blocklist-only updates preserve duplicate logs and do not replay on reconn
  s.error(0);s.open();s.send(withDrops(4,[drop]));assert.deepEqual(updates.at(-1).freshBlocklists,[]);
  s.send(withDrops(0,[]));assert.equal(updates.at(-1).reset,true);stop();
 });
+
+test('DNS-only aggregate hits coalesce and never replay on baseline, duplicate, session or generation reset',()=>{
+ const {stop,updates}=setup();const s=FakeSource.instance;s.open();
+ const dns=(n,session='one',demo)=>({...snap(0,[],n),session,demo,dns:{total:n,events:[],domain_details:false,client_details:false}});
+ const send=(data,expected)=>{s.send(data);assert.equal(updates.at(-1).freshDNS,expected);};
+ send(dns(10),false);send(dns(11),true);assert.equal(updates.at(-1).changed,false);
+ send(dns(900),true);send(dns(900),false);
+ s.error(0);s.open();send(dns(901),false);send(dns(902),true);
+ send(dns(1000,'two'),false);send(dns(1,'two'),false);send(dns(2,'two'),true);
+ send(dns(20,'demo',{generation:1}),false);send(dns(21,'demo',{generation:1}),true);
+ send(dns(30,'demo',{generation:2}),false);send(dns(31,'demo',{generation:2}),true);
+ stop();
+});
+
+test('DNS signal works with details and rejects invalid or missing snapshots without replay',()=>{
+ const {stop,updates}=setup();const s=FakeSource.instance;s.open();
+ const dns=n=>({...snap(0,[],n),dns:{total:n,events:[{domain:'a.test',client:'192.0.2.1'}],domain_details:true,client_details:true}});
+ s.send(dns(1));s.send(dns(2));assert.equal(updates.at(-1).freshDNS,true);
+ s.send({...dns(3),dns:{...dns(3).dns,total:-1}});s.send(dns(4));assert.equal(updates.at(-1).freshDNS,false);
+ s.send(snap(0,[],4));s.send(dns(5));assert.equal(updates.at(-1).freshDNS,false);
+ s.send(dns(6));assert.equal(updates.at(-1).freshDNS,true);stop();
+});
+
+test('DNS polling fallback derives new hits only after a baseline',async()=>{
+ let n=10;
+ const {stop,updates,timers}=setup(null,async()=>({ok:true,json:async()=>({...snap(0,[],n),dns:{total:n,events:[],domain_details:false,client_details:false}})}));
+ await new Promise(setImmediate);assert.equal(updates.at(-1).freshDNS,false);
+ n=100;[...timers.values()].find(t=>t.delay===2000).fn();await new Promise(setImmediate);assert.equal(updates.at(-1).freshDNS,true);stop();
+});

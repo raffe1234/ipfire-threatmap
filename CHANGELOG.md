@@ -2,6 +2,12 @@
 
 Development patch numbers are milestones, not semantic versions or published release tags.
 
+## Patch 011b.1
+
+- Follow-up (011b.1-fix): extend the DNS effect to a three-second lifetime, with a longer rising half-loop, a straight barrier revealed at 80% of travel, and a slower fade after impact. Preserve the shared motion limits.
+- Add a short purple symbolic DNS rule-hit arc from the selected display destination to a local barrier in Live and Demo, driven solely by new aggregate session hits, independent of detail privacy. No geographic DNS endpoint, lookup, response verdict, or historical replay.
+- Reuse the map motion engine and shared 20-arc budget; coalesce bursts to at most one active DNS effect, without a queue or displacement of geographic arcs. Honor animation and reduced-motion preferences, clear effects on reset/hidden tab, and rebaseline the existing transport on return. No API, database or dependency changes.
+
 ## Patch 011b
 
 - Add a separate DNS Firewall family for verified compact Knot Resolver 6.4.2 RPZ-rule syslog from IPFire Core Update 206. Counts are logged local-data rule applications, not a DNS response verdict, complete blocked queries or unique threats. No new transport, agent, lookups or map events.

@@ -104,7 +104,7 @@ function mapHarness(){
   function element(){
     const handlers=new Map(), classes=new Set();
     return {children:[],attrs:{},value:'',checked:true,
-      classList:{add(c){classes.add(c);},toggle(c,on){if(on)classes.add(c);else classes.delete(c);}},
+      classList:{contains(c){return classes.has(c);},add(c){classes.add(c);},toggle(c,on){if(on)classes.add(c);else classes.delete(c);}},
       setAttribute(k,v){this.attrs[k]=v;},
       append(...nodes){for(const node of nodes){node.parent=this;this.children.push(node);}},
       replaceChildren(...nodes){this.children=[];this.append(...nodes);},
@@ -118,7 +118,7 @@ function mapHarness(){
   const document=Object.assign(element(),{hidden:false,documentElement:{dataset:{source:'demo'}},getElementById:el,createElementNS:element,createElement:element});
   const motion=Object.assign(element(),{matches:false});
   const window=Object.assign(element(),{matchMedia:()=>motion,requestAnimationFrame:fn=>{frames.set(++id,fn);return id;},cancelAnimationFrame:i=>frames.delete(i)});
-  vm.runInNewContext(fs.readFileSync('web/map.js','utf8'),{document,window,requestAnimationFrame:window.requestAnimationFrame,cancelAnimationFrame:window.cancelAnimationFrame,threatMapWorld:[['DE','Germany',530,110,'M0,0'],['PL','Poland',550,110,'M0,0']],localStorage:{getItem:()=>null,setItem(){}},setTimeout:fn=>{timers.set(++id,fn);return id;},clearTimeout:i=>timers.delete(i)});
+  vm.runInNewContext(fs.readFileSync('web/map.js','utf8'),{document,window,requestAnimationFrame:window.requestAnimationFrame,cancelAnimationFrame:window.cancelAnimationFrame,threatMapWorld:[['DE','Germany',530,110,'M0,0'],['PL','Poland',550,110,'M0,0']],localStorage:{getItem:()=>null,setItem(){}},setTimeout:(fn,delay)=>{fn.delay=delay;timers.set(++id,fn);return id;},clearTimeout:i=>timers.delete(i)});
   el('map-destination').value='DE';el('map-destination').fire('change');
   const e={location:{country:'PL'},rule:'DROP_INPUT'};
   const add=(n=1,reset=false)=>window.threatMapUpdate([e],Array(n).fill(e),reset);
@@ -171,4 +171,63 @@ test('blocklist and IPS arcs share the same 20-event cap with firewall arcs',()=
  assert.equal(h.arcs.children.length,20);assert.equal(h.frames.size,20);assert.equal(h.timers.size,20);
  assert.equal(h.arcs.children.filter(g=>g.children.some(e=>e.textContent==='Inbound blocklist drop')).length,10);
  h.window.threatMapUpdate([],[],true,[],[],[],[]);assert.equal(h.arcs.children.length,0);
+});
+
+test('DNS half-loop ends at its apex with a perpendicular barrier and stays inside map',()=>{
+ const {dnsGeometry}=require('../web/map.js');
+ const points=vm.runInNewContext(fs.readFileSync('web/world-data.js','utf8')+'\nthreatMapWorld').filter(p=>p[0]).map(p=>[p[2],p[3]]);
+ for(const a of [...points,[0,0],[1000,0],[0,500],[1000,500]]){
+  const {d,b,barrier}=dnsGeometry(a), numbers=d.match(/-?\d+(?:\.\d+)?(?:e[+-]?\d+)?/gi).map(Number);
+  assert.match(d,/^M.*C/);assert.equal(numbers.length,8);
+  assert.deepEqual(numbers.slice(0,2),a);assert.deepEqual(numbers.slice(-2),b);
+  assert.ok(Math.abs(Math.hypot(b[0]-a[0],b[1]-a[1])-76.95)<1e-8);
+  const w=barrier.match(/-?\d+(?:\.\d+)?(?:e[+-]?\d+)?/gi).map(Number);
+  assert.match(barrier,/^M.*L/);assert.equal(w.length,4);
+  for(const coords of [numbers,w])coords.forEach((v,i)=>assert.ok(v>=-1e-8&&v<=(i%2?500:1000)+1e-8));
+  assert.ok(Math.hypot((w[0]+w[2])/2-b[0],(w[1]+w[3])/2-b[1])<1e-8);
+  assert.ok(Math.abs((w[2]-w[0])*(b[0]-numbers[4])+(w[3]-w[1])*(b[1]-numbers[5]))<1e-8);
+ }
+ assert.ok(Math.abs(dnsGeometry([500,250]).b[1]-173.05)<1e-8);
+});
+
+test('DNS barrier is revealed at 80% of 1.3-second travel, then impact and bounded fade',()=>{
+ const h=mapHarness();h.window.threatMapUpdate([],[],true);h.window.threatMapDNSHit(true);
+ const effect=h.arcs.children[0], wall=effect.children[4], arrival=effect.children[5];
+ const tick=now=>{const [id,fn]=[...h.frames.entries()][0];h.frames.delete(id);fn(now);};
+ assert.equal([...h.timers.values()][0].delay,3000);
+ tick(10000);tick(11039);assert.equal(wall.classList.contains('dns-barrier-visible'),false);
+ tick(11040);assert.equal(wall.classList.contains('dns-barrier-visible'),true);
+ assert.equal(effect.classList.contains('dns-arrived'),false);
+ tick(11300);assert.equal(arrival.classList.contains('arrived'),true);
+ assert.equal(effect.classList.contains('dns-arrived'),true);assert.equal(h.frames.size,0);
+ h.window.threatMapDNSHit(true);assert.equal(h.arcs.children.length,1);
+ [...h.timers.values()][0]();assert.equal(h.arcs.children.length,0);assert.equal(h.timers.size,0);
+});
+
+test('DNS effect uses one shared slot, never creates a marker and coalesces bursts without queue',()=>{
+ const h=mapHarness(), hit=h.window.threatMapDNSHit;
+ hit(true);assert.equal(h.arcs.children.length,0);
+ h.window.threatMapUpdate([],[],true);hit(false);assert.equal(h.arcs.children.length,0);
+ hit(true);const effect=h.arcs.children[0];assert.equal(effect.attrs.class,'dns-effect');
+ assert.match(effect.children[2].attrs.d,/^M530,110C/);assert.equal(effect.children[4].attrs.class,'dns-barrier');
+ for(let i=0;i<100;i++)hit(true);
+ assert.equal(h.arcs.children.length,1);assert.equal(h.timers.size,1);assert.equal(h.frames.size,1);assert.equal(h.el('map-markers').children.length,0);
+ [...h.timers.values()][0]();assert.equal(h.arcs.children.length,0);assert.equal(h.frames.size,0);assert.equal(h.timers.size,0);
+ hit(false);assert.equal(h.arcs.children.length,0);hit(true);assert.equal(h.arcs.children.length,1);
+ h.add(20);assert.equal(h.arcs.children.length,20);assert.equal(h.frames.size,20);assert.equal(h.timers.size,20);
+ hit(true);assert.equal(h.arcs.children.length,20);assert.ok(!h.arcs.children.some(g=>g.attrs.class==='dns-effect'));
+});
+
+test('DNS effect respects reset, destination, hidden tab, motion preferences and page cleanup',()=>{
+ const h=mapHarness(),hit=h.window.threatMapDNSHit;h.window.threatMapUpdate([],[],true);
+ const count=n=>{assert.equal(h.arcs.children.length,n);assert.equal(h.frames.size,n);assert.equal(h.timers.size,n);};
+ hit(true);count(1);h.window.threatMapUpdate([],[],true);count(0);
+ hit(true);count(1);h.el('map-destination').value='';h.el('map-destination').fire('change');hit(true);count(0);
+ h.el('map-destination').value='DE';h.el('map-destination').fire('change');hit(false);count(0);hit(true);count(1);
+ h.el('map-animate').checked=false;h.el('map-animate').fire('change');hit(true);count(0);
+ h.el('map-animate').checked=true;h.el('map-animate').fire('change');h.motion.matches=true;h.motion.fire('change');hit(true);count(0);
+ h.motion.matches=false;h.motion.fire('change');hit(true);count(1);
+ h.document.hidden=true;h.document.fire('visibilitychange');hit(true);count(0);
+ h.document.hidden=false;h.document.fire('visibilitychange');hit(false);count(0);hit(true);count(1);
+ h.window.fire('pagehide');count(0);
 });

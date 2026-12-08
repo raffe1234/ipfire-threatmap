@@ -4,7 +4,7 @@
 /* Lightweight local SVG map; no external dependencies. */
 (function () {
   'use strict';
-  const colors = {DROP_INPUT:'#ff4569', DROP_HOSTILE:'#d78bfa', DROP_FORWARD:'#ffb34e',IPS:'#51d6ff',BLOCKLIST:'#e9c34b'};
+  const colors = {DROP_INPUT:'#ff4569', DROP_HOSTILE:'#d78bfa', DROP_FORWARD:'#ffb34e',IPS:'#51d6ff',BLOCKLIST:'#e9c34b',DNS:'#a78bfa'};
   const key = e => JSON.stringify([e.time,e.source,e.rule,e.protocol,e.port]);
   function freshEvents(previous, events) {
     // Snapshot is newest first. Count duplicates rather than treating a key as unique.
@@ -34,6 +34,11 @@
     return Math.max(0,limit);
   }
   const offset=(p,v,t)=>[p[0]+v[0]*t,p[1]+v[1]*t];
+  const LOOP_ANGLES=[0,45,-45,90,-90,135,-135,180];
+  function loopVectors(angle){
+    const rad=angle*Math.PI/180, u=[Math.sin(rad),-Math.cos(rad)], v=[-u[1],u[0]];
+    return {u,c:offset([76*u[0],76*u[1]],v,-44),d:offset([76*u[0],76*u[1]],v,44)};
+  }
   function curve(a,b) {
     const dx=b[0]-a[0],dy=b[1]-a[1],distance=Math.hypot(dx,dy);
     const mid=[(a[0]+b[0])/2,(a[1]+b[1])/2];
@@ -41,10 +46,8 @@
       // A teardrop with distinct outgoing/returning tangents. Prefer north,
       // rotate inward near map edges/corners, and scale only if necessary.
       let best;
-      for(const angle of [0,45,-45,90,-90,135,-135,180]){
-        const rad=angle*Math.PI/180, u=[Math.sin(rad),-Math.cos(rad)], v=[-u[1],u[0]];
-        const c=[76*u[0]-44*v[0],76*u[1]-44*v[1]];
-        const d=[76*u[0]+44*v[0],76*u[1]+44*v[1]];
+      for(const angle of LOOP_ANGLES){
+        const {c,d}=loopVectors(angle);
         const scale=Math.min(1,room(mid,c),room(mid,d));
         if(!best||scale>best.scale)best={c,d,scale};
         if(scale===1)break;
@@ -63,11 +66,29 @@
     // line: this is a visual connection, never a geographic network route.
     return `M${a}Q${control} ${b}`;
   }
+  // The first half of a slightly enlarged same-country teardrop, ending
+  // at its apex. This is display geometry, not a geographic DNS endpoint.
+  function dnsGeometry(a) {
+    let best;
+    for(const angle of LOOP_ANGLES){
+      const {u,c,d}=loopVectors(angle);
+      // De Casteljau subdivision of the closed cubic at t=.5.
+      const p=c.map(x=>x/2), q=c.map((x,i)=>x/2+d[i]/4), apex=c.map((x,i)=>.375*(x+d[i]));
+      const w1=offset(apex,u,-8), w2=offset(apex,u,8);
+      // Bound the cubic control points and both ends of the barrier.
+      const scale=Math.min(1.35,...[p,q,apex,w1,w2].map(v=>room(a,v)));
+      if(!best||scale>best.scale)best={p,q,apex,w1,w2,scale};
+      if(scale===1.35)break;
+    }
+    const point=v=>offset(a,v,best.scale), b=point(best.apex);
+    return {d:`M${a}C${point(best.p)} ${point(best.q)} ${b}`, b,
+      barrier:`M${point(best.w1)}L${point(best.w2)}`};
+  }
   function project(lon,lat) {return [(lon+180)*1000/360,(90-lat)*500/180];}
   function validLocation(code) {return typeof code==='string' && /^[A-Z]{2}$/.test(code);}
   // Start each event on its own clock, independent of the SVG document timeline.
-  function startArcMotion(path,glow,dot,schedule,cancel,onArrival=()=>{}) {
-    const length=path.getTotalLength(),duration=1800;
+  function startArcMotion(path,glow,dot,schedule,cancel,onArrival=()=>{},duration=1800,onProgress) {
+    const length=path.getTotalLength();
     let frame=null,start=null,stopped=false;
     for(const line of [path,glow])line.setAttribute('stroke-dasharray',`${length} ${length}`);
     function draw(progress){
@@ -82,13 +103,14 @@
       if(start===null)start=now;
       const progress=Math.min(1,Math.max(0,(now-start)/duration));
       draw(progress);
+      onProgress?.(progress);
       frame=progress<1?schedule(tick):null;
       if(progress===1){stopped=true;onArrival();}
     }
     draw(0);frame=schedule(tick);
     return ()=>{stopped=true;if(frame!==null){cancel(frame);frame=null;}};
   }
-  if(typeof module!=='undefined' && module.exports) {module.exports={freshEvents,curve,project,validLocation,startArcMotion,mapInboundPeers};return;}
+  if(typeof module!=='undefined' && module.exports) {module.exports={freshEvents,curve,project,validLocation,startArcMotion,mapInboundPeers,dnsGeometry};return;}
   const el=id=>document.getElementById(id);
   const ns='http://www.w3.org/2000/svg';
   const svg=(tag,attrs={})=>{const node=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,String(v));return node;};
@@ -112,7 +134,7 @@
   const savedMotion=read('animate');
   animate.checked=savedMotion==='true'?true:savedMotion==='false'?false:!motion.matches;
   let previous=null, current=[], currentIPS=[], currentBlocklists=[], active=[], view=[0,0,1000,500];
-  const MAX_ARCS=20, LIFETIME=4200;
+  const MAX_ARCS=20, LIFETIME=4200, DNS_TRAVEL=1300, DNS_LIFETIME=3000;
   function removeArc(item){clearTimeout(item.timer);item.stopMotion();item.node.remove();}
   function clearArcs(){for(const item of active)removeArc(item);active=[];}
   function destination(){return countries.get(select.value)?.point;}
@@ -134,7 +156,15 @@
     const blocklistCounts=new Map();let mappedBlocklists=0;
     for(const e of mapInboundPeers(blocklists)){const c=e.location.country;if(!countries.has(c))continue;blocklistCounts.set(c,(blocklistCounts.get(c)||0)+1);mappedBlocklists++;}
     for(const [code,n] of blocklistCounts){const c=countries.get(code),[x,y]=c.point;const offset=counts.has(code)||ipsCounts.has(code)?-9:0;const side=Math.min(7,3+Math.sqrt(n)),cx=Math.min(1000-side,Math.max(side,x+offset)),cy=Math.min(500-side,Math.max(side,y));const dot=svg('path',{d:`M${cx} ${cy-side}L${cx+side} ${cy} ${cx} ${cy+side} ${cx-side} ${cy}Z`,fill:colors.BLOCKLIST,stroke:'#fff','stroke-width':.5});const title=svg('title');title.textContent=`${c.name}: ${n} recent inbound blocklist drops`;dot.append(title);markers.append(dot);}
-    note.textContent=(destination()?'Arcs show new mapped events; dots show the recent snapshot. ':'Choose a destination country to enable arcs. ')+`${counts.size} mapped countries · ${unmapped} of ${events.length} recent packets not mapped. IPS: ${mappedIPS} of ${ips.length} recent alerts mapped (inbound only). Blocklists: ${mappedBlocklists} of ${blocklists.length} recent drops mapped (inbound only).`;
+    note.textContent=(destination()?'Geographic arcs show new mapped events; markers show the recent snapshot. ':'Choose a destination country to enable arcs. ')+`${counts.size} mapped countries · ${unmapped} of ${events.length} recent packets not mapped. IPS: ${mappedIPS} of ${ips.length} recent alerts mapped (inbound only). Blocklists: ${mappedBlocklists} of ${blocklists.length} recent drops mapped (inbound only).`;
+  }
+  function trackArc(group,path,glow,dot,arrival,duration=1800,lifetime=LIFETIME,dnsWall=null){
+    arcs.append(group);
+    const stopMotion=startArcMotion(path,glow,dot,requestAnimationFrame.bind(window),cancelAnimationFrame.bind(window),()=>{
+      arrival.classList.add('arrived');
+      if(dnsWall)group.classList.add('dns-arrived');
+    },duration,dnsWall?progress=>{if(progress>=.8)dnsWall.classList.add('dns-barrier-visible');}:undefined);
+    const item={node:group,stopMotion,dns:Boolean(dnsWall),timer:setTimeout(()=>{removeArc(item);active=active.filter(x=>x!==item);},lifetime)};active.push(item);
   }
   function addArc(e){
     const a=countries.get(e.location?.country)?.point,b=destination();if(!a||!b)return;
@@ -144,9 +174,22 @@
     const glow=svg('path',{d,stroke:color,class:'event-glow'}),path=svg('path',{d,stroke:color,class:'event-arc'});
     const dot=e.rule==='IPS'?svg('rect',{width:6.6,height:6.6,fill:color,class:'travel-dot'}):e.rule==='BLOCKLIST'?svg('path',{d:'M0 -4L4 0 0 4 -4 0Z',fill:color,class:'travel-dot'}):svg('circle',{r:3.3,fill:color,class:'travel-dot'});
     const arrival=svg('circle',{cx:b[0],cy:b[1],r:9,stroke:color,class:'event-arrival'});
-    group.append(glow,path,dot,arrival);arcs.append(group);
-    const stopMotion=startArcMotion(path,glow,dot,requestAnimationFrame.bind(window),cancelAnimationFrame.bind(window),()=>arrival.classList.add('arrived'));
-    const item={node:group,stopMotion,timer:setTimeout(()=>{removeArc(item);active=active.filter(x=>x!==item);},LIFETIME)};active.push(item);
+    group.append(glow,path,dot,arrival);
+    trackArc(group,path,glow,dot,arrival);
+  }
+  function showDNSHit(fresh){
+    const a=destination();
+    // Coalesce bursts without a queue or displacing mapped events. No DOM
+    // marker or data-dependent geographic destination is created for DNS.
+    if(!fresh||previous===null||!a||!animate.checked||motion.matches||document.hidden||active.length>=MAX_ARCS||active.some(item=>item.dns))return;
+    const {d,b,barrier}=dnsGeometry(a), color=colors.DNS, group=svg('g',{class:'dns-effect'});
+    const title=svg('title');title.textContent='DNS logged rule hit (symbolic local effect, not a network route)';
+    const glow=svg('path',{d,stroke:color,class:'event-glow'}), path=svg('path',{d,stroke:color,class:'event-arc'});
+    const dot=svg('circle',{r:2.6,fill:color,class:'travel-dot'});
+    const wall=svg('path',{d:barrier,stroke:color,class:'dns-barrier'});
+    const arrival=svg('circle',{cx:b[0],cy:b[1],r:6,stroke:color,class:'event-arrival'});
+    group.append(title,glow,path,dot,wall,arrival);
+    trackArc(group,path,glow,dot,arrival,DNS_TRAVEL,DNS_LIFETIME,wall);
   }
   function update(events,fresh,reset=false,ips=[],freshIPS=[],blocklists=[],freshBlocklists=[]){
     current=Array.isArray(events)?events:[];
@@ -178,4 +221,5 @@
   window.addEventListener('pagehide',clearArcs);
   renderTarget();renderMarkers([],[],[]);
   window.threatMapUpdate=update;
+  window.threatMapDNSHit=showDNSHit;
 }());

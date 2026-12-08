@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-const developmentPatch = "011b"
+const developmentPatch = "011b.1-fix"
 
 type receiverSettings struct {
 	Port        int    `json:"port"`

@@ -47,19 +47,21 @@ test('dashboard uses Settings row count independently for both sources and close
  const script=html.match(/<script>\s*\n([\s\S]*?)<\/script>/)[1];
  const {p}=fixture();p.write('live','rows','1');p.write('demo','rows','5');
  for(const source of ['live','demo']){
-  const elements=new Map();let document,apply;
+  const elements=new Map();let document,apply,connects=0,stops=0;const dnsSignals=[];
   function node(){return {children:[],value:'',textContent:'',handlers:{},hidden:false,
    append(...nodes){this.children.push(...nodes)},replaceChildren(...nodes){this.children=nodes},
    get options(){return this.children},get selectedOptions(){return this.children.filter(n=>n.value===this.value)},
    setAttribute(){},addEventListener(name,fn){this.handlers[name]=fn},focus(){document.activeElement=this},
    contains(n){return n===this||this.children.some(c=>c.contains?.(n))}};}
   const el=id=>{assert.ok(ids.has(id),'Unknown element '+id);if(!elements.has(id))elements.set(id,node());return elements.get(id);};
-  document={documentElement:{dataset:{source}},getElementById:el,createElement:node,activeElement:null};
-  const window={threatMapPreferences:()=>p,threatMapStats:require('../web/stats.js'),threatMapLive:o=>{apply=o.apply;return ()=>{}},fetch(){},addEventListener(){}};
+  document={documentElement:{dataset:{source}},getElementById:el,createElement:node,activeElement:null,hidden:false,handlers:{},addEventListener(name,fn){this.handlers[name]=fn}};
+  const window={threatMapPreferences:()=>p,threatMapStats:require('../web/stats.js'),threatMapLive:o=>{connects++;apply=o.apply;return ()=>{stops++}},threatMapDNSHit:signal=>dnsSignals.push(signal),fetch(){},addEventListener(){}};
   function Option(label,value){return {textContent:label,value};}
   vm.runInNewContext(script,{window,document,Option,setTimeout,clearTimeout,Date,AbortController});
   const events=Array.from({length:8},(_,i)=>({time:'2026-01-01T00:00:00Z',source:'192.0.2.'+(i+1),rule:'DROP_INPUT',protocol:'TCP',port:'443'}));
   apply({received:8,total:8,events,...(source==='demo'?{demo:{paused:false,speed:'normal',country:''}}:{})},{reset:true,changed:true,fresh:[]});
+  assert.equal(connects,1);document.hidden=true;document.handlers.visibilitychange();assert.equal(connects,1);document.hidden=false;document.handlers.visibilitychange();assert.equal(connects,2);assert.equal(stops,1);
+  apply({received:9,total:8,events},{reset:false,changed:false,freshDNS:true});assert.equal(dnsSignals.at(-1),true);
   assert.equal(el('shown').textContent,source==='live'?1:5);assert.equal(el('available').textContent,8);assert.equal(el('stats-size').textContent,8);
   el('events').children[0].children[7].children[0].handlers.click();
   // The fake DOM has no parsed parent-child links, so explicitly model focus inside details.

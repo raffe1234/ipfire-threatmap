@@ -27,8 +27,11 @@
       const blocklistsChanged=reset||blocklistTotal!==(previous?.blocklists?.total??0);
       const blocklistCount=reset?0:Math.min(blocklistTotal-(previous?.blocklists?.total??0),data.blocklists?.events.length??0);
       const freshBlocklists=(data.blocklists?.events??[]).slice(0,blocklistCount).reverse();
+      // Aggregate-only DNS has no event ring. One signal per new snapshot,
+      // regardless of the number of hits or enabled detail fields.
+      const freshDNS=!reset && Boolean(data.dns && previous.dns) && dnsTotal>previous.dns.total;
       previous=data;
-      apply(data,{reset,changed,ipsChanged,freshIPS,blocklistsChanged,freshBlocklists,fresh:data.events.slice(0,count).reverse()});
+      apply(data,{reset,changed,ipsChanged,freshIPS,blocklistsChanged,freshBlocklists,freshDNS,fresh:data.events.slice(0,count).reverse()});
       status(mode+(data.demo?(data.demo.paused?' · Demo paused':' · Demo running'):(data.received?'':' · Waiting for IPFire logs')));
     }
     async function poll() {
