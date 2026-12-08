@@ -145,7 +145,7 @@ func openHistoryDB(c historyConfig) (historyDB, error) {
 		if err := d.exec("COMMIT"); err != nil {
 			return fail(err)
 		}
-	} else if version != 1 && version != 2 && version != 3 && version != 4 && version != 5 {
+	} else if version != 1 && version != 2 && version != 3 && version != 4 && version != 5 && version != 6 {
 		return fail(fmt.Errorf("unsupported history schema version %d", version))
 	}
 	var mode string
@@ -201,6 +201,11 @@ func openHistoryDB(c historyConfig) (historyDB, error) {
 			return fail(err)
 		}
 	}
+	if version < 6 {
+		if err := d.exec("BEGIN IMMEDIATE; CREATE TABLE protection_minutes(minute INTEGER PRIMARY KEY, ips INTEGER NOT NULL CHECK(ips>=0), blocklists INTEGER NOT NULL CHECK(blocklists>=0)); PRAGMA user_version=6; COMMIT;"); err != nil {
+			return fail(err)
+		}
+	}
 	return d, nil
 }
 
@@ -251,6 +256,9 @@ func (d *sqliteHistory) write(batch []event, now time.Time) error {
 		}
 	}
 	if err := d.query("DELETE FROM activity_minutes WHERE minute < ?", nil, now.Unix()/60-int64(min(activityMinutes, d.cfg.days*1440))); err != nil {
+		return err
+	}
+	if err := d.query("DELETE FROM protection_minutes WHERE minute < ?", nil, now.Unix()/60-int64(min(activityMinutes, d.cfg.days*1440))); err != nil {
 		return err
 	}
 	if err := d.query("DELETE FROM dns_minutes WHERE minute < ?", nil, now.Unix()/60-int64(min(activityMinutes, d.cfg.days*1440))); err != nil {
@@ -304,8 +312,8 @@ func (d *sqliteHistory) report(now time.Time, p historyPeriod) (historyReport, e
 // Aggregate rows share the existing SQLite page ceiling and retention policy.
 func (d *sqliteHistory) loadActivity(from, limit int64) ([]activityMinute, error) {
 	rows := make([]activityMinute, 0)
-	err := d.query("SELECT a.minute,a.received,a.matched,coalesce(d.hits,-1) FROM activity_minutes a LEFT JOIN dns_minutes d ON d.minute=a.minute WHERE a.minute>=? ORDER BY a.minute DESC LIMIT ?", func(s *C.sqlite3_stmt) error {
-		rows = append(rows, activityMinute{Minute: colInt(s, 0), Received: uint64(colInt(s, 1)), Matched: uint64(colInt(s, 2)), Valid: true, DNSObserved: colInt(s, 3) >= 0, DNS: uint64(max(0, colInt(s, 3)))})
+	err := d.query("SELECT a.minute,a.received,a.matched,coalesce(d.hits,-1),coalesce(p.ips,-1),coalesce(p.blocklists,-1) FROM activity_minutes a LEFT JOIN dns_minutes d ON d.minute=a.minute LEFT JOIN protection_minutes p ON p.minute=a.minute WHERE a.minute>=? ORDER BY a.minute DESC LIMIT ?", func(s *C.sqlite3_stmt) error {
+		rows = append(rows, activityMinute{Minute: colInt(s, 0), Received: uint64(colInt(s, 1)), Matched: uint64(colInt(s, 2)), Valid: true, DNSObserved: colInt(s, 3) >= 0, DNS: uint64(max(0, colInt(s, 3))), ProtectionObserved: colInt(s, 4) >= 0, IPS: uint64(max(0, colInt(s, 4))), Blocklists: uint64(max(0, colInt(s, 5)))})
 		return nil
 	}, from, limit)
 	return rows, err
@@ -323,6 +331,14 @@ func (d *sqliteHistory) saveActivity(b activityMinute, limit int64) error {
 	}
 	if err := d.query("DELETE FROM dns_minutes WHERE minute < ?", nil, b.Minute+1-limit); err != nil {
 		return err
+	}
+	if err := d.query("DELETE FROM protection_minutes WHERE minute < ?", nil, b.Minute+1-limit); err != nil {
+		return err
+	}
+	if b.ProtectionObserved {
+		if err := d.query("INSERT INTO protection_minutes(minute,ips,blocklists) VALUES(?,?,?)", nil, b.Minute, int64(b.IPS), int64(b.Blocklists)); err != nil {
+			return err
+		}
 	}
 	if b.DNSObserved {
 		if err := d.query("INSERT INTO dns_minutes(minute,hits) VALUES(?,?)", nil, b.Minute, int64(b.DNS)); err != nil {

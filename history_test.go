@@ -294,7 +294,7 @@ func TestCombinedHistoryIsolationAndReopen(t *testing.T) {
 	demo.controlDemo(demoCommand{Action: "reset"})
 	live.history.close()
 	demo.history.close()
-	// Both source-specific schema v5 databases reopen independently.
+	// Both source-specific schema v6 databases reopen independently.
 	l := testDB(t, liveCfg)
 	defer l.close()
 	d := testDB(t, demoCfg)
@@ -318,7 +318,7 @@ func TestActivityMigrationPersistenceFailureAndRetention(t *testing.T) {
 	d := testDB(t, c)
 	mustWrite(t, d, []event{histEvent(now)}, now)
 	// Reconstruct the v1 schema with an existing packet before upgrading.
-	if err := d.exec("DROP TABLE dns_minutes; DROP TABLE dns_details; DROP TABLE blocklist_drops; DROP TABLE ips_alerts; DROP TABLE activity_minutes; PRAGMA user_version=1"); err != nil {
+	if err := d.exec("DROP TABLE protection_minutes; DROP TABLE dns_minutes; DROP TABLE dns_details; DROP TABLE blocklist_drops; DROP TABLE ips_alerts; DROP TABLE activity_minutes; PRAGMA user_version=1"); err != nil {
 		t.Fatal(err)
 	}
 	if err := d.close(); err != nil {
@@ -403,7 +403,7 @@ func TestIPSHistoryMigrationRetentionAndIsolation(t *testing.T) {
 	d := testDB(t, c)
 	mustWrite(t, d, []event{histEvent(now)}, now)
 	// Recreate the accepted v2 database without losing firewall records.
-	if err := d.exec("DROP TABLE dns_minutes; DROP TABLE dns_details; DROP TABLE blocklist_drops; DROP TABLE ips_alerts; PRAGMA user_version=2"); err != nil {
+	if err := d.exec("DROP TABLE protection_minutes; DROP TABLE dns_minutes; DROP TABLE dns_details; DROP TABLE blocklist_drops; DROP TABLE ips_alerts; PRAGMA user_version=2"); err != nil {
 		t.Fatal(err)
 	}
 	if err := d.close(); err != nil {
@@ -467,7 +467,7 @@ func TestBlocklistHistoryV3MigrationAndBounds(t *testing.T) {
 	if err := d.writeIPS([]ipsAlert{ips}, now); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.exec("DROP TABLE dns_minutes; DROP TABLE dns_details; DROP TABLE blocklist_drops; PRAGMA user_version=3"); err != nil {
+	if err := d.exec("DROP TABLE protection_minutes; DROP TABLE dns_minutes; DROP TABLE dns_details; DROP TABLE blocklist_drops; PRAGMA user_version=3"); err != nil {
 		t.Fatal(err)
 	}
 	if err := d.close(); err != nil {
@@ -540,7 +540,7 @@ func TestBlocklistHistoryFailedBatchAndMigrationRollback(t *testing.T) {
 		t.Fatal("partial batch", r, err)
 	}
 	// A conflicting index makes the migration fail after CREATE TABLE.
-	if err := d.exec("DROP TABLE dns_minutes; DROP TABLE dns_details; DROP TABLE blocklist_drops; CREATE INDEX blocklist_drops_ts ON events(ts); PRAGMA user_version=3"); err != nil {
+	if err := d.exec("DROP TABLE protection_minutes; DROP TABLE dns_minutes; DROP TABLE dns_details; DROP TABLE blocklist_drops; CREATE INDEX blocklist_drops_ts ON events(ts); PRAGMA user_version=3"); err != nil {
 		t.Fatal(err)
 	}
 	if db, err := openHistoryDB(c); err == nil {
@@ -572,7 +572,7 @@ func TestDNSHistoryMigrationAndPrivacy(t *testing.T) {
 	if err := d.saveActivity(activityMinute{Minute: minute - 2, Received: 3, Valid: true}, 10); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.exec("DROP TABLE dns_minutes; DROP TABLE dns_details; PRAGMA user_version=4"); err != nil {
+	if err := d.exec("DROP TABLE protection_minutes; DROP TABLE dns_minutes; DROP TABLE dns_details; PRAGMA user_version=4"); err != nil {
 		t.Fatal(err)
 	}
 	if err := d.close(); err != nil {
@@ -665,7 +665,7 @@ func TestDNSHistoryMigrationAndPrivacy(t *testing.T) {
 func TestDNSHistoryMigrationRollback(t *testing.T) {
 	c := testHistCfg(t)
 	d := testDB(t, c)
-	if err := d.exec("DROP TABLE dns_minutes; DROP TABLE dns_details; CREATE INDEX dns_details_ts ON events(ts); PRAGMA user_version=4"); err != nil {
+	if err := d.exec("DROP TABLE protection_minutes; DROP TABLE dns_minutes; DROP TABLE dns_details; CREATE INDEX dns_details_ts ON events(ts); PRAGMA user_version=4"); err != nil {
 		t.Fatal(err)
 	}
 	if db, err := openHistoryDB(c); err == nil {
@@ -712,5 +712,59 @@ func TestDNSHistoryFailedBatchAndAggregateAtomicity(t *testing.T) {
 	act, err := d.loadActivity(minute-10, 10)
 	if err != nil || len(act) != 0 {
 		t.Fatal("partial aggregate", act, err)
+	}
+}
+
+func TestProtectionHistoryV5MigrationAndAtomicity(t *testing.T) {
+	c := testHistCfg(t)
+	d := testDB(t, c)
+	end := time.Now().UTC().Truncate(time.Minute)
+	m := end.Unix() / 60
+	if err := d.saveActivity(activityMinute{Minute: m - 3, Received: 7, Matched: 2, Valid: true, DNSObserved: true, DNS: 1}, 10); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.exec("DROP TABLE protection_minutes; PRAGMA user_version=5"); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.close(); err != nil {
+		t.Fatal(err)
+	}
+	d = testDB(t, c)
+	if err := d.saveActivity(activityMinute{Minute: m - 2, Received: 5, Matched: 1, Valid: true, DNSObserved: true, DNS: 1, ProtectionObserved: true, IPS: 2, Blocklists: 1}, 10); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.saveActivity(activityMinute{Minute: m - 1, Valid: true, DNSObserved: true, ProtectionObserved: true}, 10); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.close(); err != nil {
+		t.Fatal(err)
+	}
+	d = testDB(t, c)
+	defer d.close()
+	rows, err := d.loadActivity(m-10, 10)
+	if err != nil || len(rows) != 3 || !rows[0].ProtectionObserved || rows[0].IPS != 0 || !rows[1].ProtectionObserved || rows[1].IPS != 2 || rows[1].Blocklists != 1 || rows[2].ProtectionObserved || !rows[2].DNSObserved {
+		t.Fatal(rows, err)
+	}
+	// A failed protection insert must roll back the aggregate and DNS rows.
+	if err := d.query("INSERT INTO protection_minutes(minute,ips,blocklists) VALUES(?,?,?)", nil, m, int64(1), int64(1)); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.saveActivity(activityMinute{Minute: m, Valid: true, Received: 3, DNSObserved: true, DNS: 1, ProtectionObserved: true, IPS: 1}, 10); err == nil {
+		t.Fatal("expected conflict")
+	}
+	rows, err = d.loadActivity(m-10, 10)
+	if err != nil || len(rows) != 3 {
+		t.Fatal(rows, err)
+	}
+	if err := d.saveActivity(activityMinute{Minute: m + 1, Valid: true, ProtectionObserved: true}, 1); err != nil {
+		t.Fatal(err)
+	}
+	rows, err = d.loadActivity(m-10, 10)
+	if err != nil || len(rows) != 1 || !rows[0].ProtectionObserved {
+		t.Fatal(rows, err)
+	}
+	// A pruned orphan must not conflict when a new aggregate is written.
+	if err := d.saveActivity(activityMinute{Minute: m, Valid: true, ProtectionObserved: true}, 10); err != nil {
+		t.Fatal(err)
 	}
 }

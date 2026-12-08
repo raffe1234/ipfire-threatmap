@@ -55,12 +55,12 @@ test('dashboard uses Settings row count independently for both sources and close
    contains(n){return n===this||this.children.some(c=>c.contains?.(n))}};}
   const el=id=>{assert.ok(ids.has(id),'Unknown element '+id);if(!elements.has(id))elements.set(id,node());return elements.get(id);};
   document={documentElement:{dataset:{source}},getElementById:el,createElement:node,activeElement:null,hidden:false,handlers:{},addEventListener(name,fn){this.handlers[name]=fn}};
-  const window={threatMapPreferences:()=>p,threatMapStats:require('../web/stats.js'),threatMapLive:o=>{connects++;apply=o.apply;return ()=>{stops++}},threatMapDNSHit:signal=>dnsSignals.push(signal),fetch(){},addEventListener(){}};
+  const window={threatMapPreferences:()=>p,threatMapStats:require('../web/stats.js'),threatMapOverview:{render(){},isOpen:()=>true,onOpen(){},transport(){}},threatMapLive:o=>{connects++;apply=o.apply;return ()=>{stops++}},threatMapDNSHit:signal=>dnsSignals.push(signal),fetch(){},addEventListener(){}};
   function Option(label,value){return {textContent:label,value};}
   vm.runInNewContext(script,{window,document,Option,setTimeout,clearTimeout,Date,AbortController});
   const events=Array.from({length:8},(_,i)=>({time:'2026-01-01T00:00:00Z',source:'192.0.2.'+(i+1),rule:'DROP_INPUT',protocol:'TCP',port:'443'}));
   apply({received:8,total:8,events,...(source==='demo'?{demo:{paused:false,speed:'normal',country:''}}:{})},{reset:true,changed:true,fresh:[]});
-  assert.equal(connects,1);document.hidden=true;document.handlers.visibilitychange();assert.equal(connects,1);document.hidden=false;document.handlers.visibilitychange();assert.equal(connects,2);assert.equal(stops,1);
+  assert.equal(connects,1);document.hidden=true;document.handlers.visibilitychange();assert.equal(connects,1);assert.equal(stops,1);document.hidden=false;document.handlers.visibilitychange();assert.equal(connects,2);assert.equal(stops,1);
   apply({received:9,total:8,events},{reset:false,changed:false,freshDNS:true});assert.equal(dnsSignals.at(-1),true);
   assert.equal(el('shown').textContent,source==='live'?1:5);assert.equal(el('available').textContent,8);assert.equal(el('stats-size').textContent,8);
   el('events').children[0].children[7].children[0].handlers.click();
@@ -75,4 +75,8 @@ test('statistics refresh preference validates and resets by source',()=>{
  const {p}=fixture();for(const v of ['15','30','60','300','900','2700','7200','21600','43200','86400'])assert.equal(p.write('live','statisticsInterval',v),true);
  for(const v of ['0','5','NaN','999999','-1'])assert.equal(p.write('live','statisticsInterval',v),false);
  assert.equal(p.write('demo','statisticsInterval','30'),true);p.reset('live');assert.equal(p.read('live','statisticsInterval','300'),'300');assert.equal(p.read('demo','statisticsInterval','300'),'30');
+});
+
+test('expanded security sections are source-local, bounded and reset with preferences',()=>{
+ const {p}=fixture();assert.equal(p.write('live','overviewExpanded','15'),true);assert.equal(p.write('demo','overviewExpanded','2'),true);assert.equal(p.write('live','overviewExpanded','16'),false);assert.equal(p.write('live','overviewExpanded','-1'),false);p.reset('live');assert.equal(p.read('live','overviewExpanded','0'),'0');assert.equal(p.read('demo','overviewExpanded','0'),'2');
 });

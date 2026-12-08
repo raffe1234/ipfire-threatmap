@@ -82,10 +82,13 @@ jobs:
               --connect-timeout 2 --max-time 3 "$base/healthz"
           }
           start
-          for i in $(seq 1 10); do
+          curl -fsS -X POST -H 'X-ThreatMap-Demo: 1' -H 'Content-Type: application/json' -d '{"action":"speed","value":"burst"}' "$base/api/demo/control"
+          for i in $(seq 1 30); do
             if curl -fsS "$base/api/history?period=1h" | jq -e '.enabled and .mode == "demo" and .stored > 0'; then break; fi
             sleep 1
           done
+          curl -fsS "$base/api/events" | jq '{received,total,demo}'
+          curl -fsS "$base/api/history?period=1h" | jq '{mode,enabled,stored,pending,write_error}'
           before=$(curl -fsS "$base/api/history?period=1h" | jq -er '.stored | select(. > 0)')
           docker stop -t 30 "$id"
           docker rm "$id"

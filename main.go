@@ -39,6 +39,9 @@ var liveScript []byte
 //go:embed web/stats.js
 var statsScript []byte
 
+//go:embed web/overview.js
+var overviewScript []byte
+
 //go:embed web/activity.js
 var activityScript []byte
 
@@ -213,7 +216,14 @@ func (s *store) add(line, wan string) {
 		s.addDNSLocked(d)
 		dnsCount = 1
 	}
-	s.activity.recordWithDNS(1, matched, dnsCount)
+	var ipsCount, blocklistCount uint64
+	if ipsOK {
+		ipsCount = 1
+	}
+	if blocklistOK {
+		blocklistCount = 1
+	}
+	s.activity.recordProtection(1, matched, dnsCount, ipsCount, blocklistCount)
 	if ipsOK {
 		s.addIPSLocked(a)
 	}
@@ -466,7 +476,7 @@ func run() error {
 	mux := http.NewServeMux()
 	applicationRoutes(mux, live, demo, liveHub, demoHub)
 	mux.Handle("GET /source", sourceHandler("/usr/share/threatmap/source.tar.gz"))
-	for path, asset := range map[string][]byte{"/assets/world-data.js": worldData, "/assets/map.js": mapScript, "/assets/live.js": liveScript, "/assets/stats.js": statsScript, "/assets/ips.js": ipsScript, "/assets/blocklists.js": blocklistScript, "/assets/dns.js": dnsScript, "/assets/history.js": historyScript, "/assets/activity.js": activityScript, "/assets/preferences.js": preferencesScript, "/assets/settings.js": settingsScript} {
+	for path, asset := range map[string][]byte{"/assets/world-data.js": worldData, "/assets/map.js": mapScript, "/assets/live.js": liveScript, "/assets/stats.js": statsScript, "/assets/ips.js": ipsScript, "/assets/blocklists.js": blocklistScript, "/assets/dns.js": dnsScript, "/assets/history.js": historyScript, "/assets/activity.js": activityScript, "/assets/overview.js": overviewScript, "/assets/preferences.js": preferencesScript, "/assets/settings.js": settingsScript} {
 		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 			w.Header().Set("Cache-Control", "no-cache")

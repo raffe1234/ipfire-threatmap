@@ -4,6 +4,8 @@ Lightweight, real-time dashboard for firewall drops and IPS alerts reported by a
 
 **Status:** development preview. Build locally from source; prebuilt multi-architecture images are not available yet.
 
+Live and Demo provide a Security Overview with five comparable activity cards and four compact recent protection feeds. Expand a feed for its full filters, statistics and saved history. Counts have different meanings and are not added into a threat total. DNS detail collection is opt-in in Live; Location Block is not supported because no native syslog export has been verified.
+
 ## Features
 
 - Optional bounded UDP syslog forwarding to existing log servers, disabled by default.

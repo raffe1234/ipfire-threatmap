@@ -2,6 +2,12 @@
 
 Development patch numbers are milestones, not semantic versions or published release tags.
 
+## Patch 011d
+
+- Unify Live and Demo into a five-card Security Overview with a common activity period, source-specific observation coverage, trends and session totals. Preserve the map and all existing protection metrics without combining unlike counts.
+- Add three-row recent previews for Firewall, IPS, IP Address Blocklists and DNS Firewall. Independently expandable, source-local details retain filters, recent statistics and saved history. Aggregate-only DNS shows completed observed minutes, not invented event details. Make DNS privacy prominent, distinguish reception from protection configuration, and document unsupported Location Block in Settings.
+- Add IPS and blocklist completed-minute counts with a transactional schema v6 migration; pre-011d minutes remain unobserved for those families. Reuse the bounded activity queue, retention and source-specific SQLite files. Pause browser transport and report requests when hidden, and history requests when all detail sections are closed. Improve native persistent demo-history CI diagnostics and use Burst with a longer bounded wait.
+
 ## Patch 011b.1
 
 - Follow-up (011b.1-fix): extend the DNS effect to a three-second lifetime, with a longer rising half-loop, a straight barrier revealed at 80% of travel, and a slower fade after impact. Preserve the shared motion limits.

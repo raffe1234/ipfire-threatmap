@@ -18,11 +18,13 @@ const activityGap = 3 * time.Second
 // minutes interrupted by a clock jump, suspension or shutdown are excluded.
 // A paused demo is still observed (its generation rate is zero).
 type activityMinute struct {
-	Minute            int64 // Unix minute
-	Received, Matched uint64
-	Valid             bool
-	DNS               uint64
-	DNSObserved       bool
+	Minute             int64 // Unix minute
+	Received, Matched  uint64
+	Valid              bool
+	DNS                uint64
+	DNSObserved        bool
+	IPS, Blocklists    uint64
+	ProtectionObserved bool
 }
 
 type activityTracker struct {
@@ -94,6 +96,7 @@ func (a *activityTracker) advance(now time.Time) {
 	if nextValid && a.current.Valid {
 		b := a.current
 		b.DNSObserved = true
+		b.ProtectionObserved = true
 		a.put(b)
 		clear(a.cache)
 		if a.pending != nil {
@@ -120,6 +123,10 @@ func (a *activityTracker) begin(now time.Time) {
 func (a *activityTracker) record(received, matched uint64) { a.recordWithDNS(received, matched, 0) }
 
 func (a *activityTracker) recordWithDNS(received, matched, dns uint64) {
+	a.recordProtection(received, matched, dns, 0, 0)
+}
+
+func (a *activityTracker) recordProtection(received, matched, dns, ips, blocklists uint64) {
 	if a == nil {
 		return
 	}
@@ -128,6 +135,8 @@ func (a *activityTracker) recordWithDNS(received, matched, dns uint64) {
 	a.count(a.clock(), received, matched)
 	if a.current.Valid {
 		a.current.DNS += dns
+		a.current.IPS += ips
+		a.current.Blocklists += blocklists
 	}
 }
 
@@ -188,30 +197,37 @@ func (a *activityTracker) run(ctx context.Context) {
 }
 
 type activityPoint struct {
-	Start              time.Time `json:"start"`
-	ObservedSeconds    int       `json:"observed_seconds"`
-	Received           uint64    `json:"received"`
-	Matched            uint64    `json:"matched"`
-	DNS                uint64    `json:"dns"`
-	DNSObservedSeconds int       `json:"dns_observed_seconds"`
+	Start                     time.Time `json:"start"`
+	ObservedSeconds           int       `json:"observed_seconds"`
+	Received                  uint64    `json:"received"`
+	Matched                   uint64    `json:"matched"`
+	DNS                       uint64    `json:"dns"`
+	DNSObservedSeconds        int       `json:"dns_observed_seconds"`
+	IPS                       uint64    `json:"ips"`
+	Blocklists                uint64    `json:"blocklists"`
+	ProtectionObservedSeconds int       `json:"protection_observed_seconds"`
 }
 type activityReport struct {
-	Mode               string          `json:"mode"`
-	Period             string          `json:"period"`
-	From               time.Time       `json:"from"`
-	To                 time.Time       `json:"to"`
-	RequestedSeconds   int             `json:"requested_seconds"`
-	ObservedSeconds    int             `json:"observed_seconds"`
-	Received           uint64          `json:"received"`
-	Matched            uint64          `json:"matched"`
-	DNS                uint64          `json:"dns"`
-	DNSObservedSeconds int             `json:"dns_observed_seconds"`
-	LastMinute         activityPoint   `json:"last_minute"`
-	Buckets            []activityPoint `json:"buckets"`
-	Persistent         bool            `json:"persistent"`
-	Pending            int             `json:"pending"`
-	Lost               uint64          `json:"lost_minutes_since_start"`
-	WriteError         bool            `json:"write_error"`
+	Mode                      string          `json:"mode"`
+	Period                    string          `json:"period"`
+	From                      time.Time       `json:"from"`
+	To                        time.Time       `json:"to"`
+	RequestedSeconds          int             `json:"requested_seconds"`
+	ObservedSeconds           int             `json:"observed_seconds"`
+	Received                  uint64          `json:"received"`
+	Matched                   uint64          `json:"matched"`
+	DNS                       uint64          `json:"dns"`
+	DNSObservedSeconds        int             `json:"dns_observed_seconds"`
+	IPS                       uint64          `json:"ips"`
+	Blocklists                uint64          `json:"blocklists"`
+	ProtectionObservedSeconds int             `json:"protection_observed_seconds"`
+	DNSRecent                 []activityPoint `json:"dns_recent"`
+	LastMinute                activityPoint   `json:"last_minute"`
+	Buckets                   []activityPoint `json:"buckets"`
+	Persistent                bool            `json:"persistent"`
+	Pending                   int             `json:"pending"`
+	Lost                      uint64          `json:"lost_minutes_since_start"`
+	WriteError                bool            `json:"write_error"`
 }
 
 // Called with a.mu held.
@@ -264,6 +280,11 @@ func (a *activityTracker) report(now time.Time, p historyPeriod) activityReport 
 			point.ObservedSeconds += 60
 			point.Received += b.Received
 			point.Matched += b.Matched
+			if b.ProtectionObserved {
+				point.IPS += b.IPS
+				point.Blocklists += b.Blocklists
+				point.ProtectionObservedSeconds += 60
+			}
 			if b.DNSObserved {
 				point.DNS += b.DNS
 				point.DNSObservedSeconds += 60
@@ -272,6 +293,9 @@ func (a *activityTracker) report(now time.Time, p historyPeriod) activityReport 
 		r.ObservedSeconds += point.ObservedSeconds
 		r.Received += point.Received
 		r.Matched += point.Matched
+		r.IPS += point.IPS
+		r.Blocklists += point.Blocklists
+		r.ProtectionObservedSeconds += point.ProtectionObservedSeconds
 		r.DNS += point.DNS
 		r.DNSObservedSeconds += point.DNSObservedSeconds
 		r.Buckets = append(r.Buckets, point)
@@ -281,9 +305,21 @@ func (a *activityTracker) report(now time.Time, p historyPeriod) activityReport 
 		r.LastMinute.ObservedSeconds = 60
 		r.LastMinute.Received = b.Received
 		r.LastMinute.Matched = b.Matched
+		if b.ProtectionObserved {
+			r.LastMinute.IPS = b.IPS
+			r.LastMinute.Blocklists = b.Blocklists
+			r.LastMinute.ProtectionObservedSeconds = 60
+		}
 		if b.DNSObserved {
 			r.LastMinute.DNS = b.DNS
 			r.LastMinute.DNSObservedSeconds = 60
+		}
+	}
+	r.DNSRecent = make([]activityPoint, 0, 3)
+	for m := end - 1; m >= end-int64(len(a.ring)) && len(r.DNSRecent) < 3; m-- {
+		b := a.get(m)
+		if b.Valid && b.DNSObserved {
+			r.DNSRecent = append(r.DNSRecent, activityPoint{Start: time.Unix(m*60, 0).UTC(), DNS: b.DNS, DNSObservedSeconds: 60})
 		}
 	}
 	a.cache[p.name] = r

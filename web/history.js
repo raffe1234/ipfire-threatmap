@@ -10,13 +10,18 @@
   const statsInterval=Number(prefs.read(source,'statisticsInterval','300'))*1000;
   const fields=['country','source','asn','organization','network','port','rule','protocol'];
   const fmt=n=>Number(n).toLocaleString();
+  const overview=window.threatMapOverview, open=f=>overview?.isOpen(f)??true;
+  const active=()=>!stopped&&!document.hidden&&(overview?.anyOpen()??true);
+  const rankingsOpen=()=>['matched','ips','blocklists'].some(open);
   function render(d){
-    window.threatMapIPS?.history(d);
-    window.threatMapBlocklists?.history(d);
-    window.threatMapDNS?.history(d);
+    if(open('ips'))window.threatMapIPS?.history(d);
+    if(open('blocklists'))window.threatMapBlocklists?.history(d);
+    if(open('dns'))window.threatMapDNS?.history(d);
     el('history-content').hidden=!d.enabled;
     if(!d.enabled){historyEnabled=false;clearStatistics('History disabled.');el('history-status').textContent='History disabled (session data only).';return;}
     el('history-status').textContent=(d.mode==='demo'?'DEMO · Synthetic history':'Live · Local history')+(d.write_error?' · Storage write error':'')+(d.dropped_since_start?' · '+fmt(d.dropped_since_start)+' packets not saved since startup':'')+(d.pending?' · '+fmt(d.pending)+' queued':'');
+    historyEnabled=true;
+    if(!open('matched'))return;
     el('history-scope').textContent=`Retention: ${d.retention_days} days; at most ${fmt(d.max_rows)} records, subject to disk limit. Only saved packets are counted; missing history is not proof of no traffic. Live counters are independent.`;
     el('history-total').textContent=fmt(d.total);el('history-stored').textContent=fmt(d.stored);el('history-bytes').textContent=(d.bytes/1048576).toFixed(2)+' MiB';
     const chart=el('history-chart');chart.replaceChildren();
@@ -24,7 +29,6 @@
     for(const b of d.buckets){const bar=document.createElement('div');bar.className='history-bar';bar.style.height=(100*b.count/max)+'%';bar.title=new Date(b.start).toLocaleString()+': '+fmt(b.count)+' saved packets';chart.append(bar);}
     chart.setAttribute('aria-label',d.buckets.map(b=>new Date(b.start).toLocaleString()+': '+fmt(b.count)).join('; '));
     el('history-range').textContent=new Date(d.from).toLocaleString()+' – '+new Date(d.to).toLocaleString()+' · Peak bucket: '+fmt(Math.max(0,...d.buckets.map(b=>b.count)))+' · Oldest stored: '+(d.oldest?new Date(d.oldest).toLocaleString():'none');
-    historyEnabled=true;
     const rows=el('history-rows');rows.replaceChildren();
     for(const e of d.recent){const tr=document.createElement('tr');for(const v of [new Date(e.time).toLocaleString(),e.source,e.location?.country_name||e.location?.country||'Unknown',e.rule,e.protocol,e.port||'—']){const td=document.createElement('td');td.textContent=v;tr.append(td);}rows.append(tr);}
   }
@@ -39,11 +43,11 @@
     el('period-stats-content').hidden=true;el('period-stats-status').textContent=message;
   }
   function scheduleStatistics(delay){
-    if(stopped||!historyEnabled||document.hidden)return;
+    if(!active()||!historyEnabled||!rankingsOpen())return;
     statsTimer=setTimeout(()=>{statsTimer=undefined;calculateStatistics();},delay);
   }
   async function calculateStatistics(){
-    if(stopped||!historyEnabled||document.hidden||statsController||controller)return;
+    if(!active()||!historyEnabled||!rankingsOpen()||statsController||controller)return;
     const g=++statsGeneration, period=el('history-period').value;
     const request=statsController=new AbortController();
     el('period-stats-status').textContent=statsSnapshot?statsSnapshot+' Refreshing…':'Calculating…';
@@ -60,6 +64,7 @@
         ? 'Limited to newest '+fmt(d.analyzed)+' of '+fmt(d.stored_in_period)+' saved packets. Rankings and distinct counts do not represent the full period.'
         : 'Analyzed all '+fmt(d.analyzed)+' saved packets in this period.';
       statsSnapshot=range+' · '+scope+(d.oldest_analyzed?' Oldest analyzed: '+new Date(d.oldest_analyzed).toLocaleString()+'.':'')+' Updated '+new Date().toLocaleString()+'. Retention, downtime or dropped writes may limit coverage.';
+      if(open('matched')){
       el('period-stats-status').textContent=statsSnapshot;
       for(const field of ['ips','countries'])el('period-distinct-'+field).textContent=fmt(d['distinct_'+field]);
       el('period-unknown-countries').textContent=fmt(d.unknown_countries);
@@ -69,8 +74,9 @@
         if(!d.groups[field].length){const li=document.createElement('li');li.textContent='No saved packets';list.append(li);}
       }
       el('period-stats-content').hidden=false;
-      window.threatMapIPS?.statistics(d);
-      window.threatMapBlocklists?.statistics(d);
+      }
+      if(open('ips'))window.threatMapIPS?.statistics(d);
+      if(open('blocklists'))window.threatMapBlocklists?.statistics(d);
     }catch{if(g===statsGeneration&&!stopped){
       delay=Math.min(statsInterval,60000);
       window.threatMapIPS?.statistics(null,'IPS rankings temporarily unavailable; retrying.');
@@ -82,20 +88,31 @@
   }
   async function refresh(){
     clearTimeout(timer);
+    if(!active())return;
     if(statsController){timer=setTimeout(refresh,1000);return;}
     controller?.abort();const g=++generation;const request=controller=new AbortController();const timeout=setTimeout(()=>request.abort(),8000);
     try{const r=await fetch('/api/'+document.documentElement.dataset.source+'/history?period='+encodeURIComponent(el('history-period').value),{cache:'no-store',signal:request.signal});if(!r.ok)throw Error('history unavailable');const d=await r.json();if(d.enabled&&d.mode!==document.documentElement.dataset.source)throw Error('Wrong history source');if(g===generation&&!stopped)render(d);}
     catch{if(g===generation&&!stopped){window.threatMapIPS?.history(null);window.threatMapBlocklists?.history(null);window.threatMapDNS?.history(null);el('history-status').textContent='History temporarily unavailable; retrying.';el('history-content').hidden=true;historyEnabled=false;cancelStatistics();}}
-    finally{clearTimeout(timeout);if(g===generation&&!stopped){controller=undefined;timer=setTimeout(refresh,15000);if(historyEnabled&&statsTimer===undefined)calculateStatistics();}}
+    finally{clearTimeout(timeout);if(g===generation&&active()){controller=undefined;timer=setTimeout(refresh,15000);if(historyEnabled&&statsTimer===undefined)calculateStatistics();}}
   }
   // The script is loaded after the history markup.
   el('history-period').value=prefs.read(source,'period','24h');
   el('history-period').addEventListener('change',()=>{prefs.write(source,'period',el('history-period').value);historyEnabled=false;clearStatistics();refresh();});
+  function pauseReports(){generation++;clearTimeout(timer);controller?.abort();controller=undefined;cancelStatistics();}
+  function resumeReports(){
+    pauseReports();
+    if(!active()){el('history-status').textContent=document.hidden?'History reports paused while tab is hidden.':'History reports paused · Expand details to load.';return;}
+    historyEnabled=false;clearStatistics();
+    el('history-content').hidden=true;
+    window.threatMapIPS?.history(null);window.threatMapBlocklists?.history(null);window.threatMapDNS?.history(null);
+    el('history-status').textContent='Refreshing history…';refresh();
+  }
+  overview?.onToggle((family,opened)=>{if(opened||!overview.anyOpen())resumeReports();});
   document.addEventListener('visibilitychange',()=>{
-    if(document.hidden){cancelStatistics();el('period-stats-status').textContent=statsSnapshot||'Waiting for history…';}
-    else if(historyEnabled&&!stopped)calculateStatistics();
+    if(document.hidden){pauseReports();el('history-status').textContent='History reports paused while tab is hidden.';}
+    else resumeReports();
   });
-  window.addEventListener('pagehide',()=>{stopped=true;generation++;clearTimeout(timer);controller?.abort();cancelStatistics();});
+  window.addEventListener('pagehide',()=>{stopped=true;pauseReports();});
   // Restored pages reload in index.html to discard stale source data.
-  refresh();
+  if(active())refresh();else el('history-status').textContent='History reports paused · Expand details to load.';
 })();

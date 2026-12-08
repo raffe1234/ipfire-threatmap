@@ -92,7 +92,7 @@ func (s *store) demoTick(rng *rand.Rand, now time.Time) {
 	}
 	interval, n := demoRate(s.demo.Speed)
 	s.nextDemo = now.Add(interval)
-	var matched, dnsCount uint64
+	var matched, dnsCount, ipsCount, blocklistCount uint64
 	for i := 0; i < n; i++ {
 		s.received++
 		if rng.Intn(5) == 0 {
@@ -142,6 +142,7 @@ func (s *store) demoTick(rng *rand.Rand, now time.Time) {
 			a.SourcePort = &sp
 			a.DestinationPort = &dp
 			s.addIPSLocked(a)
+			ipsCount++
 			continue
 		}
 		// Blocklists use their own simulated message and only IPv4, matching the
@@ -168,6 +169,7 @@ func (s *store) demoTick(rng *rand.Rand, now time.Time) {
 				b.Location = nil
 			}
 			s.addBlocklistLocked(b)
+			blocklistCount++
 			continue
 		}
 		rule := "DROP_INPUT"
@@ -202,7 +204,7 @@ func (s *store) demoTick(rng *rand.Rand, now time.Time) {
 		matched++
 		s.history.offer(e)
 	}
-	s.activity.recordWithDNS(uint64(n), matched, dnsCount)
+	s.activity.recordProtection(uint64(n), matched, dnsCount, ipsCount, blocklistCount)
 }
 
 func demoAddress(c demoCountry, host int) string {

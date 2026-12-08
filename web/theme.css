@@ -7,3 +7,7 @@ a{color:var(--accent)}
 button,select{font:inherit;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:.35rem;padding:.35rem .65rem}
 button{cursor:pointer}button:disabled{cursor:default}
 :focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+
+:root{--security-firewall:#ff849c;--security-blocklists:#e9c34b;--security-ips:#51d6ff;--security-dns:#a78bfa}
+:root[data-theme=light]{--security-firewall:#a31e42;--security-blocklists:#785600;--security-ips:#006680;--security-dns:#6540ad}
+@media(prefers-color-scheme:light){:root[data-theme=system]{--security-firewall:#a31e42;--security-blocklists:#785600;--security-ips:#006680;--security-dns:#6540ad}}

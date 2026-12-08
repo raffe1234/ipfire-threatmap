@@ -162,3 +162,52 @@ func TestActivityQueueBoundAndCacheInvalidation(t *testing.T) {
 		t.Fatal(r)
 	}
 }
+
+func TestProtectionActivityCountsAndCoverage(t *testing.T) {
+	start := activityStart()
+	a, _ := newActivity(start, nil, "live")
+	live := &store{activity: a}
+	// Older minutes can contain DNS observations but no protection coverage.
+	a.put(activityMinute{Minute: start.Unix()/60 - 1, Valid: true, Received: 8, DNSObserved: true, DNS: 3})
+	for sec := 1; sec <= 90; sec++ {
+		now := start.Add(time.Duration(sec) * time.Second)
+		a.clock = func() time.Time { return now }
+		if sec == 31 {
+			live.add(sampleIPS, "red0")
+			live.add(sampleBlocklist, "red0")
+			live.add(sampleDNS, "red0")
+			live.add(testDrop, "red0")
+		} else {
+			a.record(0, 0)
+		}
+	}
+	end := start.Add(90 * time.Second)
+	r := a.report(end, historyPeriods["1h"])
+	if r.ProtectionObservedSeconds != 60 || r.IPS != 1 || r.Blocklists != 1 || r.DNS != 4 || r.DNSObservedSeconds != 120 || r.ObservedSeconds != 120 || r.Matched != 1 || r.Received != 12 || len(r.DNSRecent) != 2 || r.DNSRecent[0].DNS != 1 || r.DNSRecent[1].DNS != 3 {
+		t.Fatal(r)
+	}
+	tickActivity(a, end.Add(time.Second), end.Add(time.Minute), 0, 0)
+	r = a.report(end.Add(time.Minute), historyPeriods["1h"])
+	if r.ProtectionObservedSeconds != 120 || r.LastMinute.ProtectionObservedSeconds != 60 || r.LastMinute.IPS != 0 || r.LastMinute.Blocklists != 0 || len(r.DNSRecent) != 3 || r.DNSRecent[0].DNS != 0 {
+		t.Fatal(r)
+	}
+	// The demo engine counts the actual generated alert/drop families, not the
+	// session total or a fixed distribution.
+	demo := newDemoStore()
+	demo.activity, _ = newActivity(end, nil, "demo")
+	demo.activity.current.Valid = true
+	demo.activity.clock = func() time.Time { return end }
+	demo.controlDemo(demoCommand{Action: "speed", Value: "burst"})
+	rng := rand.New(rand.NewSource(42))
+	for i := 0; i < 20; i++ {
+		now := end.Add(time.Duration(i) * time.Second)
+		demo.activity.clock = func() time.Time { return now }
+		demo.demoTick(rng, now)
+	}
+	if demo.activity.current.IPS != demo.ips.total || demo.activity.current.Blocklists != demo.blocklists.total || demo.activity.current.IPS == 0 || demo.activity.current.Blocklists == 0 {
+		t.Fatal(demo.activity.current, demo.snapshot())
+	}
+	if live.ips.total != 1 || live.blocklists.total != 1 {
+		t.Fatal("source mixing")
+	}
+}
