@@ -16,7 +16,9 @@
       if(data.ips && (!Number.isSafeInteger(ipsTotal)||ipsTotal<0||!Array.isArray(data.ips.events)))throw Error('Invalid IPS snapshot');
       const blocklistTotal=data.blocklists?.total??0;
       if(data.blocklists && (!Number.isSafeInteger(blocklistTotal)||blocklistTotal<0||!Array.isArray(data.blocklists.events)))throw Error('Invalid blocklist snapshot');
-      const reset=previous===null || blocklistTotal<(previous?.blocklists?.total??0) || ipsTotal<(previous?.ips?.total??0) || data.total<previous.total || data.received<previous.received || Boolean(data.demo)!==Boolean(previous.demo) || data.demo?.generation!==previous.demo?.generation || data.session!==previous.session;
+      const dnsTotal=data.dns?.total??0;
+      if(data.dns && (!Number.isSafeInteger(dnsTotal)||dnsTotal<0||!Array.isArray(data.dns.events)||data.dns.events.length>100||typeof data.dns.domain_details!=='boolean'||typeof data.dns.client_details!=='boolean'))throw Error('Invalid DNS snapshot');
+      const reset=previous===null || dnsTotal<(previous?.dns?.total??0) || blocklistTotal<(previous?.blocklists?.total??0) || ipsTotal<(previous?.ips?.total??0) || data.total<previous.total || data.received<previous.received || Boolean(data.demo)!==Boolean(previous.demo) || data.demo?.generation!==previous.demo?.generation || data.session!==previous.session;
       const count=reset?0:Math.min(data.total-previous.total,data.events.length);
       const changed=reset || data.total!==previous.total;
       const ipsChanged=reset || ipsTotal!==(previous?.ips?.total??0);

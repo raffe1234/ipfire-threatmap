@@ -28,33 +28,39 @@
   let previous={},timer,controller,generation=0,stopped=false;
   const fmt=n=>n.toLocaleString(), label=u=>({sec:'second',min:'minute',hour:'hour',day:'day'})[u];
   function clear(message){
-    for(const field of ['received','matched']){
+    for(const field of ['received','matched','dns']){
       el('activity-'+field+'-rate').textContent='—';el('activity-'+field+'-total').textContent='—';el('activity-'+field+'-minute').textContent='—';
       el('activity-'+field+'-trend').replaceChildren();el('activity-'+field+'-trend').setAttribute('aria-label','Activity unavailable');
     }
     el('activity-coverage').textContent=periodLabel+' · '+message;
+    el('dns-coverage').textContent=periodLabel+' · '+message;
   }
   function render(d){
-    for(const field of ['received','matched']){
-      const r=rate(d[field],d.observed_seconds,unit,previous[field]);
+    for(const field of ['received','matched','dns']){
+      const observed=field==='dns'?d.dns_observed_seconds:d.observed_seconds;
+      const minuteObserved=field==='dns'?d.last_minute.dns_observed_seconds:d.last_minute.observed_seconds;
+      const r=rate(d[field],observed,unit,previous[field]);
       if(r)previous[field]=r.unit;
       el('activity-'+field+'-rate').textContent=r?r.text+' / '+label(r.unit):'—';
-      el('activity-'+field+'-total').textContent=d.observed_seconds?fmt(d[field]):'—';
-      el('activity-'+field+'-minute').textContent=d.last_minute.observed_seconds?fmt(d.last_minute[field]):'—';
+      el('activity-'+field+'-total').textContent=observed?fmt(d[field]):'—';
+      el('activity-'+field+'-minute').textContent=minuteObserved?fmt(d.last_minute[field]):'—';
       const chart=el('activity-'+field+'-trend');chart.replaceChildren();
       const peak=Math.max(1,...d.buckets.map(b=>b[field]));
       const descriptions=[];
       for(const b of d.buckets){
         const bucketSeconds=d.requested_seconds/d.buckets.length;
-        const bar=document.createElement('span');bar.className='activity-bar'+(!b.observed_seconds?' missing':b.observed_seconds<bucketSeconds?' partial':'');
-        if(b.observed_seconds)bar.style.height=Math.max(3,100*b[field]/peak)+'%';
-        const desc=new Date(b.start).toLocaleString()+': '+(b.observed_seconds?fmt(b[field])+' observed in '+b.observed_seconds/60+' min':'no observation');
+        const bucketObserved=field==='dns'?b.dns_observed_seconds:b.observed_seconds;
+        const bar=document.createElement('span');bar.className='activity-bar'+(!bucketObserved?' missing':bucketObserved<bucketSeconds?' partial':'');
+        if(bucketObserved)bar.style.height=Math.max(3,100*b[field]/peak)+'%';
+        const desc=new Date(b.start).toLocaleString()+': '+(bucketObserved?fmt(b[field])+' observed in '+bucketObserved/60+' min':'no observation');
         bar.title=desc;descriptions.push(desc);chart.append(bar);
       }
       chart.setAttribute('aria-label',descriptions.join('; '));
     }
     const coverage=d.observed_seconds/d.requested_seconds*100;
     el('activity-coverage').textContent=periodLabel+' · '+(d.observed_seconds?`${fmt(d.observed_seconds/60)} of ${fmt(d.requested_seconds/60)} minutes observed (${coverage.toLocaleString(undefined,{maximumFractionDigits:1})}%).`:'No completed observed minutes yet.')+' '+(coverage<100?'Partial coverage; totals are observed counts only. ':'')+(d.persistent?'Local persistence enabled. ':'Memory only; restart clears activity. ')+(d.pending?'Persistence pending. ':'')+(d.write_error?'Activity storage write error. ':'')+(d.lost_minutes_since_start?`${fmt(d.lost_minutes_since_start)} completed minutes not saved since startup. `:'')+'Window ends '+new Date(d.to).toLocaleString()+'.';
+    const dnsCoverage=d.dns_observed_seconds/d.requested_seconds*100;
+    el('dns-coverage').textContent=periodLabel+' · '+(d.dns_observed_seconds?`${fmt(d.dns_observed_seconds/60)} of ${fmt(d.requested_seconds/60)} completed minutes observed (${dnsCoverage.toLocaleString(undefined,{maximumFractionDigits:1})}%).`:'No completed DNS observation minutes yet.')+' '+(d.persistent?'Local minute persistence enabled. ':'Memory only; restart clears activity. ')+(d.pending?'Persistence pending. ':'')+(d.write_error?'Activity storage write error. ':'')+(d.lost_minutes_since_start?'Some completed minutes not saved. ':'')+'Counts are received log hits only; missing and pre-011b minutes are not zero. Window ends '+new Date(d.to).toLocaleString()+'.';
   }
   async function refresh(){
     clearTimeout(timer);controller?.abort();const g=++generation;

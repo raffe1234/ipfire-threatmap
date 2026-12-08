@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-const developmentPatch = "011a"
+const developmentPatch = "011b"
 
 type receiverSettings struct {
 	Port        int    `json:"port"`
@@ -86,7 +86,28 @@ func (s *store) blocklistSettings() securitySourceSettings {
 	return r
 }
 
+type dnsSettings struct {
+	dnsPrivacy
+	securitySourceSettings
+}
+
+func (s *store) dnsSettings() dnsSettings {
+	s.mu.Lock()
+	r := dnsSettings{dnsPrivacy: s.dnsPrivacy, securitySourceSettings: securitySourceSettings{Total: s.dns.total}}
+	if !s.dns.last.IsZero() {
+		r.Last = s.dns.last.Format(time.RFC3339)
+	}
+	s.mu.Unlock()
+	if s.history != nil {
+		r.HistoryPending = s.history.dnsPending.Load()
+		r.HistoryDropped = s.history.dnsDropped.Load()
+		r.HistoryError = s.history.dnsFailed.Load()
+	}
+	return r
+}
+
 type settingsSource struct {
+	DNS        *dnsSettings            `json:"dns,omitempty"`
 	Blocklists *securitySourceSettings `json:"blocklists,omitempty"`
 	Protected  *protectedStatus        `json:"protected_networks,omitempty"`
 	IPS        *securitySourceSettings `json:"ips,omitempty"`
@@ -103,6 +124,8 @@ func sourceSettings(s *store, live bool) settingsSource {
 	if s == nil {
 		return result
 	}
+	dns := s.dnsSettings()
+	result.DNS = &dns
 	ips := s.ipsSettings()
 	result.IPS = &ips
 	blocklists := s.blocklistSettings()

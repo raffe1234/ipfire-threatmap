@@ -145,7 +145,7 @@ func openHistoryDB(c historyConfig) (historyDB, error) {
 		if err := d.exec("COMMIT"); err != nil {
 			return fail(err)
 		}
-	} else if version != 1 && version != 2 && version != 3 && version != 4 {
+	} else if version != 1 && version != 2 && version != 3 && version != 4 && version != 5 {
 		return fail(fmt.Errorf("unsupported history schema version %d", version))
 	}
 	var mode string
@@ -193,6 +193,11 @@ func openHistoryDB(c historyConfig) (historyDB, error) {
 	}
 	if version < 4 {
 		if err := d.exec("BEGIN IMMEDIATE; CREATE TABLE blocklist_drops(id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, payload TEXT NOT NULL); CREATE INDEX blocklist_drops_ts ON blocklist_drops(ts,id); PRAGMA user_version=4; COMMIT;"); err != nil {
+			return fail(err)
+		}
+	}
+	if version < 5 {
+		if err := d.exec("BEGIN IMMEDIATE; CREATE TABLE dns_minutes(minute INTEGER PRIMARY KEY, hits INTEGER NOT NULL CHECK(hits>=0)); CREATE TABLE dns_details(id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, domain TEXT NOT NULL, client TEXT NOT NULL); CREATE INDEX dns_details_ts ON dns_details(ts,id); PRAGMA user_version=5; COMMIT;"); err != nil {
 			return fail(err)
 		}
 	}
@@ -248,6 +253,9 @@ func (d *sqliteHistory) write(batch []event, now time.Time) error {
 	if err := d.query("DELETE FROM activity_minutes WHERE minute < ?", nil, now.Unix()/60-int64(min(activityMinutes, d.cfg.days*1440))); err != nil {
 		return err
 	}
+	if err := d.query("DELETE FROM dns_minutes WHERE minute < ?", nil, now.Unix()/60-int64(min(activityMinutes, d.cfg.days*1440))); err != nil {
+		return err
+	}
 	return d.exec("COMMIT")
 }
 
@@ -296,8 +304,8 @@ func (d *sqliteHistory) report(now time.Time, p historyPeriod) (historyReport, e
 // Aggregate rows share the existing SQLite page ceiling and retention policy.
 func (d *sqliteHistory) loadActivity(from, limit int64) ([]activityMinute, error) {
 	rows := make([]activityMinute, 0)
-	err := d.query("SELECT minute,received,matched FROM activity_minutes WHERE minute>=? ORDER BY minute DESC LIMIT ?", func(s *C.sqlite3_stmt) error {
-		rows = append(rows, activityMinute{Minute: colInt(s, 0), Received: uint64(colInt(s, 1)), Matched: uint64(colInt(s, 2)), Valid: true})
+	err := d.query("SELECT a.minute,a.received,a.matched,coalesce(d.hits,-1) FROM activity_minutes a LEFT JOIN dns_minutes d ON d.minute=a.minute WHERE a.minute>=? ORDER BY a.minute DESC LIMIT ?", func(s *C.sqlite3_stmt) error {
+		rows = append(rows, activityMinute{Minute: colInt(s, 0), Received: uint64(colInt(s, 1)), Matched: uint64(colInt(s, 2)), Valid: true, DNSObserved: colInt(s, 3) >= 0, DNS: uint64(max(0, colInt(s, 3)))})
 		return nil
 	}, from, limit)
 	return rows, err
@@ -312,6 +320,14 @@ func (d *sqliteHistory) saveActivity(b activityMinute, limit int64) error {
 	}
 	if err := d.query("INSERT INTO activity_minutes(minute,received,matched) VALUES(?,?,?)", nil, b.Minute, int64(b.Received), int64(b.Matched)); err != nil {
 		return err
+	}
+	if err := d.query("DELETE FROM dns_minutes WHERE minute < ?", nil, b.Minute+1-limit); err != nil {
+		return err
+	}
+	if b.DNSObserved {
+		if err := d.query("INSERT INTO dns_minutes(minute,hits) VALUES(?,?)", nil, b.Minute, int64(b.DNS)); err != nil {
+			return err
+		}
 	}
 	return d.exec("COMMIT")
 }
@@ -575,4 +591,60 @@ func (d *sqliteHistory) statisticsBlocklists(ctx context.Context, from, to int64
 		r.Groups[f] = topPeriodGroups(counts[f])
 	}
 	return r, ctx.Err()
+}
+
+// Details are independent of aggregate counts. No query returns disabled fields.
+func (d *sqliteHistory) writeDNS(batch []dnsDetail, now time.Time) error {
+	if err := d.exec("BEGIN IMMEDIATE"); err != nil {
+		return err
+	}
+	defer d.exec("ROLLBACK")
+	cutoff := now.Add(-time.Duration(d.cfg.days) * 24 * time.Hour).Unix()
+	if err := d.query("DELETE FROM dns_details WHERE ts < ?", nil, cutoff); err != nil {
+		return err
+	}
+	limit := min(dnsHistoryRows, d.cfg.maxRows)
+	if len(batch) > limit {
+		batch = batch[len(batch)-limit:]
+	}
+	if err := d.query("DELETE FROM dns_details WHERE id <= (SELECT coalesce(max(id),0) FROM dns_details)-?", nil, int64(limit-len(batch))); err != nil {
+		return err
+	}
+	for _, e := range batch {
+		if !d.cfg.dnsPrivacy.Domain {
+			e.Domain = ""
+		}
+		if !d.cfg.dnsPrivacy.Client {
+			e.Client = ""
+		}
+		if e.Time.Unix() < cutoff || e.Domain == "" && e.Client == "" {
+			continue
+		}
+		if len(e.Domain) > 253 || len(e.Client) > 45 {
+			return fmt.Errorf("DNS detail too large")
+		}
+		if err := d.query("INSERT INTO dns_details(ts,domain,client) VALUES(?,?,?)", nil, e.Time.Unix(), e.Domain, e.Client); err != nil {
+			return err
+		}
+	}
+	return d.exec("COMMIT")
+}
+func (d *sqliteHistory) reportDNS(now time.Time, p historyPeriod) ([]dnsDetail, error) {
+	r := []dnsDetail{}
+	if !d.cfg.dnsPrivacy.enabled() {
+		return r, nil
+	}
+	end := now.UTC().Truncate(time.Second).Add(time.Second)
+	domain, client := "''", "''"
+	if d.cfg.dnsPrivacy.Domain {
+		domain = "domain"
+	}
+	if d.cfg.dnsPrivacy.Client {
+		client = "client"
+	}
+	err := d.query("SELECT ts,"+domain+","+client+" FROM dns_details WHERE ts>=? AND ts<? AND ("+domain+"!='' OR "+client+"!='') ORDER BY ts DESC,id DESC LIMIT 20", func(s *C.sqlite3_stmt) error {
+		r = append(r, dnsDetail{Time: time.Unix(colInt(s, 0), 0).UTC(), Domain: colText(s, 1), Client: colText(s, 2)})
+		return nil
+	}, end.Add(-p.duration).Unix(), end.Unix())
+	return r, err
 }

@@ -94,6 +94,21 @@ Enable desired lists and logging in IPFire under **Firewall > IP Address Blockli
 
 Only received log records are counted, not all blocked packets, unique attackers or connections. The verified LOG limit is 10/second per list's shared DROP chain; UDP may also lose records. No received records does not establish that the feature is disabled or inactive. Direction comes from `IN` and `OUT` relative to the configured WAN; ambiguous interfaces remain unknown. The WAN-facing peer is the source for inbound and the destination for outbound. Special/reserved or configured protected peer addresses remain visible in reports but are excluded from GeoIP. Yellow diamonds and arcs depict only eligible mapped inbound blocklist drops, under the existing shared animation limit. Outbound support is based on installed rules and synthetic tests; real outbound logs remain unverified. Separate recent, saved-period and synthetic demo reports are available; the same read-only Settings and history refresh apply. See [blocklist history and rollback](docs/HISTORY.md#ip-address-blocklists-011a).
 
+## DNS Firewall
+
+On IPFire 2.29 Core Update 206 with Knot Resolver 6.4.2, enable the desired lists under **Firewall > DNS Firewall** and use the existing remote syslog configuration. IPFire explicitly enables client/name logging for RPZ files. The supported compact format is `<28>kresd[PID]: [rules ] => local data applied, user: 192.0.2.30, name: example.test.`. These are **logged rule hits**, not verified DNS response codes, all blocked requests, unique domains or infections. The observed message does not identify a list/category or query type; manually blocked domains and alternative formats are not verified. Other configurations that log local-data rules may emit the same message. No extra software or DNS queries from ThreatMap are needed.
+
+Live defaults to aggregate-only collection. The session total includes each accepted matching log, even repeats. Rates, totals and trends use the existing Settings activity period (1h/24h/7d) and completed observed minutes; a zero received count does not prove DNS Firewall is enabled or that no queries were blocked. History, when enabled, saves aggregate counts; the initial partial minute, gaps and pre-upgrade minutes are not invented. No DNS hit appears on the map.
+
+Optional detail configuration (both default to false):
+
+```ini
+DNS_DOMAIN_DETAILS=false
+DNS_CLIENT_DETAILS=false
+```
+
+Enable either only when needed: the corresponding field appears in the recent details/API/SSE and, if history is enabled, bounded saved details. The other field is omitted. Details may reveal browsing activity; restrict access to the trusted LAN. Disabling a field stops new collection and hides it in API responses after recreation, but does not erase previously saved data or copies; old rows expire normally. Never publish live data. The opt-in raw Syslog Relay still forwards accepted datagrams unchanged before parsing, including DNS information. Demo always uses fictional documentation addresses and `.test` names, independent of Live privacy choices. There is no domain lookup, link or raw DNS log persistence in the DNS integration. See [history](docs/HISTORY.md) for retention and rollback.
+
 ## Optional stored history
 
 Set `HISTORY_ENABLED=true` to save matched packet records, IPS alerts, blocklist drops and completed-minute aggregate activity totals in a dedicated local SQLite volume. The default retention is 7 days and at most 250,000 records. Choose 1 hour, 24 hours, 7 days or 30 days in the history panel; each family reports only its saved records. Period statistics refresh automatically (five minutes by default, configurable per source in Settings) for up to the newest 10,000 saved packets in the selected window; larger windows explicitly show the analyzed subset. Storage is off by default, including in demo mode. In combined operation `DEMO_HISTORY_ENABLED=true` independently enables synthetic history at `/demo-history`; live history still uses `/history`. In demo-only mode the original `HISTORY_*` settings apply. See [history configuration, backup, deletion and privacy](docs/HISTORY.md) before enabling it. For Compose, set `HISTORY_ENABLED=true` before `docker compose up -d --build`.

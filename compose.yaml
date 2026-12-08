@@ -5,6 +5,8 @@ services:
     environment:
       IPFIRE_IP: "${IPFIRE_IP:?Set IPFIRE_IP to the firewall LAN address}"
       THREATMAP_IP: "${THREATMAP_IP:?Set THREATMAP_IP to the Docker host LAN address}"
+      DNS_DOMAIN_DETAILS: "${DNS_DOMAIN_DETAILS:-false}"
+      DNS_CLIENT_DETAILS: "${DNS_CLIENT_DETAILS:-false}"
       SYSLOG_RELAY_ENABLED: "${SYSLOG_RELAY_ENABLED:-false}"
       SYSLOG_RELAY_TARGETS: "${SYSLOG_RELAY_TARGETS:-}"
       GEOIP_AUTO_UPDATE: "${GEOIP_AUTO_UPDATE:-true}"

@@ -2,6 +2,12 @@
 
 Development patch numbers are milestones, not semantic versions or published release tags.
 
+## Patch 011b
+
+- Add a separate DNS Firewall family for verified compact Knot Resolver 6.4.2 RPZ-rule syslog from IPFire Core Update 206. Counts are logged local-data rule applications, not a DNS response verdict, complete blocked queries or unique threats. No new transport, agent, lookups or map events.
+- Default Live to aggregate-only metrics. Independently opt in to domain and client details using `DNS_DOMAIN_DETAILS` and `DNS_CLIENT_DETAILS`; no raw DNS storage. Demo is fictional and independent. Add read-only status, recent optional rankings/details, completed-minute rates, trends and coverage using the existing activity API and refresh.
+- Transactionally migrate optional history from v4 to v5, preserving prior records and explicitly excluding pre-011b minutes from DNS coverage. Store aggregate minute counts and bounded optional detail records separately within each existing source database. Reuse queues, writer, SSE and disk ceiling; document privacy, retention and rollback limits.
+
 ## Patch 011a
 
 - Add a separate IP Address Blocklists family for verified compact IPv4 kernel `BLKLST_` logs, with bounded list IDs, strict endpoint/port validation, interface-based inbound/outbound/unknown direction and WAN-facing peer details. Reuse protected-network exclusions and local GeoIP; no list downloads, additional receiver, or firewall changes. Counts are logged drops, not complete blocked traffic.

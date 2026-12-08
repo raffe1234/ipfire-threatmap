@@ -294,7 +294,7 @@ func TestCombinedHistoryIsolationAndReopen(t *testing.T) {
 	demo.controlDemo(demoCommand{Action: "reset"})
 	live.history.close()
 	demo.history.close()
-	// Both source-specific schema v4 databases reopen independently.
+	// Both source-specific schema v5 databases reopen independently.
 	l := testDB(t, liveCfg)
 	defer l.close()
 	d := testDB(t, demoCfg)
@@ -318,7 +318,7 @@ func TestActivityMigrationPersistenceFailureAndRetention(t *testing.T) {
 	d := testDB(t, c)
 	mustWrite(t, d, []event{histEvent(now)}, now)
 	// Reconstruct the v1 schema with an existing packet before upgrading.
-	if err := d.exec("DROP TABLE blocklist_drops; DROP TABLE ips_alerts; DROP TABLE activity_minutes; PRAGMA user_version=1"); err != nil {
+	if err := d.exec("DROP TABLE dns_minutes; DROP TABLE dns_details; DROP TABLE blocklist_drops; DROP TABLE ips_alerts; DROP TABLE activity_minutes; PRAGMA user_version=1"); err != nil {
 		t.Fatal(err)
 	}
 	if err := d.close(); err != nil {
@@ -403,7 +403,7 @@ func TestIPSHistoryMigrationRetentionAndIsolation(t *testing.T) {
 	d := testDB(t, c)
 	mustWrite(t, d, []event{histEvent(now)}, now)
 	// Recreate the accepted v2 database without losing firewall records.
-	if err := d.exec("DROP TABLE blocklist_drops; DROP TABLE ips_alerts; PRAGMA user_version=2"); err != nil {
+	if err := d.exec("DROP TABLE dns_minutes; DROP TABLE dns_details; DROP TABLE blocklist_drops; DROP TABLE ips_alerts; PRAGMA user_version=2"); err != nil {
 		t.Fatal(err)
 	}
 	if err := d.close(); err != nil {
@@ -467,7 +467,7 @@ func TestBlocklistHistoryV3MigrationAndBounds(t *testing.T) {
 	if err := d.writeIPS([]ipsAlert{ips}, now); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.exec("DROP TABLE blocklist_drops; PRAGMA user_version=3"); err != nil {
+	if err := d.exec("DROP TABLE dns_minutes; DROP TABLE dns_details; DROP TABLE blocklist_drops; PRAGMA user_version=3"); err != nil {
 		t.Fatal(err)
 	}
 	if err := d.close(); err != nil {
@@ -540,7 +540,7 @@ func TestBlocklistHistoryFailedBatchAndMigrationRollback(t *testing.T) {
 		t.Fatal("partial batch", r, err)
 	}
 	// A conflicting index makes the migration fail after CREATE TABLE.
-	if err := d.exec("DROP TABLE blocklist_drops; CREATE INDEX blocklist_drops_ts ON events(ts); PRAGMA user_version=3"); err != nil {
+	if err := d.exec("DROP TABLE dns_minutes; DROP TABLE dns_details; DROP TABLE blocklist_drops; CREATE INDEX blocklist_drops_ts ON events(ts); PRAGMA user_version=3"); err != nil {
 		t.Fatal(err)
 	}
 	if db, err := openHistoryDB(c); err == nil {
@@ -560,5 +560,157 @@ func TestBlocklistHistoryFailedBatchAndMigrationRollback(t *testing.T) {
 	defer d.close()
 	if err := d.writeBlocklists([]blocklistDrop{a}, now); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestDNSHistoryMigrationAndPrivacy(t *testing.T) {
+	c := testHistCfg(t)
+	now := time.Now().UTC()
+	minute := now.Unix() / 60
+	d := testDB(t, c)
+	mustWrite(t, d, []event{histEvent(now)}, now)
+	if err := d.saveActivity(activityMinute{Minute: minute - 2, Received: 3, Valid: true}, 10); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.exec("DROP TABLE dns_minutes; DROP TABLE dns_details; PRAGMA user_version=4"); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.close(); err != nil {
+		t.Fatal(err)
+	}
+	d = testDB(t, c)
+	rows, err := d.loadActivity(minute-10, 10)
+	if err != nil || len(rows) != 1 || rows[0].DNSObserved || rows[0].Received != 3 {
+		t.Fatal(rows, err)
+	}
+	if err := d.saveActivity(activityMinute{Minute: minute - 1, Received: 7, Valid: true, DNSObserved: true, DNS: 6}, 10); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.writeDNS([]dnsDetail{{Time: now, Domain: "example.test", Client: "192.0.2.30"}}, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.close(); err != nil {
+		t.Fatal(err)
+	}
+	c.dnsPrivacy = dnsPrivacy{true, true}
+	d = testDB(t, c)
+	none, err := d.reportDNS(now, historyPeriods["1h"])
+	if err != nil || len(none) != 0 {
+		t.Fatal("default detail persistence", none, err)
+	}
+	if err := d.close(); err != nil {
+		t.Fatal(err)
+	}
+	// Independent opt-in, queue drain, restart and history response redaction.
+	c.dnsPrivacy = dnsPrivacy{true, true}
+	c.maxRows = 2
+	h, err := startHistory(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 3; i++ {
+		h.offerDNS(dnsDetail{Time: now, Domain: "example.test", Client: "192.0.2.30"})
+	}
+	h.close()
+	c.dnsPrivacy = dnsPrivacy{Domain: true}
+	d = testDB(t, c)
+	recent, err := d.reportDNS(now, historyPeriods["1h"])
+	if err != nil || len(recent) != 2 || recent[0].Client != "" || recent[0].Domain != "example.test" {
+		t.Fatal(recent, err)
+	}
+	rows, err = d.loadActivity(minute-10, 10)
+	if err != nil || len(rows) != 2 || rows[0].DNS != 6 || !rows[0].DNSObserved || rows[1].DNSObserved {
+		t.Fatal(rows, err)
+	}
+	if mustReport(t, d, now, "1h").Total != 1 {
+		t.Fatal("old packet lost")
+	}
+	if err := d.close(); err != nil {
+		t.Fatal(err)
+	}
+	c.dnsPrivacy = dnsPrivacy{Client: true}
+	h, err = startHistory(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := httptest.NewRecorder()
+	h.handler().ServeHTTP(w, httptest.NewRequest("GET", "/api/live/history?period=1h", nil))
+	if w.Code != 200 || strings.Contains(w.Body.String(), "example.test") || !strings.Contains(w.Body.String(), "192.0.2.30") {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	h.close()
+	c.dnsPrivacy = dnsPrivacy{}
+	h, err = startHistory(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w = httptest.NewRecorder()
+	h.handler().ServeHTTP(w, httptest.NewRequest("GET", "/api/live/history?period=1h", nil))
+	if w.Code != 200 || strings.Contains(w.Body.String(), "example.test") || strings.Contains(w.Body.String(), "192.0.2.30") || h.dnsQueue != nil {
+		t.Fatal("disabled detail leak", w.Body.String())
+	}
+	h.close()
+	c.dnsPrivacy = dnsPrivacy{true, true}
+	d = testDB(t, c)
+	defer d.close()
+	if err := d.writeDNS(nil, now.Add(8*24*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	recent, err = d.reportDNS(now, historyPeriods["1h"])
+	if err != nil || len(recent) != 0 {
+		t.Fatal(recent, err)
+	}
+}
+
+func TestDNSHistoryMigrationRollback(t *testing.T) {
+	c := testHistCfg(t)
+	d := testDB(t, c)
+	if err := d.exec("DROP TABLE dns_minutes; DROP TABLE dns_details; CREATE INDEX dns_details_ts ON events(ts); PRAGMA user_version=4"); err != nil {
+		t.Fatal(err)
+	}
+	if db, err := openHistoryDB(c); err == nil {
+		db.close()
+		t.Fatal("migration should fail")
+	}
+	if err := d.exec("DROP TABLE dns_minutes"); err == nil {
+		t.Fatal("partial migration")
+	}
+	if err := d.exec("DROP INDEX dns_details_ts"); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.close(); err != nil {
+		t.Fatal(err)
+	}
+	d = testDB(t, c)
+	defer d.close()
+}
+
+func TestDNSHistoryFailedBatchAndAggregateAtomicity(t *testing.T) {
+	c := testHistCfg(t)
+	c.dnsPrivacy = dnsPrivacy{true, true}
+	d := testDB(t, c)
+	defer d.close()
+	now := time.Now().UTC()
+	a := dnsDetail{Time: now, Domain: "example.test", Client: "192.0.2.30"}
+	b := a
+	b.Domain = strings.Repeat("a", 254)
+	if err := d.writeDNS([]dnsDetail{a, b}, now); err == nil {
+		t.Fatal("oversized detail accepted")
+	}
+	rows, err := d.reportDNS(now, historyPeriods["1h"])
+	if err != nil || len(rows) != 0 {
+		t.Fatal("partial batch", rows, err)
+	}
+	// A failed DNS insert must also roll back its shared activity row.
+	minute := now.Unix()/60 - 1
+	if err := d.query("INSERT INTO dns_minutes(minute,hits) VALUES(?,?)", nil, minute, int64(2)); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.saveActivity(activityMinute{Minute: minute, Valid: true, Received: 3, DNSObserved: true, DNS: 1}, 10); err == nil {
+		t.Fatal("conflicting aggregate accepted")
+	}
+	act, err := d.loadActivity(minute-10, 10)
+	if err != nil || len(act) != 0 {
+		t.Fatal("partial aggregate", act, err)
 	}
 }

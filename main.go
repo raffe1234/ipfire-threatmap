@@ -45,6 +45,9 @@ var activityScript []byte
 //go:embed web/ips.js
 var ipsScript []byte
 
+//go:embed web/dns.js
+var dnsScript []byte
+
 //go:embed web/blocklists.js
 var blocklistScript []byte
 
@@ -135,6 +138,8 @@ func parse(line, wan string) (event, bool) {
 }
 
 type store struct {
+	dns          dnsState
+	dnsPrivacy   dnsPrivacy // immutable after startup
 	blocklists   blocklistState
 	ips          ipsState
 	protected    protectedNetworks // immutable, Live only
@@ -155,6 +160,7 @@ type store struct {
 }
 
 type snapshot struct {
+	DNS          dnsSnapshot       `json:"dns"`
 	Blocklists   blocklistSnapshot `json:"blocklists"`
 	IPS          ipsSnapshot       `json:"ips"`
 	Received     uint64            `json:"received"`
@@ -171,12 +177,13 @@ func (s *store) add(line, wan string) {
 		return
 	} // mode is immutable after startup
 	now := time.Now()
+	d, dnsOK := parseDNS(line, now, s.dnsPrivacy)
 	a, ipsOK := parseIPS(line, now)
 	b, blocklistOK := parseBlocklist(line, wan, now)
 	var e event
 	var ok bool
 	// A Reporter record must never enter the firewall parser, even when malformed.
-	if !strings.HasPrefix(line, "<172>suricata-reporter[") && !strings.Contains(line, "kernel: BLKLST_") {
+	if !strings.HasPrefix(line, "<28>kresd[") && !strings.HasPrefix(line, "<172>suricata-reporter[") && !strings.Contains(line, "kernel: BLKLST_") {
 		e, ok = parse(line, wan)
 	}
 	if ipsOK {
@@ -201,7 +208,12 @@ func (s *store) add(line, wan string) {
 	if ok {
 		matched = 1
 	}
-	s.activity.record(1, matched)
+	var dnsCount uint64
+	if dnsOK {
+		s.addDNSLocked(d)
+		dnsCount = 1
+	}
+	s.activity.recordWithDNS(1, matched, dnsCount)
 	if ipsOK {
 		s.addIPSLocked(a)
 	}
@@ -224,7 +236,7 @@ func (s *store) snapshot() snapshot {
 // snapshotLocked requires s.mu to be held by the caller.
 func (s *store) snapshotLocked(status geoStatus) snapshot {
 	n := min(s.total, capacity)
-	result := snapshot{Blocklists: s.blocklistSnapshotLocked(), IPS: s.ipsSnapshotLocked(), Session: s.session, Received: s.received, Total: s.total, Events: make([]event, 0, n), GeoIP: status}
+	result := snapshot{DNS: s.dnsSnapshotLocked(), Blocklists: s.blocklistSnapshotLocked(), IPS: s.ipsSnapshotLocked(), Session: s.session, Received: s.received, Total: s.total, Events: make([]event, 0, n), GeoIP: status}
 	if !s.lastReceived.IsZero() {
 		result.LastReceived = s.lastReceived.Format(time.RFC3339)
 	}
@@ -274,7 +286,11 @@ func run() error {
 		if err != nil {
 			return err
 		}
-		live = &store{protected: p}
+		privacy, err := readDNSPrivacy(os.Getenv)
+		if err != nil {
+			return err
+		}
+		live = &store{protected: p, dnsPrivacy: privacy}
 	}
 	if demoEnabled && len(os.Args) == 1 {
 		demo = newDemoStore()
@@ -295,6 +311,7 @@ func run() error {
 			return err
 		}
 		if enabled {
+			cfg.dnsPrivacy = s.dnsPrivacy
 			s.history, err = startHistory(cfg)
 			if err != nil {
 				return fmt.Errorf("%s history startup: %w", cfg.mode(), err)
@@ -449,7 +466,7 @@ func run() error {
 	mux := http.NewServeMux()
 	applicationRoutes(mux, live, demo, liveHub, demoHub)
 	mux.Handle("GET /source", sourceHandler("/usr/share/threatmap/source.tar.gz"))
-	for path, asset := range map[string][]byte{"/assets/world-data.js": worldData, "/assets/map.js": mapScript, "/assets/live.js": liveScript, "/assets/stats.js": statsScript, "/assets/ips.js": ipsScript, "/assets/blocklists.js": blocklistScript, "/assets/history.js": historyScript, "/assets/activity.js": activityScript, "/assets/preferences.js": preferencesScript, "/assets/settings.js": settingsScript} {
+	for path, asset := range map[string][]byte{"/assets/world-data.js": worldData, "/assets/map.js": mapScript, "/assets/live.js": liveScript, "/assets/stats.js": statsScript, "/assets/ips.js": ipsScript, "/assets/blocklists.js": blocklistScript, "/assets/dns.js": dnsScript, "/assets/history.js": historyScript, "/assets/activity.js": activityScript, "/assets/preferences.js": preferencesScript, "/assets/settings.js": settingsScript} {
 		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 			w.Header().Set("Cache-Control", "no-cache")

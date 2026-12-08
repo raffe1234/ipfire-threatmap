@@ -24,6 +24,7 @@ type historyConfig struct {
 	dir           string
 	days, maxRows int
 	demo          bool
+	dnsPrivacy    dnsPrivacy
 }
 
 func readHistoryConfig(get func(string) string, demo bool) (historyConfig, bool, error) {
@@ -67,6 +68,8 @@ func (c historyConfig) mode() string {
 func (c historyConfig) path() string { return filepath.Join(c.dir, c.mode()+".sqlite3") }
 
 type historyDB interface {
+	writeDNS([]dnsDetail, time.Time) error
+	reportDNS(time.Time, historyPeriod) ([]dnsDetail, error)
 	loadActivity(from, limit int64) ([]activityMinute, error)
 	saveActivity(activityMinute, int64) error
 	write([]event, time.Time) error
@@ -117,6 +120,7 @@ type blocklistHistoryReport struct {
 }
 
 type historyReport struct {
+	DNS           *dnsHistoryReport       `json:"dns,omitempty"`
 	Blocklists    *blocklistHistoryReport `json:"blocklists,omitempty"`
 	IPS           *ipsHistoryReport       `json:"ips,omitempty"`
 	Enabled       bool                    `json:"enabled"`
@@ -137,7 +141,19 @@ type historyReport struct {
 	WriteError    bool                    `json:"write_error"`
 }
 
+type dnsHistoryReport struct {
+	Recent      []dnsDetail `json:"recent"`
+	Pending     int64       `json:"pending"`
+	Dropped     uint64      `json:"dropped_since_start"`
+	WriteError  bool        `json:"write_error"`
+	Unavailable bool        `json:"unavailable"`
+}
+
 type history struct {
+	dnsQueue         chan dnsDetail
+	dnsPending       atomic.Int64
+	dnsDropped       atomic.Uint64
+	dnsFailed        atomic.Bool
 	cfg              historyConfig
 	db               historyDB
 	queue            chan event
@@ -164,6 +180,13 @@ func startHistory(c historyConfig) (*history, error) {
 		return nil, err
 	}
 	h := &history{cfg: c, db: db, queue: make(chan event, historyQueue), ipsQueue: make(chan ipsAlert, ipsQueueCapacity), blocklistQueue: make(chan blocklistDrop, blocklistQueueCapacity), stop: make(chan struct{}), done: make(chan struct{}), gate: make(chan struct{}, 1)}
+	if c.dnsPrivacy.enabled() {
+		h.dnsQueue = make(chan dnsDetail, dnsQueueCapacity)
+	}
+	if err := db.writeDNS(nil, time.Now().UTC()); err != nil {
+		db.close()
+		return nil, err
+	}
 	if err := db.write(nil, time.Now().UTC()); err != nil {
 		db.close()
 		return nil, err
@@ -220,12 +243,55 @@ func (h *history) offerBlocklist(a blocklistDrop) {
 	}
 }
 
+func (h *history) offerDNS(e dnsDetail) {
+	if h == nil || h.dnsQueue == nil {
+		return
+	}
+	if !h.cfg.dnsPrivacy.Domain {
+		e.Domain = ""
+	}
+	if !h.cfg.dnsPrivacy.Client {
+		e.Client = ""
+	}
+	h.dnsPending.Add(1)
+	select {
+	case h.dnsQueue <- e:
+	default:
+		h.dnsPending.Add(-1)
+		h.dnsDropped.Add(1)
+	}
+}
+
 func (h *history) run() {
 	defer close(h.done)
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
 	clean := time.NewTicker(time.Minute)
 	defer clean.Stop()
+	var dnsBatch []dnsDetail
+	if h.dnsQueue != nil {
+		dnsBatch = make([]dnsDetail, 0, dnsQueueCapacity)
+	}
+	flushDNS := func(prune bool) {
+		if len(dnsBatch) == 0 && !prune {
+			return
+		}
+		h.mu.Lock()
+		err := h.db.writeDNS(dnsBatch, time.Now().UTC())
+		h.mu.Unlock()
+		wasFailed := h.dnsFailed.Swap(err != nil)
+		if err != nil {
+			h.dnsDropped.Add(uint64(len(dnsBatch)))
+			if !wasFailed {
+				log.Print("DNS detail history write failed")
+			}
+		} else if wasFailed {
+			log.Print("DNS detail history writes recovered")
+		}
+		h.dnsPending.Add(-int64(len(dnsBatch)))
+		clear(dnsBatch)
+		dnsBatch = dnsBatch[:0]
+	}
 	batch := make([]event, 0, historyBatch)
 	ipsBatch := make([]ipsAlert, 0, ipsQueueCapacity)
 	flushIPS := func(prune bool) {
@@ -290,6 +356,11 @@ func (h *history) run() {
 	}
 	for {
 		select {
+		case d := <-h.dnsQueue:
+			dnsBatch = append(dnsBatch, d)
+			if len(dnsBatch) == dnsQueueCapacity {
+				flushDNS(false)
+			}
 		case e := <-h.queue:
 			batch = append(batch, e)
 			if len(batch) == historyBatch {
@@ -306,16 +377,23 @@ func (h *history) run() {
 				flushBlocklists(false)
 			}
 		case <-tick.C:
+			flushDNS(false)
 			flush(false)
 			flushIPS(false)
 			flushBlocklists(false)
 		case <-clean.C:
+			flushDNS(true)
 			flush(true)
 			flushIPS(true)
 			flushBlocklists(true)
 		case <-h.stop:
 			for {
 				select {
+				case d := <-h.dnsQueue:
+					dnsBatch = append(dnsBatch, d)
+					if len(dnsBatch) == dnsQueueCapacity {
+						flushDNS(false)
+					}
 				case e := <-h.queue:
 					batch = append(batch, e)
 					if len(batch) == historyBatch {
@@ -332,6 +410,7 @@ func (h *history) run() {
 						flushBlocklists(false)
 					}
 				default:
+					flushDNS(true)
 					flushBlocklists(true)
 					flush(true)
 					flushIPS(true)
@@ -398,6 +477,10 @@ func (h *history) handler() http.Handler {
 			blocklists.Dropped = h.blocklistDropped.Load()
 			blocklists.WriteError = h.blocklistFailed.Load()
 			result.Blocklists = &blocklists
+			if h.cfg.dnsPrivacy.enabled() {
+				recent, dnsErr := h.db.reportDNS(now, p)
+				result.DNS = &dnsHistoryReport{Recent: recent, Pending: h.dnsPending.Load(), Dropped: h.dnsDropped.Load(), WriteError: h.dnsFailed.Load(), Unavailable: dnsErr != nil}
+			}
 		}
 		h.mu.Unlock()
 		if err != nil {

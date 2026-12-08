@@ -21,6 +21,8 @@ type activityMinute struct {
 	Minute            int64 // Unix minute
 	Received, Matched uint64
 	Valid             bool
+	DNS               uint64
+	DNSObserved       bool
 }
 
 type activityTracker struct {
@@ -91,6 +93,7 @@ func (a *activityTracker) advance(now time.Time) {
 	nextValid := !gap && m == a.current.Minute+1 && m > a.high
 	if nextValid && a.current.Valid {
 		b := a.current
+		b.DNSObserved = true
 		a.put(b)
 		clear(a.cache)
 		if a.pending != nil {
@@ -114,13 +117,18 @@ func (a *activityTracker) begin(now time.Time) {
 	a.last = now
 }
 
-func (a *activityTracker) record(received, matched uint64) {
+func (a *activityTracker) record(received, matched uint64) { a.recordWithDNS(received, matched, 0) }
+
+func (a *activityTracker) recordWithDNS(received, matched, dns uint64) {
 	if a == nil {
 		return
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.count(a.clock(), received, matched)
+	if a.current.Valid {
+		a.current.DNS += dns
+	}
 }
 
 // count requires a.mu; tests supply a deterministic clock.
@@ -180,26 +188,30 @@ func (a *activityTracker) run(ctx context.Context) {
 }
 
 type activityPoint struct {
-	Start           time.Time `json:"start"`
-	ObservedSeconds int       `json:"observed_seconds"`
-	Received        uint64    `json:"received"`
-	Matched         uint64    `json:"matched"`
+	Start              time.Time `json:"start"`
+	ObservedSeconds    int       `json:"observed_seconds"`
+	Received           uint64    `json:"received"`
+	Matched            uint64    `json:"matched"`
+	DNS                uint64    `json:"dns"`
+	DNSObservedSeconds int       `json:"dns_observed_seconds"`
 }
 type activityReport struct {
-	Mode             string          `json:"mode"`
-	Period           string          `json:"period"`
-	From             time.Time       `json:"from"`
-	To               time.Time       `json:"to"`
-	RequestedSeconds int             `json:"requested_seconds"`
-	ObservedSeconds  int             `json:"observed_seconds"`
-	Received         uint64          `json:"received"`
-	Matched          uint64          `json:"matched"`
-	LastMinute       activityPoint   `json:"last_minute"`
-	Buckets          []activityPoint `json:"buckets"`
-	Persistent       bool            `json:"persistent"`
-	Pending          int             `json:"pending"`
-	Lost             uint64          `json:"lost_minutes_since_start"`
-	WriteError       bool            `json:"write_error"`
+	Mode               string          `json:"mode"`
+	Period             string          `json:"period"`
+	From               time.Time       `json:"from"`
+	To                 time.Time       `json:"to"`
+	RequestedSeconds   int             `json:"requested_seconds"`
+	ObservedSeconds    int             `json:"observed_seconds"`
+	Received           uint64          `json:"received"`
+	Matched            uint64          `json:"matched"`
+	DNS                uint64          `json:"dns"`
+	DNSObservedSeconds int             `json:"dns_observed_seconds"`
+	LastMinute         activityPoint   `json:"last_minute"`
+	Buckets            []activityPoint `json:"buckets"`
+	Persistent         bool            `json:"persistent"`
+	Pending            int             `json:"pending"`
+	Lost               uint64          `json:"lost_minutes_since_start"`
+	WriteError         bool            `json:"write_error"`
 }
 
 // Called with a.mu held.
@@ -252,10 +264,16 @@ func (a *activityTracker) report(now time.Time, p historyPeriod) activityReport 
 			point.ObservedSeconds += 60
 			point.Received += b.Received
 			point.Matched += b.Matched
+			if b.DNSObserved {
+				point.DNS += b.DNS
+				point.DNSObservedSeconds += 60
+			}
 		}
 		r.ObservedSeconds += point.ObservedSeconds
 		r.Received += point.Received
 		r.Matched += point.Matched
+		r.DNS += point.DNS
+		r.DNSObservedSeconds += point.DNSObservedSeconds
 		r.Buckets = append(r.Buckets, point)
 	}
 	r.LastMinute = activityPoint{Start: time.Unix((end-1)*60, 0).UTC()}
@@ -263,6 +281,10 @@ func (a *activityTracker) report(now time.Time, p historyPeriod) activityReport 
 		r.LastMinute.ObservedSeconds = 60
 		r.LastMinute.Received = b.Received
 		r.LastMinute.Matched = b.Matched
+		if b.DNSObserved {
+			r.LastMinute.DNS = b.DNS
+			r.LastMinute.DNSObservedSeconds = 60
+		}
 	}
 	a.cache[p.name] = r
 	return r

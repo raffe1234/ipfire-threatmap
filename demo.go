@@ -53,7 +53,9 @@ func demoConfig(value string) (bool, error) {
 	return enabled, nil
 }
 
-func newDemoStore() *store { return &store{demo: &demoState{Speed: "normal"}} }
+func newDemoStore() *store {
+	return &store{demo: &demoState{Speed: "normal"}, dnsPrivacy: dnsPrivacy{Domain: true, Client: true}}
+}
 
 func demoRate(speed string) (time.Duration, int) {
 	switch speed {
@@ -90,12 +92,18 @@ func (s *store) demoTick(rng *rand.Rand, now time.Time) {
 	}
 	interval, n := demoRate(s.demo.Speed)
 	s.nextDemo = now.Add(interval)
-	var matched uint64
+	var matched, dnsCount uint64
 	for i := 0; i < n; i++ {
 		s.received++
 		if rng.Intn(5) == 0 {
 			continue
 		} // simulate unmatched messages too
+		if rng.Intn(5) == 0 {
+			names := []string{"advertising.example.test", "tracking.example.test", "malware.example.test", "telemetry.example.test"}
+			s.addDNSLocked(dnsDetail{Time: now.UTC(), Domain: names[rng.Intn(len(names))], Client: fmt.Sprintf("192.0.2.%d", 200+rng.Intn(10))})
+			dnsCount++
+			continue
+		}
 		c := demoCountries[rng.Intn(len(demoCountries))]
 		if s.demo.Country != "" {
 			for _, candidate := range demoCountries {
@@ -194,7 +202,7 @@ func (s *store) demoTick(rng *rand.Rand, now time.Time) {
 		matched++
 		s.history.offer(e)
 	}
-	s.activity.record(uint64(n), matched)
+	s.activity.recordWithDNS(uint64(n), matched, dnsCount)
 }
 
 func demoAddress(c demoCountry, host int) string {
@@ -232,6 +240,7 @@ func (s *store) controlDemo(cmd demoCommand) bool {
 			s.events = [capacity]event{}
 			s.ips = ipsState{}
 			s.blocklists = blocklistState{}
+			s.dns = dnsState{}
 			s.demo.Generation++
 		}
 	case "speed":
