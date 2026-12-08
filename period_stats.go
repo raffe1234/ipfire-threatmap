@@ -20,7 +20,14 @@ type periodGroup struct {
 	Label string `json:"label"`
 	Count int    `json:"count"`
 }
+type ipsPeriodStatistics struct {
+	Analyzed    int                      `json:"analyzed"`
+	Groups      map[string][]periodGroup `json:"groups"`
+	Unavailable bool                     `json:"unavailable"`
+}
+
 type periodStatistics struct {
+	IPS               *ipsPeriodStatistics     `json:"ips,omitempty"`
 	Enabled           bool                     `json:"enabled"`
 	Mode              string                   `json:"mode,omitempty"`
 	Period            string                   `json:"period,omitempty"`
@@ -105,25 +112,29 @@ func (a *periodAccumulator) finish(r *periodStatistics) {
 	r.UnknownCountries = a.groups[0][""].Count
 	r.Groups = make(map[string][]periodGroup, len(periodFields))
 	for i, field := range periodFields {
-		// Keep only five candidates; do not sort or return every distinct key.
-		top := make([]periodGroup, 0, periodStatsTop+1)
-		for _, g := range a.groups[i] {
-			pos := 0
-			for pos < len(top) && (top[pos].Count > g.Count || (top[pos].Count == g.Count && top[pos].Key < g.Key)) {
-				pos++
-			}
-			if pos == periodStatsTop {
-				continue
-			}
-			top = append(top, periodGroup{})
-			copy(top[pos+1:], top[pos:])
-			top[pos] = g
-			if len(top) > periodStatsTop {
-				top = top[:periodStatsTop]
-			}
-		}
-		r.Groups[field] = top
+		r.Groups[field] = topPeriodGroups(a.groups[i])
 	}
+}
+
+// Keep only five candidates; do not sort or return every distinct key.
+func topPeriodGroups(groups map[string]periodGroup) []periodGroup {
+	top := make([]periodGroup, 0, periodStatsTop+1)
+	for _, g := range groups {
+		pos := 0
+		for pos < len(top) && (top[pos].Count > g.Count || (top[pos].Count == g.Count && top[pos].Key < g.Key)) {
+			pos++
+		}
+		if pos == periodStatsTop {
+			continue
+		}
+		top = append(top, periodGroup{})
+		copy(top[pos+1:], top[pos:])
+		top[pos] = g
+		if len(top) > periodStatsTop {
+			top = top[:periodStatsTop]
+		}
+	}
+	return top
 }
 
 func (h *history) statisticsHandler() http.Handler {

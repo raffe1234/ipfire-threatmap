@@ -6,6 +6,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"math/rand"
 	"net/http/httptest"
@@ -293,7 +294,7 @@ func TestCombinedHistoryIsolationAndReopen(t *testing.T) {
 	demo.controlDemo(demoCommand{Action: "reset"})
 	live.history.close()
 	demo.history.close()
-	// Both source-specific schema v2 databases reopen independently.
+	// Both source-specific schema v3 databases reopen independently.
 	l := testDB(t, liveCfg)
 	defer l.close()
 	d := testDB(t, demoCfg)
@@ -317,7 +318,7 @@ func TestActivityMigrationPersistenceFailureAndRetention(t *testing.T) {
 	d := testDB(t, c)
 	mustWrite(t, d, []event{histEvent(now)}, now)
 	// Reconstruct the v1 schema with an existing packet before upgrading.
-	if err := d.exec("DROP TABLE activity_minutes; PRAGMA user_version=1"); err != nil {
+	if err := d.exec("DROP TABLE ips_alerts; DROP TABLE activity_minutes; PRAGMA user_version=1"); err != nil {
 		t.Fatal(err)
 	}
 	if err := d.close(); err != nil {
@@ -392,5 +393,66 @@ func TestActivityMigrationPersistenceFailureAndRetention(t *testing.T) {
 	mustWrite(t, d, nil, now.Add(25*time.Hour))
 	if rows, err := d.loadActivity(0, 1440); err != nil || len(rows) != 0 {
 		t.Fatal(rows, err)
+	}
+}
+
+func TestIPSHistoryMigrationRetentionAndIsolation(t *testing.T) {
+	c := testHistCfg(t)
+	c.maxRows = 2
+	now := time.Now().UTC()
+	d := testDB(t, c)
+	mustWrite(t, d, []event{histEvent(now)}, now)
+	// Recreate the accepted v2 database without losing firewall records.
+	if err := d.exec("DROP TABLE ips_alerts; PRAGMA user_version=2"); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.close(); err != nil {
+		t.Fatal(err)
+	}
+	d = testDB(t, c)
+	a, _ := parseIPS(sampleIPS, now)
+	b := a
+	b.SID++
+	b.Action = "unknown"
+	b.Direction = "inbound"
+	b.Peer = "203.0.113.10"
+	b.Location = &locationInfo{Country: "SE", ASN: 64512}
+	old := a
+	old.Time = now.Add(-8 * 24 * time.Hour)
+	if err := d.writeIPS([]ipsAlert{old, a, b}, now); err != nil {
+		t.Fatal(err)
+	}
+	r, err := d.reportIPS(now, historyPeriods["1h"])
+	if err != nil || r.Total != 2 || r.Blocked != 1 || len(r.Recent) != 2 || r.Recent[0].Peer != b.Peer || r.Recent[0].Location == nil || r.Recent[1].Direction != "unknown" {
+		t.Fatal(r, err)
+	}
+	stats, err := d.statistics(context.Background(), now, historyPeriods["1h"])
+	if err != nil || stats.IPS == nil || stats.IPS.Unavailable || stats.IPS.Analyzed != 2 || stats.IPS.Groups["signature"][0].Count != 2 || len(stats.IPS.Groups["sid"]) != 2 || len(stats.IPS.Groups["direction"]) != 2 || len(stats.IPS.Groups["country"]) != 2 {
+		t.Fatal(stats, err)
+	}
+	if p := mustReport(t, d, now, "1h"); p.Total != 1 {
+		t.Fatal("firewall history changed", p)
+	}
+	if err := d.close(); err != nil {
+		t.Fatal(err)
+	}
+	h, err := startHistory(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.offerIPS(a)
+	h.close()
+	d = testDB(t, c)
+	defer d.close()
+	r, err = d.reportIPS(now, historyPeriods["1h"])
+	if err != nil || r.Total != 2 || r.Blocked != 1 {
+		t.Fatal(r, err)
+	}
+	if err := d.writeIPS(nil, now.Add(8*24*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	r, err = d.reportIPS(now, historyPeriods["1h"])
+	if err != nil || r.Total != 0 {
+		t.Fatal(r, err)
 	}
 }

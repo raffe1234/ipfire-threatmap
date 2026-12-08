@@ -6,9 +6,10 @@ package main
 import (
 	"net/http"
 	"os"
+	"time"
 )
 
-const developmentPatch = "010c"
+const developmentPatch = "011"
 
 type receiverSettings struct {
 	Port        int    `json:"port"`
@@ -26,7 +27,7 @@ type storageSettings struct {
 	WriteError    bool   `json:"write_error"`
 }
 
-// No history queries, event copies, paths, sender addresses or environment dumps.
+// No history queries, event copies, paths, sender addresses or environment dumps. Protected address settings and a WAN observation are explicitly allowlisted separately.
 func (h *history) settingsStatus() storageSettings {
 	if h == nil {
 		return storageSettings{}
@@ -47,13 +48,38 @@ func (h *history) settingsStatus() storageSettings {
 	return s
 }
 
+type ipsSettings struct {
+	Total          uint64 `json:"total"`
+	Last           string `json:"last,omitempty"`
+	HistoryPending int64  `json:"history_pending"`
+	HistoryDropped uint64 `json:"history_dropped"`
+	HistoryError   bool   `json:"history_error"`
+}
+
+func (s *store) ipsSettings() ipsSettings {
+	s.mu.Lock()
+	r := ipsSettings{Total: s.ips.total}
+	if !s.ips.last.IsZero() {
+		r.Last = s.ips.last.Format(time.RFC3339)
+	}
+	s.mu.Unlock()
+	if s.history != nil {
+		r.HistoryPending = s.history.ipsPending.Load()
+		r.HistoryDropped = s.history.ipsDropped.Load()
+		r.HistoryError = s.history.ipsFailed.Load()
+	}
+	return r
+}
+
 type settingsSource struct {
-	Status   sourceStatus      `json:"status"`
-	Activity *activityHealth   `json:"activity,omitempty"`
-	History  *storageSettings  `json:"history,omitempty"`
-	Receiver *receiverSettings `json:"receiver,omitempty"`
-	Relay    *relayStatus      `json:"relay,omitempty"`
-	GeoIP    *geoStatus        `json:"geoip,omitempty"`
+	Protected *protectedStatus  `json:"protected_networks,omitempty"`
+	IPS       *ipsSettings      `json:"ips,omitempty"`
+	Status    sourceStatus      `json:"status"`
+	Activity  *activityHealth   `json:"activity,omitempty"`
+	History   *storageSettings  `json:"history,omitempty"`
+	Receiver  *receiverSettings `json:"receiver,omitempty"`
+	Relay     *relayStatus      `json:"relay,omitempty"`
+	GeoIP     *geoStatus        `json:"geoip,omitempty"`
 }
 
 func sourceSettings(s *store, live bool) settingsSource {
@@ -61,10 +87,14 @@ func sourceSettings(s *store, live bool) settingsSource {
 	if s == nil {
 		return result
 	}
+	ips := s.ipsSettings()
+	result.IPS = &ips
 	history := s.history.settingsStatus()
 	result.History = &history
 	result.Activity = s.activity.health()
 	if live {
+		p := s.protectedStatus()
+		result.Protected = &p
 		result.Receiver = &s.receiver
 		result.Relay = s.relay.status()
 		geo := geoStatus{}

@@ -11,6 +11,7 @@
   const fields=['country','source','asn','organization','network','port','rule','protocol'];
   const fmt=n=>Number(n).toLocaleString();
   function render(d){
+    window.threatMapIPS?.history(d);
     el('history-content').hidden=!d.enabled;
     if(!d.enabled){historyEnabled=false;clearStatistics('History disabled.');el('history-status').textContent='History disabled (session data only).';return;}
     el('history-status').textContent=(d.mode==='demo'?'DEMO · Synthetic history':'Live · Local history')+(d.write_error?' · Storage write error':'')+(d.dropped_since_start?' · '+fmt(d.dropped_since_start)+' packets not saved since startup':'')+(d.pending?' · '+fmt(d.pending)+' queued':'');
@@ -30,6 +31,7 @@
     statsController?.abort();statsController=undefined;
   }
   function clearStatistics(message='Waiting for history…'){
+    window.threatMapIPS?.statistics(null,message);
     cancelStatistics();statsSnapshot='';
     el('period-stats-content').hidden=true;el('period-stats-status').textContent=message;
   }
@@ -64,8 +66,10 @@
         if(!d.groups[field].length){const li=document.createElement('li');li.textContent='No saved packets';list.append(li);}
       }
       el('period-stats-content').hidden=false;
+      window.threatMapIPS?.statistics(d);
     }catch{if(g===statsGeneration&&!stopped){
       delay=Math.min(statsInterval,60000);
+      window.threatMapIPS?.statistics(null,'IPS rankings temporarily unavailable; retrying.');
       el('period-stats-status').textContent=statsSnapshot?statsSnapshot+' Refresh failed; showing previous snapshot. Retrying automatically.':'Statistics temporarily unavailable; retrying automatically.';
       el('period-stats-content').hidden=!statsSnapshot;
     }}
@@ -76,7 +80,7 @@
     if(statsController){timer=setTimeout(refresh,1000);return;}
     controller?.abort();const g=++generation;const request=controller=new AbortController();const timeout=setTimeout(()=>request.abort(),8000);
     try{const r=await fetch('/api/'+document.documentElement.dataset.source+'/history?period='+encodeURIComponent(el('history-period').value),{cache:'no-store',signal:request.signal});if(!r.ok)throw Error('history unavailable');const d=await r.json();if(d.enabled&&d.mode!==document.documentElement.dataset.source)throw Error('Wrong history source');if(g===generation&&!stopped)render(d);}
-    catch{if(g===generation&&!stopped){el('history-status').textContent='History temporarily unavailable; retrying.';el('history-content').hidden=true;historyEnabled=false;cancelStatistics();}}
+    catch{if(g===generation&&!stopped){window.threatMapIPS?.history(null);el('history-status').textContent='History temporarily unavailable; retrying.';el('history-content').hidden=true;historyEnabled=false;cancelStatistics();}}
     finally{clearTimeout(timeout);if(g===generation&&!stopped){controller=undefined;timer=setTimeout(refresh,15000);if(historyEnabled&&statsTimer===undefined)calculateStatistics();}}
   }
   // The script is loaded after the history markup.

@@ -20,6 +20,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strconv"
 	"time"
 	"unsafe"
 )
@@ -144,7 +145,7 @@ func openHistoryDB(c historyConfig) (historyDB, error) {
 		if err := d.exec("COMMIT"); err != nil {
 			return fail(err)
 		}
-	} else if version != 1 && version != 2 {
+	} else if version != 1 && version != 2 && version != 3 {
 		return fail(fmt.Errorf("unsupported history schema version %d", version))
 	}
 	var mode string
@@ -182,6 +183,11 @@ func openHistoryDB(c historyConfig) (historyDB, error) {
 	}
 	if version < 2 {
 		if err := d.exec("BEGIN IMMEDIATE; CREATE TABLE activity_minutes(minute INTEGER PRIMARY KEY, received INTEGER NOT NULL CHECK(received>=0), matched INTEGER NOT NULL CHECK(matched>=0 AND matched<=received)); PRAGMA user_version=2; COMMIT;"); err != nil {
+			return fail(err)
+		}
+	}
+	if version < 3 {
+		if err := d.exec("BEGIN IMMEDIATE; CREATE TABLE ips_alerts(id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, blocked INTEGER NOT NULL CHECK(blocked IN (0,1)), payload TEXT NOT NULL); CREATE INDEX ips_alerts_ts ON ips_alerts(ts,id); PRAGMA user_version=3; COMMIT;"); err != nil {
 			return fail(err)
 		}
 	}
@@ -336,5 +342,122 @@ func (d *sqliteHistory) statistics(ctx context.Context, now time.Time, p history
 		return r, err
 	}
 	a.finish(&r)
+	if err := ctx.Err(); err != nil {
+		return r, err
+	}
+	ips, err := d.statisticsIPS(ctx, from, to)
+	ips.Unavailable = err != nil
+	r.IPS = &ips
+	return r, nil
+}
+
+// IPS has its own row ceiling and queue, but shares the existing file ceiling.
+func (d *sqliteHistory) writeIPS(batch []ipsAlert, now time.Time) error {
+	if err := d.exec("BEGIN IMMEDIATE"); err != nil {
+		return err
+	}
+	defer d.exec("ROLLBACK")
+	cutoff := now.Add(-time.Duration(d.cfg.days) * 24 * time.Hour).Unix()
+	if err := d.query("DELETE FROM ips_alerts WHERE ts < ?", nil, cutoff); err != nil {
+		return err
+	}
+	limit := min(ipsHistoryRows, d.cfg.maxRows)
+	if len(batch) > limit {
+		batch = batch[len(batch)-limit:]
+	}
+	if err := d.query("DELETE FROM ips_alerts WHERE id <= (SELECT coalesce(max(id),0) FROM ips_alerts)-?", nil, int64(limit-len(batch))); err != nil {
+		return err
+	}
+	for _, a := range batch {
+		if a.Time.Unix() < cutoff {
+			continue
+		}
+		b, err := json.Marshal(a)
+		if err != nil {
+			return err
+		}
+		if len(b) > 8192 {
+			return fmt.Errorf("IPS history record too large")
+		}
+		blocked := int64(0)
+		if a.Action == "blocked" {
+			blocked = 1
+		}
+		if err := d.query("INSERT INTO ips_alerts(ts,blocked,payload) VALUES(?,?,?)", nil, a.Time.Unix(), blocked, string(b)); err != nil {
+			return err
+		}
+	}
+	return d.exec("COMMIT")
+}
+func (d *sqliteHistory) reportIPS(now time.Time, p historyPeriod) (ipsHistoryReport, error) {
+	r := ipsHistoryReport{Buckets: []historyBucket{}, Recent: []ipsAlert{}}
+	end := now.UTC().Truncate(time.Second).Add(time.Second)
+	from, to := end.Add(-p.duration).Unix(), end.Unix()
+	step := int64(p.step / time.Second)
+	for start := from; start < to; start += step {
+		b := historyBucket{Start: time.Unix(start, 0).UTC()}
+		err := d.query("SELECT count(*),coalesce(sum(blocked),0) FROM ips_alerts WHERE ts>=? AND ts<?", func(s *C.sqlite3_stmt) error { b.Count = colInt(s, 0); r.Blocked += colInt(s, 1); return nil }, start, min(to, start+step))
+		if err != nil {
+			return r, err
+		}
+		r.Total += b.Count
+		r.Buckets = append(r.Buckets, b)
+	}
+	err := d.query("SELECT payload FROM ips_alerts WHERE ts>=? AND ts<? ORDER BY ts DESC,id DESC LIMIT 20", func(s *C.sqlite3_stmt) error {
+		var a ipsAlert
+		if err := json.Unmarshal([]byte(colText(s, 0)), &a); err != nil {
+			return err
+		}
+		r.Recent = append(r.Recent, a)
+		return nil
+	}, from, to)
+	return r, err
+}
+
+// At most 10,000 saved IPS rows; shares the existing statistics deadline and gate.
+func (d *sqliteHistory) statisticsIPS(ctx context.Context, from, to int64) (ipsPeriodStatistics, error) {
+	r := ipsPeriodStatistics{Groups: map[string][]periodGroup{}}
+	fields := []string{"signature", "sid", "category", "priority", "action", "direction", "peer", "country"}
+	counts := map[string]map[string]periodGroup{}
+	for _, f := range fields {
+		counts[f] = map[string]periodGroup{}
+	}
+	if err := ctx.Err(); err != nil {
+		return r, err
+	}
+	err := d.query("SELECT payload FROM ips_alerts WHERE ts>=? AND ts<? ORDER BY ts DESC,id DESC LIMIT ?", func(s *C.sqlite3_stmt) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		var a ipsAlert
+		if err := json.Unmarshal([]byte(colText(s, 0)), &a); err != nil {
+			return err
+		}
+		keys := []string{a.Signature, strconv.FormatUint(uint64(a.GID), 10) + ":" + strconv.FormatUint(uint64(a.SID), 10), a.Category, strconv.Itoa(int(a.Priority)), a.Action, a.Direction, a.Peer, ""}
+		if a.Location != nil {
+			keys[7] = a.Location.Country
+		}
+		for i := 5; i < len(keys); i++ {
+			if keys[i] == "" {
+				keys[i] = "unknown"
+			}
+		}
+		for i, f := range fields {
+			k := keys[i]
+			g := counts[f][k]
+			g.Key = k
+			g.Label = k
+			g.Count++
+			counts[f][k] = g
+		}
+		r.Analyzed++
+		return nil
+	}, from, to, int64(ipsHistoryRows))
+	if err != nil {
+		return r, err
+	}
+	for _, f := range fields {
+		r.Groups[f] = topPeriodGroups(counts[f])
+	}
 	return r, ctx.Err()
 }

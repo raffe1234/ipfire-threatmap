@@ -70,6 +70,8 @@ type historyDB interface {
 	loadActivity(from, limit int64) ([]activityMinute, error)
 	saveActivity(activityMinute, int64) error
 	write([]event, time.Time) error
+	writeIPS([]ipsAlert, time.Time) error
+	reportIPS(time.Time, historyPeriod) (ipsHistoryReport, error)
 	report(time.Time, historyPeriod) (historyReport, error)
 	statistics(context.Context, time.Time, historyPeriod) (periodStatistics, error)
 	close() error
@@ -91,29 +93,45 @@ type historyBucket struct {
 	Start time.Time `json:"start"`
 	Count int64     `json:"count"`
 }
+type ipsHistoryReport struct {
+	Total       int64           `json:"total"`
+	Blocked     int64           `json:"blocked"`
+	Buckets     []historyBucket `json:"buckets"`
+	Recent      []ipsAlert      `json:"recent"`
+	Pending     int64           `json:"pending"`
+	Dropped     uint64          `json:"dropped_since_start"`
+	WriteError  bool            `json:"write_error"`
+	Unavailable bool            `json:"unavailable"`
+}
+
 type historyReport struct {
-	Enabled       bool            `json:"enabled"`
-	Mode          string          `json:"mode,omitempty"`
-	Period        string          `json:"period,omitempty"`
-	RetentionDays int             `json:"retention_days,omitempty"`
-	MaxRows       int             `json:"max_rows,omitempty"`
-	Stored        int64           `json:"stored"`
-	Total         int64           `json:"total"`
-	Bytes         int64           `json:"bytes"`
-	Oldest        *time.Time      `json:"oldest,omitempty"`
-	From          time.Time       `json:"from"`
-	To            time.Time       `json:"to"`
-	Buckets       []historyBucket `json:"buckets"`
-	Recent        []event         `json:"recent"`
-	Pending       int             `json:"pending"`
-	Dropped       uint64          `json:"dropped_since_start"`
-	WriteError    bool            `json:"write_error"`
+	IPS           *ipsHistoryReport `json:"ips,omitempty"`
+	Enabled       bool              `json:"enabled"`
+	Mode          string            `json:"mode,omitempty"`
+	Period        string            `json:"period,omitempty"`
+	RetentionDays int               `json:"retention_days,omitempty"`
+	MaxRows       int               `json:"max_rows,omitempty"`
+	Stored        int64             `json:"stored"`
+	Total         int64             `json:"total"`
+	Bytes         int64             `json:"bytes"`
+	Oldest        *time.Time        `json:"oldest,omitempty"`
+	From          time.Time         `json:"from"`
+	To            time.Time         `json:"to"`
+	Buckets       []historyBucket   `json:"buckets"`
+	Recent        []event           `json:"recent"`
+	Pending       int               `json:"pending"`
+	Dropped       uint64            `json:"dropped_since_start"`
+	WriteError    bool              `json:"write_error"`
 }
 
 type history struct {
 	cfg        historyConfig
 	db         historyDB
 	queue      chan event
+	ipsQueue   chan ipsAlert
+	ipsPending atomic.Int64
+	ipsDropped atomic.Uint64
+	ipsFailed  atomic.Bool
 	stop, done chan struct{}
 	gate       chan struct{}
 	dropped    atomic.Uint64
@@ -128,8 +146,12 @@ func startHistory(c historyConfig) (*history, error) {
 	if err != nil {
 		return nil, err
 	}
-	h := &history{cfg: c, db: db, queue: make(chan event, historyQueue), stop: make(chan struct{}), done: make(chan struct{}), gate: make(chan struct{}, 1)}
+	h := &history{cfg: c, db: db, queue: make(chan event, historyQueue), ipsQueue: make(chan ipsAlert, ipsQueueCapacity), stop: make(chan struct{}), done: make(chan struct{}), gate: make(chan struct{}, 1)}
 	if err := db.write(nil, time.Now().UTC()); err != nil {
+		db.close()
+		return nil, err
+	}
+	if err := db.writeIPS(nil, time.Now().UTC()); err != nil {
 		db.close()
 		return nil, err
 	}
@@ -151,6 +173,19 @@ func (h *history) offer(e event) {
 	}
 }
 
+func (h *history) offerIPS(a ipsAlert) {
+	if h == nil {
+		return
+	}
+	h.ipsPending.Add(1)
+	select {
+	case h.ipsQueue <- a:
+	default:
+		h.ipsPending.Add(-1)
+		h.ipsDropped.Add(1)
+	}
+}
+
 func (h *history) run() {
 	defer close(h.done)
 	tick := time.NewTicker(time.Second)
@@ -158,6 +193,27 @@ func (h *history) run() {
 	clean := time.NewTicker(time.Minute)
 	defer clean.Stop()
 	batch := make([]event, 0, historyBatch)
+	ipsBatch := make([]ipsAlert, 0, ipsQueueCapacity)
+	flushIPS := func(prune bool) {
+		if len(ipsBatch) == 0 && !prune {
+			return
+		}
+		h.mu.Lock()
+		err := h.db.writeIPS(ipsBatch, time.Now().UTC())
+		h.mu.Unlock()
+		wasFailed := h.ipsFailed.Swap(err != nil)
+		if err != nil {
+			h.ipsDropped.Add(uint64(len(ipsBatch)))
+			if !wasFailed {
+				log.Printf("IPS history write failed: %v", err)
+			}
+		} else if wasFailed {
+			log.Print("IPS history writes recovered")
+		}
+		h.ipsPending.Add(-int64(len(ipsBatch)))
+		clear(ipsBatch)
+		ipsBatch = ipsBatch[:0]
+	}
 	flush := func(prune bool) {
 		if len(batch) == 0 && !prune {
 			return
@@ -184,10 +240,17 @@ func (h *history) run() {
 			if len(batch) == historyBatch {
 				flush(false)
 			}
+		case a := <-h.ipsQueue:
+			ipsBatch = append(ipsBatch, a)
+			if len(ipsBatch) == ipsQueueCapacity {
+				flushIPS(false)
+			}
 		case <-tick.C:
 			flush(false)
+			flushIPS(false)
 		case <-clean.C:
 			flush(true)
+			flushIPS(true)
 		case <-h.stop:
 			for {
 				select {
@@ -196,8 +259,14 @@ func (h *history) run() {
 					if len(batch) == historyBatch {
 						flush(false)
 					}
+				case a := <-h.ipsQueue:
+					ipsBatch = append(ipsBatch, a)
+					if len(ipsBatch) == ipsQueueCapacity {
+						flushIPS(false)
+					}
 				default:
 					flush(true)
+					flushIPS(true)
 					return
 				}
 			}
@@ -246,7 +315,16 @@ func (h *history) handler() http.Handler {
 			http.Error(w, "History unavailable", http.StatusServiceUnavailable)
 			return
 		}
-		result, err := h.db.report(time.Now().UTC(), p)
+		now := time.Now().UTC()
+		result, err := h.db.report(now, p)
+		if err == nil {
+			ips, ipsErr := h.db.reportIPS(now, p)
+			ips.Unavailable = ipsErr != nil
+			ips.Pending = h.ipsPending.Load()
+			ips.Dropped = h.ipsDropped.Load()
+			ips.WriteError = h.ipsFailed.Load()
+			result.IPS = &ips
+		}
 		h.mu.Unlock()
 		if err != nil {
 			http.Error(w, "History temporarily unavailable", http.StatusServiceUnavailable)

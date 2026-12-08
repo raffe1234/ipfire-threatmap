@@ -12,11 +12,16 @@
           !Number.isSafeInteger(data.received) || data.received<data.total || !Array.isArray(data.events)) {
         throw Error('Invalid snapshot');
       }
-      const reset=previous===null || data.total<previous.total || data.received<previous.received || Boolean(data.demo)!==Boolean(previous.demo) || data.demo?.generation!==previous.demo?.generation || data.session!==previous.session;
+      const ipsTotal=data.ips?.total??0;
+      if(data.ips && (!Number.isSafeInteger(ipsTotal)||ipsTotal<0||!Array.isArray(data.ips.events)))throw Error('Invalid IPS snapshot');
+      const reset=previous===null || ipsTotal<(previous?.ips?.total??0) || data.total<previous.total || data.received<previous.received || Boolean(data.demo)!==Boolean(previous.demo) || data.demo?.generation!==previous.demo?.generation || data.session!==previous.session;
       const count=reset?0:Math.min(data.total-previous.total,data.events.length);
       const changed=reset || data.total!==previous.total;
+      const ipsChanged=reset || ipsTotal!==(previous?.ips?.total??0);
+      const ipsCount=reset?0:Math.min(ipsTotal-(previous?.ips?.total??0),data.ips?.events.length??0);
+      const freshIPS=(data.ips?.events??[]).slice(0,ipsCount).reverse();
       previous=data;
-      apply(data,{reset,changed,fresh:data.events.slice(0,count).reverse()});
+      apply(data,{reset,changed,ipsChanged,freshIPS,fresh:data.events.slice(0,count).reverse()});
       status(mode+(data.demo?(data.demo.paused?' · Demo paused':' · Demo running'):(data.received?'':' · Waiting for IPFire logs')));
     }
     async function poll() {

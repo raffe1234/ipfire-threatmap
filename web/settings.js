@@ -29,6 +29,8 @@
     const l=d.live.status,m=d.demo.status,g=d.live.geoip,u=g?.updates,r=d.live.receiver;
     list('build-status',[['Development patch',d.patch],['HTTP listener port',d.http_port],['Configuration','Environment-based · read-only']]);
     list('live-status',l.enabled?[['Source','Enabled'],['UDP listener',l.udp_listening?'Active':'Inactive'],['Container UDP port',r.port],['Sender filter','One configured transport sender (firewall or upstream relay)'],['WAN interface',r.wan_interface],['Last accepted syslog',date(l.last_received)]]:[['Source','Disabled']]);
+    const p=d.live.protected_networks,c=p?.candidate;
+    list('protected-status',p?[['Configured WAN addresses',p.wan_addresses.join(', ')||'Not configured'],['Protected networks',p.networks.join(', ')||'Not configured'],['Observed WAN destination (hint)',c?.address||'Not observed'],['Consecutive matching observations',c?.consecutive??'—'],['Last observed',date(c?.last)],['External IP lookup','Disabled · no external service']]:[['Source','Unavailable']]);
     const relay=d.live.relay;
     const relayRows=[['Forwarding',!relay?'Live source unavailable':relay.enabled?'Enabled · UDP':'Disabled']];
     for(const [i,t] of (relay?.targets||[]).entries()){
@@ -39,7 +41,8 @@
     list('demo-status',[['Source',m.enabled?(m.paused?'Paused':'Running'):'Disabled'],['UDP / GeoIP','Not used']]);
     list('geo-status',g?[['Database',g.enabled?'Available':'Unavailable / disabled'],['Signature verified',yes(g.verified)],['Database created',date(g.created)],['Automatic updates',yes(u?.auto_update)],['Update interval',r?.geoip_update_interval||'Not enabled'],['Update result',u?.updating?'Checking…':u?.update_result||'Not reported'],['Last check',date(u?.last_check)],['Next check',date(u?.next_check)],['Last installed',date(u?.last_update)]]:[['GeoIP','Live source disabled']]);
     const activity=a=>a?[['Activity retention ceiling',a.retained_minutes+' minutes'],['Activity persistence',a.persistent?'Enabled':'Memory only'],['Activity pending minutes',a.pending],['Activity minutes not saved',a.lost_minutes_since_start],['Activity write error',yes(a.write_error)]]:[];
-    list('live-storage',[...storage(d.live.history),...activity(d.live.activity)]);list('demo-storage',[...storage(d.demo.history),...activity(d.demo.activity)]);
+    const ips=a=>a?[['IPS alerts this session',a.total],['Last IPS alert',date(a.last)],['IPS history pending',a.history_pending],['IPS history dropped',a.history_dropped],['IPS history write error',yes(a.history_error)]]:[];
+    list('live-storage',[...storage(d.live.history),...activity(d.live.activity),...ips(d.live.ips)]);list('demo-storage',[...storage(d.demo.history),...activity(d.demo.activity),...ips(d.demo.ips)]);
   }
   let controller=null,stopped=false;
   async function refresh(){
@@ -47,7 +50,7 @@
     const c=controller=new AbortController();const timeout=setTimeout(()=>c.abort(),8000);
     el('refresh-status').disabled=true;el('status-message').textContent='Loading…';
     try{const response=await fetch('/api/settings',{cache:'no-store',signal:c.signal});if(!response.ok)throw Error('Status unavailable');const d=await response.json();if(!stopped){render(d);el('status-message').textContent='Snapshot received '+new Date().toLocaleString();}}
-    catch{if(!stopped){for(const id of ['build-status','live-status','relay-status','demo-status','geo-status','live-storage','demo-storage'])list(id,[['Status','Unavailable']]);el('status-message').textContent='Status unavailable. Use Refresh status to retry.';}}
+    catch{if(!stopped){for(const id of ['build-status','live-status','protected-status','relay-status','demo-status','geo-status','live-storage','demo-storage'])list(id,[['Status','Unavailable']]);el('status-message').textContent='Status unavailable. Use Refresh status to retry.';}}
     finally{clearTimeout(timeout);controller=null;el('refresh-status').disabled=false;}
   }
   el('refresh-status').addEventListener('click',refresh);

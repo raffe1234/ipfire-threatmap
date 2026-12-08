@@ -157,3 +157,9 @@ test('zoom, pan and repeated reset preserve arc geometry and restore the world v
   h.el('map-reset').fire('click');h.el('map-reset').fire('click');
   assert.equal(map.attrs.viewBox,'0 0 1000 500');assert.equal(path.attrs.d,d);
 });
+
+test('only inbound IPS with external peer and country is eligible for the map',()=>{
+ const {mapIPS}=require('../web/map.js');
+ const a={direction:'inbound',external_peer:'192.0.2.1',location:{country:'SE'}};
+ assert.deepEqual(mapIPS([a,{...a,direction:'outbound'},{...a,direction:'unknown'},{...a,direction:'internal'},{...a,external_peer:''},{...a,location:null},{...a,location:{country:''}}]),[a]);
+});

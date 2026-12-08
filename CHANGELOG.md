@@ -2,6 +2,16 @@
 
 Development patch numbers are milestones, not semantic versions or published release tags.
 
+## Patch 011
+
+- Add optional multiple WAN addresses and protected IPv4/IPv6 CIDRs, a passive WAN destination hint in read-only Settings, boundary-relative IPS direction, local external-peer GeoIP and separate inbound IPS map markers/arcs. Extend recent and saved rankings without schema changes or historical reclassification; no external IP service.
+
+- Fix IPS panel layout so headings, filters, tables, scope notes and rankings stack vertically, with full-width responsive ranking grids.
+
+- Add separate IPS ingestion for verified IPFire Suricata Reporter compact UDP syslog, receipt-time alerts, blocked/unknown action, strict field bounds and no direction without explicit network configuration or independent packet verdict. Preserve firewall counters and raw relay behavior.
+- Add separate Live/Demo IPS rings, session counts, signature-first recent table with details and filters, saved-period totals/trend/rankings and read-only Settings status. Reuse existing transport and history refresh; synthetic alerts never enter Live.
+- Add bounded IPS queue and table within each optional history database; transactional schema v2 to v3 upgrade, no backfill, 10,000 IPS rows at most per source, shared existing file limit. Document rollback and privacy. No new dependencies or firewall software.
+
 ## Patch 010c
 
 - Add opt-in Live-only asynchronous UDP syslog forwarding before parsing, with literal destinations, bounded per-target queues, shared rate budget, local loop checks and independent send/error/drop counters.

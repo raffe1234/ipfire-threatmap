@@ -106,6 +106,36 @@ func (s *store) demoTick(rng *rand.Rand, now time.Time) {
 			}
 		}
 		addr := demoAddress(c, rng.Intn(6)+1)
+		// IPS consumes its own simulated message, not a firewall match.
+		if rng.Intn(5) == 0 {
+			a := ipsAlert{Time: now.UTC(), GID: 1, SID: 9900001, Revision: 1, Signature: "DEMO: Simulated suspicious traffic", Category: "Simulated activity", Priority: 2, Action: "blocked", Protocol: "TCP", Source: addr, Destination: "192.0.2.250", Direction: "inbound", Peer: addr, Location: &locationInfo{Country: c.code, CountryName: c.name, ASN: c.asn, Org: "Demo Network " + c.code, Network: c.prefix}}
+			if netip.MustParseAddr(addr).Is6() {
+				a.Destination = "2001:db8:ffff::250"
+			}
+			switch rng.Intn(6) {
+			case 0:
+				a.Action = "unknown"
+				a.SID = 9900002
+				a.Signature = "DEMO: Simulated outbound alert"
+				a.Source, a.Destination = a.Destination, a.Source
+				a.Direction = "outbound"
+			case 1:
+				a.SID, a.Signature, a.Direction = 9900003, "DEMO: Simulated internal alert", "internal"
+				a.Source = "192.0.2.251"
+				if netip.MustParseAddr(addr).Is6() {
+					a.Source = "2001:db8:ffff::251"
+				}
+				a.Peer, a.Location = "", nil
+			case 2:
+				a.SID, a.Signature, a.Direction, a.Action = 9900004, "DEMO: Simulated unclassified alert", "unknown", "unknown"
+				a.Peer, a.Location = "", nil
+			}
+			sp, dp := uint16(54321), uint16(443)
+			a.SourcePort = &sp
+			a.DestinationPort = &dp
+			s.addIPSLocked(a)
+			continue
+		}
 		rule := "DROP_INPUT"
 		switch rng.Intn(5) {
 		case 0:
@@ -174,6 +204,7 @@ func (s *store) controlDemo(cmd demoCommand) bool {
 			s.received = 0
 			s.total = 0
 			s.events = [capacity]event{}
+			s.ips = ipsState{}
 			s.demo.Generation++
 		}
 	case "speed":

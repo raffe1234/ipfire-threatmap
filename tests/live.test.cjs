@@ -76,3 +76,14 @@ test('explicit demo endpoint rejects live snapshots and restart establishes base
   s.send({...snap(1,[{}]),session:'first',demo:{generation:0}});assert.equal(updates.at(-1).reset,true);
   s.send({...snap(3,[{},{}]),session:'second',demo:{generation:0}});assert.equal(updates.at(-1).reset,true);assert.deepEqual(updates.at(-1).fresh,[]);stop();
 });
+
+test('IPS-only updates use separate counter, preserve duplicate alerts and do not replay on reconnect/reset',()=>{
+ const {stop,updates}=setup();const s=FakeSource.instance;s.open();
+ const alert={sid:1,direction:'inbound'};
+ const withIPS=(n,events)=>({...snap(0,[],n),ips:{total:n,events}});
+ s.send(withIPS(1,[alert]));assert.deepEqual(updates.at(-1).freshIPS,[]);
+ s.send(withIPS(3,[alert,alert,alert]));assert.equal(updates.at(-1).changed,false);assert.equal(updates.at(-1).ipsChanged,true);assert.deepEqual(updates.at(-1).freshIPS,[alert,alert]);
+ s.send(withIPS(3,[alert,alert,alert]));assert.equal(updates.at(-1).ipsChanged,false);
+ s.error(0);s.open();s.send(withIPS(4,[alert]));assert.deepEqual(updates.at(-1).freshIPS,[]);
+ s.send(withIPS(0,[]));assert.equal(updates.at(-1).reset,true);stop();
+});

@@ -112,24 +112,25 @@ jobs:
           curl -fsS "$base/api/status" | jq -e '.live.udp_listening and .demo.paused and (.demo.udp_listening | not)'
           curl -fsS "$base/?view=settings" | grep 'Settings &amp; onboarding' >/dev/null
           curl -fsS "$base/assets/theme.css" | grep 'data-theme=light' >/dev/null
-          curl -fsS "$base/api/settings" | jq -e '.patch == "010c" and (.live.relay.enabled | not) and (.demo | has("relay") | not) and .live.receiver.port == 15149 and .demo.status.paused and .live.history.enabled and .demo.history.enabled and (.demo | has("receiver") | not)'
+          curl -fsS "$base/api/settings" | jq -e '.patch == "011" and (.live.relay.enabled | not) and (.demo | has("relay") | not) and .live.receiver.port == 15149 and .demo.status.paused and .live.history.enabled and .demo.history.enabled and (.demo | has("receiver") | not)'
           curl -fsS "$base/api/live/activity?period=1h" | jq -e '.mode == "live" and .persistent and .requested_seconds == 3600 and (.buckets | length == 12)'
           curl -fsS "$base/api/demo/activity?period=7d" | jq -e '.mode == "demo" and .persistent and .requested_seconds == 604800 and (.buckets | length == 28)'
           curl -fsS "$base/?view=demo" | grep 'data-source="demo"' >/dev/null
           curl -fsS "$base/api/demo/events" | jq -e '.demo.paused and .total == 0'
           printf '%s' '<4>kernel: DROP_INPUT IN=red0 SRC=192.0.2.77 PROTO=TCP DPT=443' >/dev/udp/127.0.0.1/15149
+          printf '%s' '<172>suricata-reporter[123]: [Drop] [**] [1:2402000:1] Synthetic CI alert [**] [Classification: Misc Attack] [Priority: 2] {TCP} 203.0.113.10:54321 -> 192.0.2.10:443' >/dev/udp/127.0.0.1/15149
           control '{"action":"speed","value":"burst"}'
           control '{"action":"resume"}'
           for i in $(seq 1 10); do
-            if curl -fsS "$base/api/live/history?period=1h" | jq -e '.mode == "live" and .stored == 1' &&
-               curl -fsS "$base/api/demo/history?period=1h" | jq -e '.mode == "demo" and .stored > 0'; then break; fi
+            if curl -fsS "$base/api/live/history?period=1h" | jq -e '.mode == "live" and .stored == 1 and .ips.total == 1' &&
+               curl -fsS "$base/api/demo/history?period=1h" | jq -e '.mode == "demo" and .stored > 0 and .ips.total > 0'; then break; fi
             sleep 1
           done
           control '{"action":"pause"}'
           control '{"action":"reset"}'
-          curl -fsS "$base/api/events" | jq -e '.total == 1 and (.demo | not) and .events[0].source == "192.0.2.77"'
-          curl -fsS "$base/api/demo/events" | jq -e '.total == 0 and .demo.generation == 1 and .demo.paused'
-          curl -fsS "$base/api/live/history?period=1h" | jq -e '.mode == "live" and .stored == 1'
+          curl -fsS "$base/api/events" | jq -e '.total == 1 and .received == 2 and .ips.total == 1 and .ips.blocked == 1 and (.demo | not) and .events[0].source == "192.0.2.77"'
+          curl -fsS "$base/api/demo/events" | jq -e '.total == 0 and .ips.total == 0 and .demo.generation == 1 and .demo.paused'
+          curl -fsS "$base/api/live/history?period=1h" | jq -e '.mode == "live" and .stored == 1 and .ips.total == 1'
           curl -fsS --retry 5 --retry-delay 1 "$base/api/live/statistics?period=1h" | jq -e '.mode == "live" and .stored_in_period == 1 and .analyzed == 1 and .groups.source[0].key == "192.0.2.77"'
           curl -fsS --retry 5 --retry-delay 1 "$base/api/demo/statistics?period=1h" | jq -e '.mode == "demo" and .analyzed > 0 and (.groups.source | all(.key != "192.0.2.77"))'
           before=$(curl -fsS "$base/api/demo/history?period=1h" | jq -er '.stored | select(. > 0)')
@@ -137,7 +138,7 @@ jobs:
           docker rm "$id"
           id=""
           start
-          curl -fsS "$base/api/live/history?period=1h" | jq -e '.mode == "live" and .stored == 1'
+          curl -fsS "$base/api/live/history?period=1h" | jq -e '.mode == "live" and .stored == 1 and .ips.total == 1'
           curl -fsS "$base/api/demo/history?period=1h" | jq -e --argjson before "$before" '.mode == "demo" and .stored >= $before'
           curl -fsS "$base/api/demo/events" | jq -e '.demo.paused and .total == 0'
       - run: docker build --target test -t ipfire-threatmap:ci-test .
