@@ -4,7 +4,7 @@
 /* Lightweight local SVG map; no external dependencies. */
 (function () {
   'use strict';
-  const colors = {DROP_INPUT:'#ff4569', DROP_HOSTILE:'#d78bfa', DROP_FORWARD:'#ffb34e',IPS:'#51d6ff'};
+  const colors = {DROP_INPUT:'#ff4569', DROP_HOSTILE:'#d78bfa', DROP_FORWARD:'#ffb34e',IPS:'#51d6ff',BLOCKLIST:'#e9c34b'};
   const key = e => JSON.stringify([e.time,e.source,e.rule,e.protocol,e.port]);
   function freshEvents(previous, events) {
     // Snapshot is newest first. Count duplicates rather than treating a key as unique.
@@ -17,9 +17,9 @@
     }
     return result.reverse();
   }
-  // IPS is a separate alert family. Only classified inbound alerts with a
-  // mapped external peer can be visualized; no inference in the browser.
-  function mapIPS(events) {
+  // IPS and blocklists share the inbound mapped-peer eligibility predicate.
+  // The browser does not infer direction or perform GeoIP lookups.
+  function mapInboundPeers(events) {
     return events.filter(e=>e.direction==='inbound'&&e.external_peer&&e.location&&validLocation(e.location.country));
   }
   // Coordinates use the fixed 1000 x 500 map, not screen pixels. Keeping
@@ -74,6 +74,7 @@
       const distance=length*progress,point=path.getPointAtLength(distance);
       for(const line of [path,glow])line.setAttribute('stroke-dashoffset',String(length-distance));
       if(dot.localName==='rect'){dot.setAttribute('x',String(point.x-3.3));dot.setAttribute('y',String(point.y-3.3));}
+      else if(dot.localName==='path'){dot.setAttribute('transform',`translate(${point.x} ${point.y})`);}
       else{dot.setAttribute('cx',String(point.x));dot.setAttribute('cy',String(point.y));}
     }
     function tick(now){
@@ -87,7 +88,7 @@
     draw(0);frame=schedule(tick);
     return ()=>{stopped=true;if(frame!==null){cancel(frame);frame=null;}};
   }
-  if(typeof module!=='undefined' && module.exports) {module.exports={freshEvents,curve,project,validLocation,startArcMotion,mapIPS};return;}
+  if(typeof module!=='undefined' && module.exports) {module.exports={freshEvents,curve,project,validLocation,startArcMotion,mapInboundPeers};return;}
   const el=id=>document.getElementById(id);
   const ns='http://www.w3.org/2000/svg';
   const svg=(tag,attrs={})=>{const node=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,String(v));return node;};
@@ -110,7 +111,7 @@
   const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
   const savedMotion=read('animate');
   animate.checked=savedMotion==='true'?true:savedMotion==='false'?false:!motion.matches;
-  let previous=null, current=[], currentIPS=[], active=[], view=[0,0,1000,500];
+  let previous=null, current=[], currentIPS=[], currentBlocklists=[], active=[], view=[0,0,1000,500];
   const MAX_ARCS=20, LIFETIME=4200;
   function removeArc(item){clearTimeout(item.timer);item.stopMotion();item.node.remove();}
   function clearArcs(){for(const item of active)removeArc(item);active=[];}
@@ -121,40 +122,44 @@
     target.append(svg('circle',{cx:p[0],cy:p[1],r:12,class:'target-ring'}),svg('circle',{cx:p[0],cy:p[1],r:4,class:'target-dot'}));
     const t=svg('title');t.textContent='Selected destination: '+countries.get(select.value).name;target.append(t);
   }
-  function renderMarkers(events,ips){
+  function renderMarkers(events,ips,blocklists){
     const counts=new Map();let unmapped=0;
     for(const e of events){const c=e.location?.country;if(!validLocation(c)||!countries.has(c)){unmapped++;continue}const item=counts.get(c)||{count:0,rule:e.rule};item.count++;counts.set(c,item);}
     for(const [code,shape] of shapes){shape.classList.toggle('country-active',counts.has(code));}
     markers.replaceChildren();
     for(const [code,item] of counts){const c=countries.get(code),[x,y]=c.point;const dot=svg('circle',{cx:x,cy:y,r:Math.min(7,2.2+Math.sqrt(item.count)),fill:colors[item.rule]||'#ff4569',class:'source-dot'});const title=svg('title');title.textContent=`${c.name}: ${item.count} recent blocked packets`;dot.append(title);markers.append(dot);}
     const ipsCounts=new Map();let mappedIPS=0;
-    for(const e of mapIPS(ips)){const c=e.location.country;if(!countries.has(c))continue;ipsCounts.set(c,(ipsCounts.get(c)||0)+1);mappedIPS++;}
+    for(const e of mapInboundPeers(ips)){const c=e.location.country;if(!countries.has(c))continue;ipsCounts.set(c,(ipsCounts.get(c)||0)+1);mappedIPS++;}
     for(const [code,n] of ipsCounts){const c=countries.get(code),[x,y]=c.point;const offset=counts.has(code)?7:0;const side=Math.min(9,4+Math.sqrt(n));const dot=svg('rect',{x:Math.min(1000-side,Math.max(0,x+offset-side/2)),y:Math.min(500-side,Math.max(0,y-side/2)),width:side,height:side,fill:colors.IPS,stroke:'#fff','stroke-width':.5});const title=svg('title');title.textContent=`${c.name}: ${n} recent inbound IPS alerts`;dot.append(title);markers.append(dot);}
-    note.textContent=(destination()?'Arcs show new mapped events; dots show the recent snapshot. ':'Choose a destination country to enable arcs. ')+`${counts.size} mapped countries · ${unmapped} of ${events.length} recent packets not mapped. IPS: ${mappedIPS} of ${ips.length} recent alerts mapped (inbound only).`;
+    const blocklistCounts=new Map();let mappedBlocklists=0;
+    for(const e of mapInboundPeers(blocklists)){const c=e.location.country;if(!countries.has(c))continue;blocklistCounts.set(c,(blocklistCounts.get(c)||0)+1);mappedBlocklists++;}
+    for(const [code,n] of blocklistCounts){const c=countries.get(code),[x,y]=c.point;const offset=counts.has(code)||ipsCounts.has(code)?-9:0;const side=Math.min(7,3+Math.sqrt(n)),cx=Math.min(1000-side,Math.max(side,x+offset)),cy=Math.min(500-side,Math.max(side,y));const dot=svg('path',{d:`M${cx} ${cy-side}L${cx+side} ${cy} ${cx} ${cy+side} ${cx-side} ${cy}Z`,fill:colors.BLOCKLIST,stroke:'#fff','stroke-width':.5});const title=svg('title');title.textContent=`${c.name}: ${n} recent inbound blocklist drops`;dot.append(title);markers.append(dot);}
+    note.textContent=(destination()?'Arcs show new mapped events; dots show the recent snapshot. ':'Choose a destination country to enable arcs. ')+`${counts.size} mapped countries · ${unmapped} of ${events.length} recent packets not mapped. IPS: ${mappedIPS} of ${ips.length} recent alerts mapped (inbound only). Blocklists: ${mappedBlocklists} of ${blocklists.length} recent drops mapped (inbound only).`;
   }
   function addArc(e){
     const a=countries.get(e.location?.country)?.point,b=destination();if(!a||!b)return;
     if(active.length>=MAX_ARCS)removeArc(active.shift());
     const d=curve(a,b), color=colors[e.rule]||'#ff4569', group=svg('g');
-    if(e.rule==='IPS'){const title=svg('title');title.textContent='Inbound IPS alert';group.append(title);}
+    if(e.rule==='IPS'||e.rule==='BLOCKLIST'){const title=svg('title');title.textContent=e.rule==='IPS'?'Inbound IPS alert':'Inbound blocklist drop';group.append(title);}
     const glow=svg('path',{d,stroke:color,class:'event-glow'}),path=svg('path',{d,stroke:color,class:'event-arc'});
-    const dot=e.rule==='IPS'?svg('rect',{width:6.6,height:6.6,fill:color,class:'travel-dot'}):svg('circle',{r:3.3,fill:color,class:'travel-dot'});
+    const dot=e.rule==='IPS'?svg('rect',{width:6.6,height:6.6,fill:color,class:'travel-dot'}):e.rule==='BLOCKLIST'?svg('path',{d:'M0 -4L4 0 0 4 -4 0Z',fill:color,class:'travel-dot'}):svg('circle',{r:3.3,fill:color,class:'travel-dot'});
     const arrival=svg('circle',{cx:b[0],cy:b[1],r:9,stroke:color,class:'event-arrival'});
     group.append(glow,path,dot,arrival);arcs.append(group);
     const stopMotion=startArcMotion(path,glow,dot,requestAnimationFrame.bind(window),cancelAnimationFrame.bind(window),()=>arrival.classList.add('arrived'));
     const item={node:group,stopMotion,timer:setTimeout(()=>{removeArc(item);active=active.filter(x=>x!==item);},LIFETIME)};active.push(item);
   }
-  function update(events,fresh,reset=false,ips=[],freshIPS=[]){
+  function update(events,fresh,reset=false,ips=[],freshIPS=[],blocklists=[],freshBlocklists=[]){
     current=Array.isArray(events)?events:[];
     currentIPS=Array.isArray(ips)?ips:[];
-    renderMarkers(current,currentIPS);
+    currentBlocklists=Array.isArray(blocklists)?blocklists:[];
+    renderMarkers(current,currentIPS,currentBlocklists);
     if(reset)clearArcs();
     if(!reset && previous!==null && animate.checked && !motion.matches && !document.hidden && destination()){
-      const additions=[...(fresh??freshEvents(previous,current)),...mapIPS(freshIPS).filter(e=>countries.has(e.location.country)).map(e=>({...e,rule:'IPS'}))].sort((a,b)=>Date.parse(a.time)-Date.parse(b.time)).slice(-MAX_ARCS);for(const e of additions)addArc(e);
+      const additions=[...(fresh??freshEvents(previous,current)),...mapInboundPeers(freshIPS).filter(e=>countries.has(e.location.country)).map(e=>({...e,rule:'IPS'})),...mapInboundPeers(freshBlocklists).filter(e=>countries.has(e.location.country)).map(e=>({...e,rule:'BLOCKLIST'}))].sort((a,b)=>Date.parse(a.time)-Date.parse(b.time)).slice(-MAX_ARCS);for(const e of additions)addArc(e);
     }
     previous=current.slice();
   }
-  select.addEventListener('change',()=>{save('destination',select.value);clearArcs();renderTarget();renderMarkers(current,currentIPS);});
+  select.addEventListener('change',()=>{save('destination',select.value);clearArcs();renderTarget();renderMarkers(current,currentIPS,currentBlocklists);});
   animate.addEventListener('change',()=>{save('animate',String(animate.checked));clearArcs();renderTarget();});
   motion.addEventListener?.('change',()=>{clearArcs();renderTarget();});
   function setView(x,y,w,h){view=[Math.max(0,Math.min(1000-w,x)),Math.max(0,Math.min(500-h,y)),w,h];map.setAttribute('viewBox',view.join(' '));}
@@ -171,6 +176,6 @@
   document.addEventListener('fullscreenchange',()=>{full.textContent=document.fullscreenElement?'Exit fullscreen':'Fullscreen';});
   document.addEventListener('visibilitychange',()=>{if(document.hidden)clearArcs();});
   window.addEventListener('pagehide',clearArcs);
-  renderTarget();renderMarkers([],[]);
+  renderTarget();renderMarkers([],[],[]);
   window.threatMapUpdate=update;
 }());

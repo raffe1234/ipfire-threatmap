@@ -159,7 +159,16 @@ test('zoom, pan and repeated reset preserve arc geometry and restore the world v
 });
 
 test('only inbound IPS with external peer and country is eligible for the map',()=>{
- const {mapIPS}=require('../web/map.js');
+ const {mapInboundPeers}=require('../web/map.js');
  const a={direction:'inbound',external_peer:'192.0.2.1',location:{country:'SE'}};
- assert.deepEqual(mapIPS([a,{...a,direction:'outbound'},{...a,direction:'unknown'},{...a,direction:'internal'},{...a,external_peer:''},{...a,location:null},{...a,location:{country:''}}]),[a]);
+ assert.deepEqual(mapInboundPeers([a,{...a,direction:'outbound'},{...a,direction:'unknown'},{...a,direction:'internal'},{...a,external_peer:''},{...a,location:null},{...a,location:{country:''}}]),[a]);
+});
+
+test('blocklist and IPS arcs share the same 20-event cap with firewall arcs',()=>{
+ const h=mapHarness();h.add();h.add(10);
+ const a={time:'2026-12-08T10:00:00Z',direction:'inbound',external_peer:'192.0.2.1',location:{country:'PL'}};
+ h.window.threatMapUpdate([],[],false,[a],Array(10).fill(a),[a],Array(10).fill(a));
+ assert.equal(h.arcs.children.length,20);assert.equal(h.frames.size,20);assert.equal(h.timers.size,20);
+ assert.equal(h.arcs.children.filter(g=>g.children.some(e=>e.textContent==='Inbound blocklist drop')).length,10);
+ h.window.threatMapUpdate([],[],true,[],[],[],[]);assert.equal(h.arcs.children.length,0);
 });

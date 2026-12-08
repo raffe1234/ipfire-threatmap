@@ -20,27 +20,28 @@ type periodGroup struct {
 	Label string `json:"label"`
 	Count int    `json:"count"`
 }
-type ipsPeriodStatistics struct {
+type securityPeriodStatistics struct {
 	Analyzed    int                      `json:"analyzed"`
 	Groups      map[string][]periodGroup `json:"groups"`
 	Unavailable bool                     `json:"unavailable"`
 }
 
 type periodStatistics struct {
-	IPS               *ipsPeriodStatistics     `json:"ips,omitempty"`
-	Enabled           bool                     `json:"enabled"`
-	Mode              string                   `json:"mode,omitempty"`
-	Period            string                   `json:"period,omitempty"`
-	From              time.Time                `json:"from"`
-	To                time.Time                `json:"to"`
-	Total             int64                    `json:"stored_in_period"`
-	Analyzed          int                      `json:"analyzed"`
-	Limit             int                      `json:"limit"`
-	OldestAnalyzed    *time.Time               `json:"oldest_analyzed,omitempty"`
-	DistinctIPs       int                      `json:"distinct_ips"`
-	DistinctCountries int                      `json:"distinct_countries"`
-	UnknownCountries  int                      `json:"unknown_countries"`
-	Groups            map[string][]periodGroup `json:"groups"`
+	Blocklists        *securityPeriodStatistics `json:"blocklists,omitempty"`
+	IPS               *securityPeriodStatistics `json:"ips,omitempty"`
+	Enabled           bool                      `json:"enabled"`
+	Mode              string                    `json:"mode,omitempty"`
+	Period            string                    `json:"period,omitempty"`
+	From              time.Time                 `json:"from"`
+	To                time.Time                 `json:"to"`
+	Total             int64                     `json:"stored_in_period"`
+	Analyzed          int                       `json:"analyzed"`
+	Limit             int                       `json:"limit"`
+	OldestAnalyzed    *time.Time                `json:"oldest_analyzed,omitempty"`
+	DistinctIPs       int                       `json:"distinct_ips"`
+	DistinctCountries int                       `json:"distinct_countries"`
+	UnknownCountries  int                       `json:"unknown_countries"`
+	Groups            map[string][]periodGroup  `json:"groups"`
 }
 
 var periodFields = [...]string{"country", "source", "asn", "organization", "network", "port", "rule", "protocol"}

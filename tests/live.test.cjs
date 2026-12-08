@@ -87,3 +87,14 @@ test('IPS-only updates use separate counter, preserve duplicate alerts and do no
  s.error(0);s.open();s.send(withIPS(4,[alert]));assert.deepEqual(updates.at(-1).freshIPS,[]);
  s.send(withIPS(0,[]));assert.equal(updates.at(-1).reset,true);stop();
 });
+
+test('Blocklist-only updates preserve duplicate logs and do not replay on reconnect/reset',()=>{
+ const {stop,updates}=setup();const s=FakeSource.instance;s.open();
+ const drop={list:'DSHIELD',direction:'inbound'};
+ const withDrops=(n,events)=>({...snap(0,[],n),blocklists:{total:n,events}});
+ s.send(withDrops(1,[drop]));assert.deepEqual(updates.at(-1).freshBlocklists,[]);
+ s.send(withDrops(3,[drop,drop,drop]));assert.equal(updates.at(-1).changed,false);assert.equal(updates.at(-1).blocklistsChanged,true);assert.deepEqual(updates.at(-1).freshBlocklists,[drop,drop]);
+ s.send(withDrops(3,[drop,drop,drop]));assert.equal(updates.at(-1).blocklistsChanged,false);
+ s.error(0);s.open();s.send(withDrops(4,[drop]));assert.deepEqual(updates.at(-1).freshBlocklists,[]);
+ s.send(withDrops(0,[]));assert.equal(updates.at(-1).reset,true);stop();
+});

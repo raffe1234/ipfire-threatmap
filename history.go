@@ -71,6 +71,8 @@ type historyDB interface {
 	saveActivity(activityMinute, int64) error
 	write([]event, time.Time) error
 	writeIPS([]ipsAlert, time.Time) error
+	writeBlocklists([]blocklistDrop, time.Time) error
+	reportBlocklists(time.Time, historyPeriod) (blocklistHistoryReport, error)
 	reportIPS(time.Time, historyPeriod) (ipsHistoryReport, error)
 	report(time.Time, historyPeriod) (historyReport, error)
 	statistics(context.Context, time.Time, historyPeriod) (periodStatistics, error)
@@ -104,41 +106,56 @@ type ipsHistoryReport struct {
 	Unavailable bool            `json:"unavailable"`
 }
 
+type blocklistHistoryReport struct {
+	Total       int64           `json:"total"`
+	Buckets     []historyBucket `json:"buckets"`
+	Recent      []blocklistDrop `json:"recent"`
+	Pending     int64           `json:"pending"`
+	Dropped     uint64          `json:"dropped_since_start"`
+	WriteError  bool            `json:"write_error"`
+	Unavailable bool            `json:"unavailable"`
+}
+
 type historyReport struct {
-	IPS           *ipsHistoryReport `json:"ips,omitempty"`
-	Enabled       bool              `json:"enabled"`
-	Mode          string            `json:"mode,omitempty"`
-	Period        string            `json:"period,omitempty"`
-	RetentionDays int               `json:"retention_days,omitempty"`
-	MaxRows       int               `json:"max_rows,omitempty"`
-	Stored        int64             `json:"stored"`
-	Total         int64             `json:"total"`
-	Bytes         int64             `json:"bytes"`
-	Oldest        *time.Time        `json:"oldest,omitempty"`
-	From          time.Time         `json:"from"`
-	To            time.Time         `json:"to"`
-	Buckets       []historyBucket   `json:"buckets"`
-	Recent        []event           `json:"recent"`
-	Pending       int               `json:"pending"`
-	Dropped       uint64            `json:"dropped_since_start"`
-	WriteError    bool              `json:"write_error"`
+	Blocklists    *blocklistHistoryReport `json:"blocklists,omitempty"`
+	IPS           *ipsHistoryReport       `json:"ips,omitempty"`
+	Enabled       bool                    `json:"enabled"`
+	Mode          string                  `json:"mode,omitempty"`
+	Period        string                  `json:"period,omitempty"`
+	RetentionDays int                     `json:"retention_days,omitempty"`
+	MaxRows       int                     `json:"max_rows,omitempty"`
+	Stored        int64                   `json:"stored"`
+	Total         int64                   `json:"total"`
+	Bytes         int64                   `json:"bytes"`
+	Oldest        *time.Time              `json:"oldest,omitempty"`
+	From          time.Time               `json:"from"`
+	To            time.Time               `json:"to"`
+	Buckets       []historyBucket         `json:"buckets"`
+	Recent        []event                 `json:"recent"`
+	Pending       int                     `json:"pending"`
+	Dropped       uint64                  `json:"dropped_since_start"`
+	WriteError    bool                    `json:"write_error"`
 }
 
 type history struct {
-	cfg        historyConfig
-	db         historyDB
-	queue      chan event
-	ipsQueue   chan ipsAlert
-	ipsPending atomic.Int64
-	ipsDropped atomic.Uint64
-	ipsFailed  atomic.Bool
-	stop, done chan struct{}
-	gate       chan struct{}
-	dropped    atomic.Uint64
-	pending    atomic.Int64
-	failed     atomic.Bool
-	closed     bool       // under mu
-	mu         sync.Mutex // serializes DB access, never used by ingestion
+	cfg              historyConfig
+	db               historyDB
+	queue            chan event
+	blocklistQueue   chan blocklistDrop
+	blocklistPending atomic.Int64
+	blocklistDropped atomic.Uint64
+	blocklistFailed  atomic.Bool
+	ipsQueue         chan ipsAlert
+	ipsPending       atomic.Int64
+	ipsDropped       atomic.Uint64
+	ipsFailed        atomic.Bool
+	stop, done       chan struct{}
+	gate             chan struct{}
+	dropped          atomic.Uint64
+	pending          atomic.Int64
+	failed           atomic.Bool
+	closed           bool       // under mu
+	mu               sync.Mutex // serializes DB access, never used by ingestion
 }
 
 func startHistory(c historyConfig) (*history, error) {
@@ -146,12 +163,16 @@ func startHistory(c historyConfig) (*history, error) {
 	if err != nil {
 		return nil, err
 	}
-	h := &history{cfg: c, db: db, queue: make(chan event, historyQueue), ipsQueue: make(chan ipsAlert, ipsQueueCapacity), stop: make(chan struct{}), done: make(chan struct{}), gate: make(chan struct{}, 1)}
+	h := &history{cfg: c, db: db, queue: make(chan event, historyQueue), ipsQueue: make(chan ipsAlert, ipsQueueCapacity), blocklistQueue: make(chan blocklistDrop, blocklistQueueCapacity), stop: make(chan struct{}), done: make(chan struct{}), gate: make(chan struct{}, 1)}
 	if err := db.write(nil, time.Now().UTC()); err != nil {
 		db.close()
 		return nil, err
 	}
 	if err := db.writeIPS(nil, time.Now().UTC()); err != nil {
+		db.close()
+		return nil, err
+	}
+	if err := db.writeBlocklists(nil, time.Now().UTC()); err != nil {
 		db.close()
 		return nil, err
 	}
@@ -186,6 +207,19 @@ func (h *history) offerIPS(a ipsAlert) {
 	}
 }
 
+func (h *history) offerBlocklist(a blocklistDrop) {
+	if h == nil {
+		return
+	}
+	h.blocklistPending.Add(1)
+	select {
+	case h.blocklistQueue <- a:
+	default:
+		h.blocklistPending.Add(-1)
+		h.blocklistDropped.Add(1)
+	}
+}
+
 func (h *history) run() {
 	defer close(h.done)
 	tick := time.NewTicker(time.Second)
@@ -213,6 +247,27 @@ func (h *history) run() {
 		h.ipsPending.Add(-int64(len(ipsBatch)))
 		clear(ipsBatch)
 		ipsBatch = ipsBatch[:0]
+	}
+	blocklistBatch := make([]blocklistDrop, 0, blocklistQueueCapacity)
+	flushBlocklists := func(prune bool) {
+		if len(blocklistBatch) == 0 && !prune {
+			return
+		}
+		h.mu.Lock()
+		err := h.db.writeBlocklists(blocklistBatch, time.Now().UTC())
+		h.mu.Unlock()
+		wasFailed := h.blocklistFailed.Swap(err != nil)
+		if err != nil {
+			h.blocklistDropped.Add(uint64(len(blocklistBatch)))
+			if !wasFailed {
+				log.Printf("Blocklist history write failed: %v", err)
+			}
+		} else if wasFailed {
+			log.Print("Blocklist history writes recovered")
+		}
+		h.blocklistPending.Add(-int64(len(blocklistBatch)))
+		clear(blocklistBatch)
+		blocklistBatch = blocklistBatch[:0]
 	}
 	flush := func(prune bool) {
 		if len(batch) == 0 && !prune {
@@ -245,12 +300,19 @@ func (h *history) run() {
 			if len(ipsBatch) == ipsQueueCapacity {
 				flushIPS(false)
 			}
+		case a := <-h.blocklistQueue:
+			blocklistBatch = append(blocklistBatch, a)
+			if len(blocklistBatch) == blocklistQueueCapacity {
+				flushBlocklists(false)
+			}
 		case <-tick.C:
 			flush(false)
 			flushIPS(false)
+			flushBlocklists(false)
 		case <-clean.C:
 			flush(true)
 			flushIPS(true)
+			flushBlocklists(true)
 		case <-h.stop:
 			for {
 				select {
@@ -264,7 +326,13 @@ func (h *history) run() {
 					if len(ipsBatch) == ipsQueueCapacity {
 						flushIPS(false)
 					}
+				case a := <-h.blocklistQueue:
+					blocklistBatch = append(blocklistBatch, a)
+					if len(blocklistBatch) == blocklistQueueCapacity {
+						flushBlocklists(false)
+					}
 				default:
+					flushBlocklists(true)
 					flush(true)
 					flushIPS(true)
 					return
@@ -324,6 +392,12 @@ func (h *history) handler() http.Handler {
 			ips.Dropped = h.ipsDropped.Load()
 			ips.WriteError = h.ipsFailed.Load()
 			result.IPS = &ips
+			blocklists, blocklistErr := h.db.reportBlocklists(now, p)
+			blocklists.Unavailable = blocklistErr != nil
+			blocklists.Pending = h.blocklistPending.Load()
+			blocklists.Dropped = h.blocklistDropped.Load()
+			blocklists.WriteError = h.blocklistFailed.Load()
+			result.Blocklists = &blocklists
 		}
 		h.mu.Unlock()
 		if err != nil {

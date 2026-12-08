@@ -136,6 +136,32 @@ func (s *store) demoTick(rng *rand.Rand, now time.Time) {
 			s.addIPSLocked(a)
 			continue
 		}
+		// Blocklists use their own simulated message and only IPv4, matching the
+		// verified IPFire implementation. Never look up or send a demo address.
+		if rng.Intn(4) == 0 {
+			prefix := c.prefix
+			if c.code == "FR" {
+				prefix = "192.0.2.128/28"
+			}
+			if c.code == "PL" {
+				prefix = "192.0.2.144/28"
+			}
+			c.prefix = prefix
+			peer := demoAddress(c, rng.Intn(6)+1)
+			lists := []string{"CIARMY", "DSHIELD", "BLOCKLIST_DE", "EMERGING_FWRULE", "BOGON"}
+			sp, dp := uint16(54321), uint16(443)
+			b := blocklistDrop{Time: now.UTC(), List: lists[rng.Intn(len(lists))], In: "red0", Source: peer, Destination: "192.0.2.250", Protocol: "TCP", SourcePort: &sp, DestinationPort: &dp, Direction: "inbound", Peer: peer, Location: &locationInfo{Country: c.code, CountryName: c.name, ASN: c.asn, Org: "Demo Network " + c.code, Network: prefix}}
+			if rng.Intn(4) == 0 {
+				b.Source, b.Destination = b.Destination, b.Source
+				b.In, b.Out = "green0", "red0"
+				b.Direction = "outbound"
+			}
+			if b.List == "BOGON" && s.demo.Country == "" {
+				b.Location = nil
+			}
+			s.addBlocklistLocked(b)
+			continue
+		}
 		rule := "DROP_INPUT"
 		switch rng.Intn(5) {
 		case 0:
@@ -205,6 +231,7 @@ func (s *store) controlDemo(cmd demoCommand) bool {
 			s.total = 0
 			s.events = [capacity]event{}
 			s.ips = ipsState{}
+			s.blocklists = blocklistState{}
 			s.demo.Generation++
 		}
 	case "speed":

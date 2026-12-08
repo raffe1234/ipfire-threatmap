@@ -130,6 +130,12 @@ func TestStreamHTTP(t *testing.T) {
 			t.Fatalf("drop missing: %+v", got)
 		}
 	}
+	s.add(sampleBlocklist, "red0")
+	for _, r := range []*bufio.Reader{ra, rb} {
+		if got := readStreamSnapshot(t, r); got.Received != 3 || got.Total != 1 || got.Blocklists.Total != 1 || len(got.Blocklists.Events) != 1 {
+			t.Fatalf("blocklist-only snapshot missing: %+v", got)
+		}
+	}
 	geo.set(geoStatus{Enabled: true, Verified: true, Updates: &updateStatus{UpdateResult: "Installed"}})
 	if got := readStreamSnapshot(t, ra); !got.GeoIP.Verified || got.GeoIP.Updates.UpdateResult != "Installed" {
 		t.Fatalf("GeoIP status missing: %+v", got)

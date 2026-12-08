@@ -45,6 +45,9 @@ var activityScript []byte
 //go:embed web/ips.js
 var ipsScript []byte
 
+//go:embed web/blocklists.js
+var blocklistScript []byte
+
 //go:embed web/history.js
 var historyScript []byte
 
@@ -132,6 +135,7 @@ func parse(line, wan string) (event, bool) {
 }
 
 type store struct {
+	blocklists   blocklistState
 	ips          ipsState
 	protected    protectedNetworks // immutable, Live only
 	wanObserved  wanObservation    // protected by mu
@@ -151,14 +155,15 @@ type store struct {
 }
 
 type snapshot struct {
-	IPS          ipsSnapshot `json:"ips"`
-	Received     uint64      `json:"received"`
-	Total        uint64      `json:"total"`
-	Events       []event     `json:"events"`
-	GeoIP        geoStatus   `json:"geoip"`
-	Demo         *demoState  `json:"demo,omitempty"`
-	LastReceived string      `json:"last_received,omitempty"`
-	Session      string      `json:"session,omitempty"`
+	Blocklists   blocklistSnapshot `json:"blocklists"`
+	IPS          ipsSnapshot       `json:"ips"`
+	Received     uint64            `json:"received"`
+	Total        uint64            `json:"total"`
+	Events       []event           `json:"events"`
+	GeoIP        geoStatus         `json:"geoip"`
+	Demo         *demoState        `json:"demo,omitempty"`
+	LastReceived string            `json:"last_received,omitempty"`
+	Session      string            `json:"session,omitempty"`
 }
 
 func (s *store) add(line, wan string) {
@@ -167,14 +172,18 @@ func (s *store) add(line, wan string) {
 	} // mode is immutable after startup
 	now := time.Now()
 	a, ipsOK := parseIPS(line, now)
+	b, blocklistOK := parseBlocklist(line, wan, now)
 	var e event
 	var ok bool
 	// A Reporter record must never enter the firewall parser, even when malformed.
-	if !strings.HasPrefix(line, "<172>suricata-reporter[") {
+	if !strings.HasPrefix(line, "<172>suricata-reporter[") && !strings.Contains(line, "kernel: BLKLST_") {
 		e, ok = parse(line, wan)
 	}
 	if ipsOK {
 		s.protected.classify(&a, s.geo)
+	}
+	if blocklistOK {
+		s.protected.locateBlocklist(&b, s.geo)
 	}
 	candidate := ""
 	if ok && e.Rule == "DROP_INPUT" {
@@ -196,6 +205,9 @@ func (s *store) add(line, wan string) {
 	if ipsOK {
 		s.addIPSLocked(a)
 	}
+	if blocklistOK {
+		s.addBlocklistLocked(b)
+	}
 	if !ok {
 		return
 	}
@@ -212,7 +224,7 @@ func (s *store) snapshot() snapshot {
 // snapshotLocked requires s.mu to be held by the caller.
 func (s *store) snapshotLocked(status geoStatus) snapshot {
 	n := min(s.total, capacity)
-	result := snapshot{IPS: s.ipsSnapshotLocked(), Session: s.session, Received: s.received, Total: s.total, Events: make([]event, 0, n), GeoIP: status}
+	result := snapshot{Blocklists: s.blocklistSnapshotLocked(), IPS: s.ipsSnapshotLocked(), Session: s.session, Received: s.received, Total: s.total, Events: make([]event, 0, n), GeoIP: status}
 	if !s.lastReceived.IsZero() {
 		result.LastReceived = s.lastReceived.Format(time.RFC3339)
 	}
@@ -437,7 +449,7 @@ func run() error {
 	mux := http.NewServeMux()
 	applicationRoutes(mux, live, demo, liveHub, demoHub)
 	mux.Handle("GET /source", sourceHandler("/usr/share/threatmap/source.tar.gz"))
-	for path, asset := range map[string][]byte{"/assets/world-data.js": worldData, "/assets/map.js": mapScript, "/assets/live.js": liveScript, "/assets/stats.js": statsScript, "/assets/ips.js": ipsScript, "/assets/history.js": historyScript, "/assets/activity.js": activityScript, "/assets/preferences.js": preferencesScript, "/assets/settings.js": settingsScript} {
+	for path, asset := range map[string][]byte{"/assets/world-data.js": worldData, "/assets/map.js": mapScript, "/assets/live.js": liveScript, "/assets/stats.js": statsScript, "/assets/ips.js": ipsScript, "/assets/blocklists.js": blocklistScript, "/assets/history.js": historyScript, "/assets/activity.js": activityScript, "/assets/preferences.js": preferencesScript, "/assets/settings.js": settingsScript} {
 		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 			w.Header().Set("Cache-Control", "no-cache")

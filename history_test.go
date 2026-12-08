@@ -294,7 +294,7 @@ func TestCombinedHistoryIsolationAndReopen(t *testing.T) {
 	demo.controlDemo(demoCommand{Action: "reset"})
 	live.history.close()
 	demo.history.close()
-	// Both source-specific schema v3 databases reopen independently.
+	// Both source-specific schema v4 databases reopen independently.
 	l := testDB(t, liveCfg)
 	defer l.close()
 	d := testDB(t, demoCfg)
@@ -318,7 +318,7 @@ func TestActivityMigrationPersistenceFailureAndRetention(t *testing.T) {
 	d := testDB(t, c)
 	mustWrite(t, d, []event{histEvent(now)}, now)
 	// Reconstruct the v1 schema with an existing packet before upgrading.
-	if err := d.exec("DROP TABLE ips_alerts; DROP TABLE activity_minutes; PRAGMA user_version=1"); err != nil {
+	if err := d.exec("DROP TABLE blocklist_drops; DROP TABLE ips_alerts; DROP TABLE activity_minutes; PRAGMA user_version=1"); err != nil {
 		t.Fatal(err)
 	}
 	if err := d.close(); err != nil {
@@ -403,7 +403,7 @@ func TestIPSHistoryMigrationRetentionAndIsolation(t *testing.T) {
 	d := testDB(t, c)
 	mustWrite(t, d, []event{histEvent(now)}, now)
 	// Recreate the accepted v2 database without losing firewall records.
-	if err := d.exec("DROP TABLE ips_alerts; PRAGMA user_version=2"); err != nil {
+	if err := d.exec("DROP TABLE blocklist_drops; DROP TABLE ips_alerts; PRAGMA user_version=2"); err != nil {
 		t.Fatal(err)
 	}
 	if err := d.close(); err != nil {
@@ -454,5 +454,111 @@ func TestIPSHistoryMigrationRetentionAndIsolation(t *testing.T) {
 	r, err = d.reportIPS(now, historyPeriods["1h"])
 	if err != nil || r.Total != 0 {
 		t.Fatal(r, err)
+	}
+}
+
+func TestBlocklistHistoryV3MigrationAndBounds(t *testing.T) {
+	c := testHistCfg(t)
+	c.maxRows = 2
+	now := time.Now().UTC()
+	d := testDB(t, c)
+	mustWrite(t, d, []event{histEvent(now)}, now)
+	ips, _ := parseIPS(sampleIPS, now)
+	if err := d.writeIPS([]ipsAlert{ips}, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.exec("DROP TABLE blocklist_drops; PRAGMA user_version=3"); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.close(); err != nil {
+		t.Fatal(err)
+	}
+	d = testDB(t, c)
+	a, _ := parseBlocklist(sampleBlocklist, "red0", now)
+	b, _ := parseBlocklist(outboundBlocklist, "red0", now)
+	b.Location = &locationInfo{Country: "SE", ASN: 64512}
+	old := a
+	old.Time = now.Add(-8 * 24 * time.Hour)
+	if err := d.writeBlocklists([]blocklistDrop{old, a, b}, now); err != nil {
+		t.Fatal(err)
+	}
+	r, err := d.reportBlocklists(now, historyPeriods["1h"])
+	if err != nil || r.Total != 2 || len(r.Recent) != 2 || r.Recent[0].Direction != "outbound" || r.Recent[0].Location.ASN != 64512 {
+		t.Fatal(r, err)
+	}
+	stats, err := d.statistics(context.Background(), now, historyPeriods["1h"])
+	if err != nil || stats.Total != 1 || stats.IPS.Analyzed != 1 || stats.Blocklists.Unavailable || stats.Blocklists.Analyzed != 2 || len(stats.Blocklists.Groups["direction"]) != 2 || len(stats.Blocklists.Groups["asn"]) != 2 {
+		t.Fatal(stats, err)
+	}
+	if err := d.close(); err != nil {
+		t.Fatal(err)
+	}
+	h, err := startHistory(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.offerBlocklist(a)
+	h.close()
+	d = testDB(t, c)
+	defer d.close()
+	r, err = d.reportBlocklists(now, historyPeriods["1h"])
+	if err != nil || r.Total != 2 || r.Recent[0].List != "DSHIELD" {
+		t.Fatal(r, err)
+	}
+	if err := d.writeBlocklists(nil, now.Add(8*24*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	r, err = d.reportBlocklists(now, historyPeriods["1h"])
+	if err != nil || r.Total != 0 {
+		t.Fatal(r, err)
+	}
+	// Bounded queue drops newest without blocking the receiver.
+	q := &history{blocklistQueue: make(chan blocklistDrop, blocklistQueueCapacity)}
+	for i := 0; i < blocklistQueueCapacity+2; i++ {
+		q.offerBlocklist(a)
+	}
+	if q.blocklistPending.Load() != blocklistQueueCapacity || q.blocklistDropped.Load() != 2 {
+		t.Fatal("queue bounds")
+	}
+}
+
+func TestBlocklistHistoryFailedBatchAndMigrationRollback(t *testing.T) {
+	c := testHistCfg(t)
+	now := time.Now().UTC()
+	d := testDB(t, c)
+	a, _ := parseBlocklist(sampleBlocklist, "red0", now)
+	if err := d.writeBlocklists([]blocklistDrop{a}, now); err != nil {
+		t.Fatal(err)
+	}
+	b := a
+	b.Location = &locationInfo{Org: strings.Repeat("x", 9000)}
+	if err := d.writeBlocklists([]blocklistDrop{a, b}, now); err == nil {
+		t.Fatal("oversized record accepted")
+	}
+	r, err := d.reportBlocklists(now, historyPeriods["1h"])
+	if err != nil || r.Total != 1 {
+		t.Fatal("partial batch", r, err)
+	}
+	// A conflicting index makes the migration fail after CREATE TABLE.
+	if err := d.exec("DROP TABLE blocklist_drops; CREATE INDEX blocklist_drops_ts ON events(ts); PRAGMA user_version=3"); err != nil {
+		t.Fatal(err)
+	}
+	if db, err := openHistoryDB(c); err == nil {
+		db.close()
+		t.Fatal("expected migration error")
+	}
+	if err := d.exec("DROP TABLE blocklist_drops"); err == nil {
+		t.Fatal("partial schema migration")
+	}
+	if err := d.exec("DROP INDEX blocklist_drops_ts"); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.close(); err != nil {
+		t.Fatal(err)
+	}
+	d = testDB(t, c)
+	defer d.close()
+	if err := d.writeBlocklists([]blocklistDrop{a}, now); err != nil {
+		t.Fatal(err)
 	}
 }

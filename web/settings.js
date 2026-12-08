@@ -41,8 +41,8 @@
     list('demo-status',[['Source',m.enabled?(m.paused?'Paused':'Running'):'Disabled'],['UDP / GeoIP','Not used']]);
     list('geo-status',g?[['Database',g.enabled?'Available':'Unavailable / disabled'],['Signature verified',yes(g.verified)],['Database created',date(g.created)],['Automatic updates',yes(u?.auto_update)],['Update interval',r?.geoip_update_interval||'Not enabled'],['Update result',u?.updating?'Checking…':u?.update_result||'Not reported'],['Last check',date(u?.last_check)],['Next check',date(u?.next_check)],['Last installed',date(u?.last_update)]]:[['GeoIP','Live source disabled']]);
     const activity=a=>a?[['Activity retention ceiling',a.retained_minutes+' minutes'],['Activity persistence',a.persistent?'Enabled':'Memory only'],['Activity pending minutes',a.pending],['Activity minutes not saved',a.lost_minutes_since_start],['Activity write error',yes(a.write_error)]]:[];
-    const ips=a=>a?[['IPS alerts this session',a.total],['Last IPS alert',date(a.last)],['IPS history pending',a.history_pending],['IPS history dropped',a.history_dropped],['IPS history write error',yes(a.history_error)]]:[];
-    list('live-storage',[...storage(d.live.history),...activity(d.live.activity),...ips(d.live.ips)]);list('demo-storage',[...storage(d.demo.history),...activity(d.demo.activity),...ips(d.demo.ips)]);
+    const security=(a,label,plural)=>a?[[plural+' this session',a.total],['Last '+label,date(a.last)],[label+' history pending',a.history_pending],[label+' history dropped',a.history_dropped],[label+' history write error',yes(a.history_error)]]:[];
+    list('live-storage',[...storage(d.live.history),...activity(d.live.activity),...security(d.live.ips,'IPS alert','IPS alerts'),...security(d.live.blocklists,'Blocklist drop','Blocklist drops')]);list('demo-storage',[...storage(d.demo.history),...activity(d.demo.activity),...security(d.demo.ips,'IPS alert','IPS alerts'),...security(d.demo.blocklists,'Blocklist drop','Blocklist drops')]);
   }
   let controller=null,stopped=false;
   async function refresh(){

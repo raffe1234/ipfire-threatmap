@@ -2,6 +2,12 @@
 
 Development patch numbers are milestones, not semantic versions or published release tags.
 
+## Patch 011a
+
+- Add a separate IP Address Blocklists family for verified compact IPv4 kernel `BLKLST_` logs, with bounded list IDs, strict endpoint/port validation, interface-based inbound/outbound/unknown direction and WAN-facing peer details. Reuse protected-network exclusions and local GeoIP; no list downloads, additional receiver, or firewall changes. Counts are logged drops, not complete blocked traffic.
+- Add isolated Live/Demo session rings, recent filters, list/peer/country/ASN/direction groups, yellow inbound map diamonds and arcs within the shared 20-arc budget, read-only Settings status and source-specific history/period reports. Preserve firewall, IPS, relay and activity-counter semantics.
+- Transactionally upgrade optional history from schema v3 to v4; retain existing records and add a separate 128-item queue/batch and 10,000-row blocklist ceiling per source. Reuse existing writer, query gate, SSE and refresh interval. Document rollback and verification limits; extend regression and native CI smoke tests.
+
 ## Patch 011
 
 - Add optional multiple WAN addresses and protected IPv4/IPv6 CIDRs, a passive WAN destination hint in read-only Settings, boundary-relative IPS direction, local external-peer GeoIP and separate inbound IPS map markers/arcs. Extend recent and saved rankings without schema changes or historical reclassification; no external IP service.

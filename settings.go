@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-const developmentPatch = "011"
+const developmentPatch = "011a"
 
 type receiverSettings struct {
 	Port        int    `json:"port"`
@@ -48,7 +48,7 @@ func (h *history) settingsStatus() storageSettings {
 	return s
 }
 
-type ipsSettings struct {
+type securitySourceSettings struct {
 	Total          uint64 `json:"total"`
 	Last           string `json:"last,omitempty"`
 	HistoryPending int64  `json:"history_pending"`
@@ -56,9 +56,9 @@ type ipsSettings struct {
 	HistoryError   bool   `json:"history_error"`
 }
 
-func (s *store) ipsSettings() ipsSettings {
+func (s *store) ipsSettings() securitySourceSettings {
 	s.mu.Lock()
-	r := ipsSettings{Total: s.ips.total}
+	r := securitySourceSettings{Total: s.ips.total}
 	if !s.ips.last.IsZero() {
 		r.Last = s.ips.last.Format(time.RFC3339)
 	}
@@ -71,15 +71,31 @@ func (s *store) ipsSettings() ipsSettings {
 	return r
 }
 
+func (s *store) blocklistSettings() securitySourceSettings {
+	s.mu.Lock()
+	r := securitySourceSettings{Total: s.blocklists.total}
+	if !s.blocklists.last.IsZero() {
+		r.Last = s.blocklists.last.Format(time.RFC3339)
+	}
+	s.mu.Unlock()
+	if s.history != nil {
+		r.HistoryPending = s.history.blocklistPending.Load()
+		r.HistoryDropped = s.history.blocklistDropped.Load()
+		r.HistoryError = s.history.blocklistFailed.Load()
+	}
+	return r
+}
+
 type settingsSource struct {
-	Protected *protectedStatus  `json:"protected_networks,omitempty"`
-	IPS       *ipsSettings      `json:"ips,omitempty"`
-	Status    sourceStatus      `json:"status"`
-	Activity  *activityHealth   `json:"activity,omitempty"`
-	History   *storageSettings  `json:"history,omitempty"`
-	Receiver  *receiverSettings `json:"receiver,omitempty"`
-	Relay     *relayStatus      `json:"relay,omitempty"`
-	GeoIP     *geoStatus        `json:"geoip,omitempty"`
+	Blocklists *securitySourceSettings `json:"blocklists,omitempty"`
+	Protected  *protectedStatus        `json:"protected_networks,omitempty"`
+	IPS        *securitySourceSettings `json:"ips,omitempty"`
+	Status     sourceStatus            `json:"status"`
+	Activity   *activityHealth         `json:"activity,omitempty"`
+	History    *storageSettings        `json:"history,omitempty"`
+	Receiver   *receiverSettings       `json:"receiver,omitempty"`
+	Relay      *relayStatus            `json:"relay,omitempty"`
+	GeoIP      *geoStatus              `json:"geoip,omitempty"`
 }
 
 func sourceSettings(s *store, live bool) settingsSource {
@@ -89,6 +105,8 @@ func sourceSettings(s *store, live bool) settingsSource {
 	}
 	ips := s.ipsSettings()
 	result.IPS = &ips
+	blocklists := s.blocklistSettings()
+	result.Blocklists = &blocklists
 	history := s.history.settingsStatus()
 	result.History = &history
 	result.Activity = s.activity.health()

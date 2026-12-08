@@ -14,14 +14,19 @@
       }
       const ipsTotal=data.ips?.total??0;
       if(data.ips && (!Number.isSafeInteger(ipsTotal)||ipsTotal<0||!Array.isArray(data.ips.events)))throw Error('Invalid IPS snapshot');
-      const reset=previous===null || ipsTotal<(previous?.ips?.total??0) || data.total<previous.total || data.received<previous.received || Boolean(data.demo)!==Boolean(previous.demo) || data.demo?.generation!==previous.demo?.generation || data.session!==previous.session;
+      const blocklistTotal=data.blocklists?.total??0;
+      if(data.blocklists && (!Number.isSafeInteger(blocklistTotal)||blocklistTotal<0||!Array.isArray(data.blocklists.events)))throw Error('Invalid blocklist snapshot');
+      const reset=previous===null || blocklistTotal<(previous?.blocklists?.total??0) || ipsTotal<(previous?.ips?.total??0) || data.total<previous.total || data.received<previous.received || Boolean(data.demo)!==Boolean(previous.demo) || data.demo?.generation!==previous.demo?.generation || data.session!==previous.session;
       const count=reset?0:Math.min(data.total-previous.total,data.events.length);
       const changed=reset || data.total!==previous.total;
       const ipsChanged=reset || ipsTotal!==(previous?.ips?.total??0);
       const ipsCount=reset?0:Math.min(ipsTotal-(previous?.ips?.total??0),data.ips?.events.length??0);
       const freshIPS=(data.ips?.events??[]).slice(0,ipsCount).reverse();
+      const blocklistsChanged=reset||blocklistTotal!==(previous?.blocklists?.total??0);
+      const blocklistCount=reset?0:Math.min(blocklistTotal-(previous?.blocklists?.total??0),data.blocklists?.events.length??0);
+      const freshBlocklists=(data.blocklists?.events??[]).slice(0,blocklistCount).reverse();
       previous=data;
-      apply(data,{reset,changed,ipsChanged,freshIPS,fresh:data.events.slice(0,count).reverse()});
+      apply(data,{reset,changed,ipsChanged,freshIPS,blocklistsChanged,freshBlocklists,fresh:data.events.slice(0,count).reverse()});
       status(mode+(data.demo?(data.demo.paused?' · Demo paused':' · Demo running'):(data.received?'':' · Waiting for IPFire logs')));
     }
     async function poll() {

@@ -145,7 +145,7 @@ func openHistoryDB(c historyConfig) (historyDB, error) {
 		if err := d.exec("COMMIT"); err != nil {
 			return fail(err)
 		}
-	} else if version != 1 && version != 2 && version != 3 {
+	} else if version != 1 && version != 2 && version != 3 && version != 4 {
 		return fail(fmt.Errorf("unsupported history schema version %d", version))
 	}
 	var mode string
@@ -188,6 +188,11 @@ func openHistoryDB(c historyConfig) (historyDB, error) {
 	}
 	if version < 3 {
 		if err := d.exec("BEGIN IMMEDIATE; CREATE TABLE ips_alerts(id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, blocked INTEGER NOT NULL CHECK(blocked IN (0,1)), payload TEXT NOT NULL); CREATE INDEX ips_alerts_ts ON ips_alerts(ts,id); PRAGMA user_version=3; COMMIT;"); err != nil {
+			return fail(err)
+		}
+	}
+	if version < 4 {
+		if err := d.exec("BEGIN IMMEDIATE; CREATE TABLE blocklist_drops(id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, payload TEXT NOT NULL); CREATE INDEX blocklist_drops_ts ON blocklist_drops(ts,id); PRAGMA user_version=4; COMMIT;"); err != nil {
 			return fail(err)
 		}
 	}
@@ -348,6 +353,9 @@ func (d *sqliteHistory) statistics(ctx context.Context, now time.Time, p history
 	ips, err := d.statisticsIPS(ctx, from, to)
 	ips.Unavailable = err != nil
 	r.IPS = &ips
+	blocklists, err := d.statisticsBlocklists(ctx, from, to)
+	blocklists.Unavailable = err != nil
+	r.Blocklists = &blocklists
 	return r, nil
 }
 
@@ -415,8 +423,8 @@ func (d *sqliteHistory) reportIPS(now time.Time, p historyPeriod) (ipsHistoryRep
 }
 
 // At most 10,000 saved IPS rows; shares the existing statistics deadline and gate.
-func (d *sqliteHistory) statisticsIPS(ctx context.Context, from, to int64) (ipsPeriodStatistics, error) {
-	r := ipsPeriodStatistics{Groups: map[string][]periodGroup{}}
+func (d *sqliteHistory) statisticsIPS(ctx context.Context, from, to int64) (securityPeriodStatistics, error) {
+	r := securityPeriodStatistics{Groups: map[string][]periodGroup{}}
 	fields := []string{"signature", "sid", "category", "priority", "action", "direction", "peer", "country"}
 	counts := map[string]map[string]periodGroup{}
 	for _, f := range fields {
@@ -453,6 +461,113 @@ func (d *sqliteHistory) statisticsIPS(ctx context.Context, from, to int64) (ipsP
 		r.Analyzed++
 		return nil
 	}, from, to, int64(ipsHistoryRows))
+	if err != nil {
+		return r, err
+	}
+	for _, f := range fields {
+		r.Groups[f] = topPeriodGroups(counts[f])
+	}
+	return r, ctx.Err()
+}
+
+func (d *sqliteHistory) writeBlocklists(batch []blocklistDrop, now time.Time) error {
+	if err := d.exec("BEGIN IMMEDIATE"); err != nil {
+		return err
+	}
+	defer d.exec("ROLLBACK")
+	cutoff := now.Add(-time.Duration(d.cfg.days) * 24 * time.Hour).Unix()
+	if err := d.query("DELETE FROM blocklist_drops WHERE ts < ?", nil, cutoff); err != nil {
+		return err
+	}
+	limit := min(blocklistHistoryRows, d.cfg.maxRows)
+	if len(batch) > limit {
+		batch = batch[len(batch)-limit:]
+	}
+	if err := d.query("DELETE FROM blocklist_drops WHERE id <= (SELECT coalesce(max(id),0) FROM blocklist_drops)-?", nil, int64(limit-len(batch))); err != nil {
+		return err
+	}
+	for _, a := range batch {
+		if a.Time.Unix() < cutoff {
+			continue
+		}
+		b, err := json.Marshal(a)
+		if err != nil {
+			return err
+		}
+		if len(b) > 8192 {
+			return fmt.Errorf("Blocklist history record too large")
+		}
+		if err := d.query("INSERT INTO blocklist_drops(ts,payload) VALUES(?,?)", nil, a.Time.Unix(), string(b)); err != nil {
+			return err
+		}
+	}
+	return d.exec("COMMIT")
+}
+func (d *sqliteHistory) reportBlocklists(now time.Time, p historyPeriod) (blocklistHistoryReport, error) {
+	r := blocklistHistoryReport{Buckets: []historyBucket{}, Recent: []blocklistDrop{}}
+	end := now.UTC().Truncate(time.Second).Add(time.Second)
+	from, to := end.Add(-p.duration).Unix(), end.Unix()
+	step := int64(p.step / time.Second)
+	for start := from; start < to; start += step {
+		b := historyBucket{Start: time.Unix(start, 0).UTC()}
+		err := d.query("SELECT count(*) FROM blocklist_drops WHERE ts>=? AND ts<?", func(s *C.sqlite3_stmt) error { b.Count = colInt(s, 0); return nil }, start, min(to, start+step))
+		if err != nil {
+			return r, err
+		}
+		r.Total += b.Count
+		r.Buckets = append(r.Buckets, b)
+	}
+	err := d.query("SELECT payload FROM blocklist_drops WHERE ts>=? AND ts<? ORDER BY ts DESC,id DESC LIMIT 20", func(s *C.sqlite3_stmt) error {
+		var a blocklistDrop
+		if err := json.Unmarshal([]byte(colText(s, 0)), &a); err != nil {
+			return err
+		}
+		r.Recent = append(r.Recent, a)
+		return nil
+	}, from, to)
+	return r, err
+}
+
+// A separate bounded scan; shares the existing history gate and deadline.
+func (d *sqliteHistory) statisticsBlocklists(ctx context.Context, from, to int64) (securityPeriodStatistics, error) {
+	r := securityPeriodStatistics{Groups: map[string][]periodGroup{}}
+	fields := []string{"list", "direction", "peer", "country", "asn"}
+	counts := map[string]map[string]periodGroup{}
+	for _, f := range fields {
+		counts[f] = map[string]periodGroup{}
+	}
+	if err := ctx.Err(); err != nil {
+		return r, err
+	}
+	err := d.query("SELECT payload FROM blocklist_drops WHERE ts>=? AND ts<? ORDER BY ts DESC,id DESC LIMIT ?", func(s *C.sqlite3_stmt) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		var a blocklistDrop
+		if err := json.Unmarshal([]byte(colText(s, 0)), &a); err != nil {
+			return err
+		}
+		keys := []string{a.List, a.Direction, a.Peer, "", ""}
+		if a.Location != nil {
+			keys[3] = a.Location.Country
+			if a.Location.ASN > 0 {
+				keys[4] = "AS" + strconv.FormatUint(uint64(a.Location.ASN), 10)
+			}
+		}
+		for i, f := range fields {
+			k := keys[i]
+			if k == "" {
+				k = "unknown"
+			}
+			g := counts[f][k]
+			g.Key = k
+			g.Label = k
+			g.Count++
+			counts[f][k] = g
+		}
+		r.Analyzed++
+		return nil
+	}, from, to, int64(blocklistHistoryRows))
 	if err != nil {
 		return r, err
 	}
