@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -136,11 +137,38 @@ func applicationRoutes(mux *http.ServeMux, live, demo *store, liveHub, demoHub *
 			fmt.Fprint(w, strings.Replace(string(settingsPage), "<!-- navigation -->", nav, 1))
 			return
 		}
-		if view == "situationroom" || (view == "live" && live == nil) || (view == "demo" && demo == nil) {
-			message := "This source is disabled. Choose another view."
-			if view == "situationroom" {
-				message = "Situation Room will be available in a later patch. No data stream is opened."
+		message := "This source is disabled. Choose another view."
+		if view == "situationroom" {
+			query, parseErr := url.ParseQuery(r.URL.RawQuery)
+			source := query.Get("source")
+			if !query.Has("source") {
+				source = "live"
+				if live == nil {
+					source = "demo"
+				}
 			}
+			if parseErr != nil || len(query["source"]) > 1 {
+				source = ""
+			}
+			if (source == "live" && live != nil) || (source == "demo" && demo != nil) {
+				html := strings.Replace(string(situationRoomPage), `data-source="live"`, `data-source="`+source+`"`, 1)
+				html = strings.Replace(html, "<!-- navigation -->", nav, 1)
+				if source == "demo" {
+					html = strings.Replace(html, "LIVE · Logged traffic", "DEMO · Simulated traffic", 1)
+					html = strings.Replace(html, `id="demo-map-mark" class="demo-mark" hidden`, `id="demo-map-mark" class="demo-mark"`, 1)
+					html = strings.Replace(html, "Received syslog", "Simulated messages", 1)
+					html = strings.Replace(html, "Logged inbound drops", "Simulated inbound drops", 1)
+				}
+				fmt.Fprint(w, html)
+				return
+			}
+			message = "Source unavailable. Choose Live or Demo."
+			if source != "live" && source != "demo" {
+				message = "Invalid source. Choose Live or Demo."
+				w.WriteHeader(http.StatusBadRequest)
+			}
+		}
+		if view == "situationroom" || (view == "live" && live == nil) || (view == "demo" && demo == nil) {
 			fmt.Fprint(w, `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>IPFire ThreatMap</title><link rel="stylesheet" href="/assets/theme.css"><script src="/assets/preferences.js"></script><style>body{margin:2rem}a{margin-right:1rem}[aria-current]{font-weight:bold}</style><h1>IPFire ThreatMap</h1>`+nav+`<p>`+message+`</p><p><a href="/source">Source (AGPL-3.0-or-later)</a></p></html>`)
 			return
 		}

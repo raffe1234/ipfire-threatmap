@@ -24,6 +24,15 @@ import (
 	"time"
 )
 
+//go:embed web/situationroom.html
+var situationRoomPage []byte
+
+//go:embed web/situationroom.js
+var situationRoomScript []byte
+
+//go:embed web/situationroom.css
+var situationRoomCSS []byte
+
 //go:embed web/index.html
 var page []byte
 
@@ -476,13 +485,18 @@ func run() error {
 	mux := http.NewServeMux()
 	applicationRoutes(mux, live, demo, liveHub, demoHub)
 	mux.Handle("GET /source", sourceHandler("/usr/share/threatmap/source.tar.gz"))
-	for path, asset := range map[string][]byte{"/assets/world-data.js": worldData, "/assets/map.js": mapScript, "/assets/live.js": liveScript, "/assets/stats.js": statsScript, "/assets/ips.js": ipsScript, "/assets/blocklists.js": blocklistScript, "/assets/dns.js": dnsScript, "/assets/history.js": historyScript, "/assets/activity.js": activityScript, "/assets/overview.js": overviewScript, "/assets/preferences.js": preferencesScript, "/assets/settings.js": settingsScript} {
+	for path, asset := range map[string][]byte{"/assets/situationroom.js": situationRoomScript, "/assets/world-data.js": worldData, "/assets/map.js": mapScript, "/assets/live.js": liveScript, "/assets/stats.js": statsScript, "/assets/ips.js": ipsScript, "/assets/blocklists.js": blocklistScript, "/assets/dns.js": dnsScript, "/assets/history.js": historyScript, "/assets/activity.js": activityScript, "/assets/overview.js": overviewScript, "/assets/preferences.js": preferencesScript, "/assets/settings.js": settingsScript} {
 		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 			w.Header().Set("Cache-Control", "no-cache")
 			w.Write(asset)
 		})
 	}
+	mux.HandleFunc("GET /assets/situationroom.css", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/css; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-cache")
+		w.Write(situationRoomCSS)
+	})
 	mux.HandleFunc("GET /assets/theme.css", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/css; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-cache")

@@ -89,8 +89,8 @@ func TestApplicationRouteIsolation(t *testing.T) {
 		if view == "demo" && !strings.Contains(w.Body.String(), `data-source="demo"`) {
 			t.Fatal("wrong view")
 		}
-		if (view == "settings" || view == "situationroom") && strings.Contains(w.Body.String(), "/assets/live.js") {
-			t.Fatal("placeholder opens stream")
+		if view == "settings" && strings.Contains(w.Body.String(), "/assets/live.js") {
+			t.Fatal("settings opens stream")
 		}
 	}
 	if !demo.snapshot().Demo.Paused {
@@ -188,5 +188,58 @@ func TestApplicationSharedStreamBudget(t *testing.T) {
 		if r.StatusCode != 503 {
 			t.Fatal(p, r.StatusCode)
 		}
+	}
+}
+
+func TestSituationRoomSources(t *testing.T) {
+	for _, only := range []bool{false, true} {
+		var live *store
+		var lh *streamHub
+		if !only {
+			live = &store{}
+			lh = newStreamHub(live, time.Second)
+		}
+		demo := newDemoStore()
+		demo.demo.Paused = !only
+		initiallyPaused := demo.snapshot().Demo.Paused
+		mux := http.NewServeMux()
+		applicationRoutes(mux, live, demo, lh, newStreamHub(demo, time.Second))
+		for _, tc := range []struct {
+			query, source string
+			code          int
+		}{{"", map[bool]string{true: "demo", false: "live"}[only], 200}, {"&source=demo", "demo", 200}, {"&source=bad", "", 400}, {"&source=", "", 400}, {"&source=live&source=demo", "", 400}, {"&source=live", map[bool]string{true: "", false: "live"}[only], 200}} {
+			w := httptest.NewRecorder()
+			mux.ServeHTTP(w, httptest.NewRequest("GET", "/?view=situationroom"+tc.query, nil))
+			body := w.Body.String()
+			if w.Code != tc.code {
+				t.Fatalf("%s: %d", tc.query, w.Code)
+			}
+			if tc.source == "" {
+				if strings.Contains(body, "/assets/live.js") {
+					t.Fatal("unavailable source opens stream")
+				}
+				continue
+			}
+			if !strings.Contains(body, `data-source="`+tc.source+`"`) || !strings.Contains(body, "/assets/situationroom.js") {
+				t.Fatal("wrong wallboard source")
+			}
+			if tc.source == "demo" && !strings.Contains(body, "DEMO · Simulated traffic") {
+				t.Fatal("missing Demo mark")
+			}
+		}
+		if demo.snapshot().Demo.Paused != initiallyPaused {
+			t.Fatal("wallboard changed demo state")
+		}
+	}
+}
+
+func TestSituationRoomLiveOnly(t *testing.T) {
+	live := &store{}
+	mux := http.NewServeMux()
+	applicationRoutes(mux, live, nil, newStreamHub(live, time.Second), nil)
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, httptest.NewRequest("GET", "/?view=situationroom&source=demo", nil))
+	if !strings.Contains(w.Body.String(), "Source unavailable") || strings.Contains(w.Body.String(), "/assets/live.js") {
+		t.Fatal("disabled demo opened a source")
 	}
 }

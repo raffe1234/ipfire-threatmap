@@ -17,6 +17,8 @@
     });
   }
   if(typeof module!=='undefined'&&module.exports){module.exports={previewRows,privacyLabel};return;}
+  window.threatMapOverviewHelpers={previewRows,privacyLabel};
+  if(document.documentElement.dataset.view==='situationroom')return;
   const el=id=>document.getElementById(id),source=document.documentElement.dataset.source,prefs=window.threatMapPreferences();
   const handlers=new Map(), listeners=[], panels=Object.fromEntries(families.map(f=>[f,el('overview-'+f+'-details')]));
   let latest=null,minutes=[],minutesAvailable=false,dnsMinutesKey='',lastRendered=new Map(),lastPulse=new Map();

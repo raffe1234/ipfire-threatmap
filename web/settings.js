@@ -10,9 +10,10 @@
   function theme(){el('theme').value=prefs.read('general','theme','dark');document.documentElement.dataset.theme=el('theme').value;}
   theme();el('theme').addEventListener('change',()=>{message(prefs.write('general','theme',el('theme').value));theme();});
   el('reset-general').addEventListener('click',()=>{message(prefs.reset('general'));theme();});
-  for(const source of ['live','demo']){
+  for(const source of ['live','demo','room-live','room-demo']){
     const controls=[];
     for(const [field,label,options,fallback] of fields){
+      if(source.startsWith('room-')&&!['destination','animate','activityPeriod','rateUnit'].includes(field))continue;
       const wrapper=document.createElement('label'), select=document.createElement('select');wrapper.className='field';wrapper.append(document.createTextNode(label));
       for(const [value,name] of options){const option=document.createElement('option');option.value=value;option.textContent=name;select.append(option);}
       wrapper.append(select);el(source+'-preferences').append(wrapper);

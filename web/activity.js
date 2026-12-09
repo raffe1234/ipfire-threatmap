@@ -24,7 +24,8 @@
   }
   if(typeof module!=='undefined'&&module.exports){module.exports={rate,coverageField};return;}
   const el=id=>document.getElementById(id),source=document.documentElement.dataset.source,prefs=window.threatMapPreferences();
-  const period=prefs.read(source,'activityPeriod','1h'),unit=prefs.read(source,'rateUnit','auto');
+  const preferenceSource=document.documentElement.dataset.view==='situationroom'?'room-'+source:source;
+  const period=prefs.read(preferenceSource,'activityPeriod','1h'),unit=prefs.read(preferenceSource,'rateUnit','auto');
   const periodLabel=({'1h':'Last hour','24h':'Last 24 hours','7d':'Last 7 days'})[period];
   el('activity-coverage').textContent=periodLabel+' · Loading activity…';
   let previous={},timer,controller,generation=0,stopped=false;

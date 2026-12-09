@@ -2,6 +2,12 @@
 
 Development patch numbers are milestones, not semantic versions or published release tags.
 
+## Patch 010d
+
+- Add a map-first Situation Room wallboard with explicit source links, five activity metrics, recent country/port rankings, source status, four compact privacy-conscious feeds, and local/UTC clocks. Reuse existing activity, map and transport; no schema or dependency changes.
+- Add separate Live and Demo wallboard preferences. Limit visual effects by family, coalesce session counter highlights, and adapt geographic animation duration to recent observed activity. No replay queue, synthetic Live traffic or changes to underlying counts; DNS keeps its approved symbolic effect.
+- Keep recent rankings independent of completed-minute totals; hide detailed addresses and DNS names in wallboard presentation (not API authorization). Outbound effects, selectable styles, customizable layout and dedicated kiosk controls remain deferred.
+
 ## Patch 011d
 
 - Unify Live and Demo into a five-card Security Overview with a common activity period, source-specific observation coverage, trends and session totals. Preserve the map and all existing protection metrics without combining unlike counts.

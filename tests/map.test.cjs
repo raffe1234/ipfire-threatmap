@@ -100,10 +100,10 @@ test('extreme synthetic corner and date-line chords remain bounded even when the
 
 // A small DOM/scheduler double checks the map's event lifecycle without
 // requiring a browser or adding a frontend dependency to the build.
-function mapHarness(){
+function mapHarness(room=false){
   function element(){
     const handlers=new Map(), classes=new Set();
-    return {children:[],attrs:{},value:'',checked:true,
+    return {children:[],attrs:{},dataset:{},style:{setProperty(){}},value:'',checked:true,
       classList:{contains(c){return classes.has(c);},add(c){classes.add(c);},toggle(c,on){if(on)classes.add(c);else classes.delete(c);}},
       setAttribute(k,v){this.attrs[k]=v;},
       append(...nodes){for(const node of nodes){node.parent=this;this.children.push(node);}},
@@ -115,9 +115,9 @@ function mapHarness(){
   }
   const nodes=new Map(), frames=new Map(), timers=new Map();let id=0;
   const el=name=>{if(!nodes.has(name))nodes.set(name,element());return nodes.get(name);};
-  const document=Object.assign(element(),{hidden:false,documentElement:{dataset:{source:'demo'}},getElementById:el,createElementNS:element,createElement:element});
+  const document=Object.assign(element(),{hidden:false,documentElement:{dataset:{source:'demo',view:room?'situationroom':'',density:'High Activity'}},getElementById:el,createElementNS:element,createElement:element});
   const motion=Object.assign(element(),{matches:false});
-  const window=Object.assign(element(),{matchMedia:()=>motion,requestAnimationFrame:fn=>{frames.set(++id,fn);return id;},cancelAnimationFrame:i=>frames.delete(i)});
+  const window=Object.assign(element(),{threatMapPreferences:()=>({read:(source,key,fallback)=>fallback,write:()=>true}),matchMedia:()=>motion,requestAnimationFrame:fn=>{frames.set(++id,fn);return id;},cancelAnimationFrame:i=>frames.delete(i)});
   vm.runInNewContext(fs.readFileSync('web/map.js','utf8'),{document,window,requestAnimationFrame:window.requestAnimationFrame,cancelAnimationFrame:window.cancelAnimationFrame,threatMapWorld:[['DE','Germany',530,110,'M0,0'],['PL','Poland',550,110,'M0,0']],localStorage:{getItem:()=>null,setItem(){}},setTimeout:(fn,delay)=>{fn.delay=delay;timers.set(++id,fn);return id;},clearTimeout:i=>timers.delete(i)});
   el('map-destination').value='DE';el('map-destination').fire('change');
   const e={location:{country:'PL'},rule:'DROP_INPUT'};
@@ -230,4 +230,13 @@ test('DNS effect respects reset, destination, hidden tab, motion preferences and
  h.document.hidden=true;h.document.fire('visibilitychange');hit(true);count(0);
  h.document.hidden=false;h.document.fire('visibilitychange');hit(false);count(0);hit(true);count(1);
  h.window.fire('pagehide');count(0);
+});
+
+test('wallboard reserves family slots and DNS under burst, without queue',()=>{
+ const h=mapHarness(true);h.add(1);const e={location:{country:'PL'},rule:'DROP_INPUT'},peer={location:{country:'PL'},direction:'inbound',external_peer:'192.0.2.1'};
+ h.window.threatMapUpdate([e],Array(100).fill(e),false,[peer],Array(100).fill(peer),[peer],Array(100).fill(peer));
+ assert.equal(h.arcs.children.length,18);h.window.threatMapDNSHit(true);assert.equal(h.arcs.children.length,19);
+ h.window.threatMapDNSHit(true);h.add(100);assert.equal(h.arcs.children.length,19);
+ assert.equal([...h.timers.values()].filter(fn=>fn.delay===2300).length,18);
+ h.document.hidden=true;h.document.fire('visibilitychange');assert.equal(h.arcs.children.length,0);assert.equal(h.timers.size,0);
 });
