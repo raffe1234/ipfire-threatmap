@@ -86,6 +86,29 @@
   }
   function project(lon,lat) {return [(lon+180)*1000/360,(90-lat)*500/180];}
   function validLocation(code) {return typeof code==='string' && /^[A-Z]{2}$/.test(code);}
+  // Visual memory of newly received mapped firewall records, not a time-window
+  // count or geographic risk score. Baselines never seed this memory.
+  function thermalMemory(known){
+    const last=new Map();
+    function observe(events,now){
+      for(const e of events){const code=e.location?.country;if(known.has(code))last.set(code,now);}
+    }
+    function levels(now){
+      const result=new Map();
+      for(const [code,t] of last){
+        const age=now-t;
+        if(age<0||age>=60000)last.delete(code);
+        else result.set(code,age<15000?3:age<35000?2:1);
+      }
+      return result;
+    }
+    return {observe,levels,clear:()=>last.clear()};
+  }
+  function arrivalKind(e){
+    if(e.rule==='IPS')return e.action==='blocked'?'shield':'detection';
+    if(e.rule==='BLOCKLIST'||['DROP_INPUT','DROP_HOSTILE','DROP_FORWARD'].includes(e.rule))return 'shield';
+    return 'detection';
+  }
   // Start each event on its own clock, independent of the SVG document timeline.
   function startArcMotion(path,glow,dot,schedule,cancel,onArrival=()=>{},duration=1800,onProgress) {
     const length=path.getTotalLength();
@@ -110,7 +133,7 @@
     draw(0);frame=schedule(tick);
     return ()=>{stopped=true;if(frame!==null){cancel(frame);frame=null;}};
   }
-  if(typeof module!=='undefined' && module.exports) {module.exports={freshEvents,curve,project,validLocation,startArcMotion,mapInboundPeers,dnsGeometry};return;}
+  if(typeof module!=='undefined' && module.exports) {module.exports={freshEvents,curve,project,validLocation,startArcMotion,mapInboundPeers,dnsGeometry,thermalMemory,arrivalKind};return;}
   const el=id=>document.getElementById(id);
   const ns='http://www.w3.org/2000/svg';
   const svg=(tag,attrs={})=>{const node=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,String(v));return node;};
@@ -128,6 +151,15 @@
     const option=document.createElement('option');option.value=code;option.textContent=c.name;select.append(option);
   }
   const roomView=document.documentElement.dataset.view==='situationroom';
+  const heat=thermalMemory(shapes), paintedHeat=new Map();
+  function renderHeat(now){
+    if(!roomView)return;
+    const levels=heat.levels(now);
+    for(const code of paintedHeat.keys())if(!levels.has(code))shapes.get(code).removeAttribute('data-heat');
+    for(const [code,level] of levels)if(paintedHeat.get(code)!==level)shapes.get(code).setAttribute('data-heat',level);
+    paintedHeat.clear();for(const [code,level] of levels)paintedHeat.set(code,level);
+  }
+  function clearHeat(){heat.clear();renderHeat(0);}
   const source=document.documentElement.dataset.source, prefs=window.threatMapPreferences();
   const prefSource=roomView?'room-'+source:source;
   const read=k=>prefs.read(prefSource,k,'');
@@ -150,7 +182,7 @@
   function renderMarkers(events,ips,blocklists){
     const counts=new Map();let unmapped=0;
     for(const e of events){const c=e.location?.country;if(!validLocation(c)||!countries.has(c)){unmapped++;continue}const item=counts.get(c)||{count:0,rule:e.rule};item.count++;counts.set(c,item);}
-    for(const [code,shape] of shapes){shape.classList.toggle('country-active',counts.has(code));}
+    for(const [code,shape] of shapes){shape.classList.toggle('country-active',!roomView&&counts.has(code));}
     markers.replaceChildren();
     for(const [code,item] of counts){const c=countries.get(code),[x,y]=c.point;const dot=svg('circle',{cx:x,cy:y,r:Math.min(7,2.2+Math.sqrt(item.count)),fill:colors[item.rule]||'#ff4569',class:'source-dot'});const title=svg('title');title.textContent=`${c.name}: ${item.count} recent blocked packets`;dot.append(title);markers.append(dot);}
     const ipsCounts=new Map();let mappedIPS=0;
@@ -170,6 +202,14 @@
     },duration,dnsWall?progress=>{if(progress>=.8)dnsWall.classList.add('dns-barrier-visible');}:undefined);
     const item={node:group,stopMotion,dns:Boolean(dnsWall),family:group.dataset.family,timer:setTimeout(()=>{removeArc(item);active=active.filter(x=>x!==item);},lifetime)};active.push(item);
   }
+  // A small local glyph, with a different shape for each observed family.
+  // The actual point remains at its estimated country anchor.
+  function roomGlyph(point,color,kind,cssClass){
+    const g=svg('g',{transform:`translate(${point[0]} ${point[1]})`,class:cssClass,color});
+    const glyphs={firewall:'M0 -7L7 6H-7Z M0 -2V2 M0 4V5',ips:'M-6 -6H6V6H-6Z M-3 0H3 M0 -3V3',blocklists:'M0 -8L8 0 0 8 -8 0Z M-3 0H3',dns:'M-6 4Q-6 -5 3 -5 M3 -8V7',shield:'M0 -11L9 -7V1Q8 8 0 12Q-8 8 -9 1V-7Z',detection:'M-8 -8H8V8H-8Z M-4 0H4 M0 -4V4'};
+    g.append(svg('circle',{r:kind==='shield'||kind==='detection'?16:12,class:'glyph-halo'}),svg('path',{d:glyphs[kind],class:'glyph-outline'}));
+    return g;
+  }
   function addArc(e){
     const a=countries.get(e.location?.country)?.point,b=destination();if(!a||!b)return;
     const family=e.rule==='IPS'?'ips':e.rule==='BLOCKLIST'?'blocklists':'firewall';
@@ -181,8 +221,10 @@
     if(e.rule==='IPS'||e.rule==='BLOCKLIST'){const title=svg('title');title.textContent=e.rule==='IPS'?'Inbound IPS alert':'Inbound blocklist drop';group.append(title);}
     const glow=svg('path',{d,stroke:color,class:'event-glow'}),path=svg('path',{d,stroke:color,class:'event-arc'});
     const dot=e.rule==='IPS'?svg('rect',{width:6.6,height:6.6,fill:color,class:'travel-dot'}):e.rule==='BLOCKLIST'?svg('path',{d:'M0 -4L4 0 0 4 -4 0Z',fill:color,class:'travel-dot'}):svg('circle',{r:3.3,fill:color,class:'travel-dot'});
-    const arrival=svg('circle',{cx:b[0],cy:b[1],r:9,stroke:color,class:'event-arrival'});
-    group.append(glow,path,dot,arrival);
+    const arrival=roomView?roomGlyph(b,color,arrivalKind(e),'room-intercept'):svg('circle',{cx:b[0],cy:b[1],r:9,stroke:color,class:'event-arrival'});
+    group.append(glow,path,dot);
+    if(roomView)group.append(roomGlyph(a,color,family,'room-origin'));
+    group.append(arrival);
     const density=roomView?document.documentElement.dataset.density:'';
     if(density==='Quiet')trackArc(group,path,glow,dot,arrival,2500,6500);
     else if(density==='High Activity')trackArc(group,path,glow,dot,arrival,1100,2300);
@@ -200,6 +242,7 @@
     const wall=svg('path',{d:barrier,stroke:color,class:'dns-barrier'});
     const arrival=svg('circle',{cx:b[0],cy:b[1],r:6,stroke:color,class:'event-arrival'});
     group.append(title,glow,path,dot,wall,arrival);
+    if(roomView)group.append(roomGlyph(a,color,'dns','room-origin'));
     trackArc(group,path,glow,dot,arrival,DNS_TRAVEL,DNS_LIFETIME,wall);
   }
   function update(events,fresh,reset=false,ips=[],freshIPS=[],blocklists=[],freshBlocklists=[]){
@@ -207,7 +250,10 @@
     currentIPS=Array.isArray(ips)?ips:[];
     currentBlocklists=Array.isArray(blocklists)?blocklists:[];
     renderMarkers(current,currentIPS,currentBlocklists);
-    if(reset)clearArcs();
+    if(reset){clearArcs();clearHeat();}
+    else if(roomView&&previous!==null&&!document.hidden){
+      const now=performance.now();heat.observe(fresh??freshEvents(previous,current),now);renderHeat(now);
+    }
     if(!reset && previous!==null && animate.checked && !motion.matches && !document.hidden && destination()){
       const additions=[...(fresh??freshEvents(previous,current)),...mapInboundPeers(freshIPS).filter(e=>countries.has(e.location.country)).map(e=>({...e,rule:'IPS'})),...mapInboundPeers(freshBlocklists).filter(e=>countries.has(e.location.country)).map(e=>({...e,rule:'BLOCKLIST'}))].sort((a,b)=>Date.parse(a.time)-Date.parse(b.time));
       if(roomView){for(const e of additions.reverse())addArc(e);}else for(const e of additions.slice(-MAX_ARCS))addArc(e);
@@ -229,9 +275,10 @@
   const full=el('map-fullscreen');if(!el('map-panel').requestFullscreen)full.hidden=true;
   full.addEventListener('click',async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await el('map-panel').requestFullscreen();}catch{note.textContent='Fullscreen is unavailable in this browser.';}});
   document.addEventListener('fullscreenchange',()=>{full.textContent=document.fullscreenElement?'Exit fullscreen':'Fullscreen';});
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)clearArcs();});
-  window.addEventListener('pagehide',clearArcs);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden){clearArcs();clearHeat();}});
+  window.addEventListener('pagehide',()=>{clearArcs();clearHeat();});
   renderTarget();renderMarkers([],[],[]);
+  if(roomView){window.threatMapHeatTick=renderHeat;window.threatMapClearRoomEffects=()=>{clearArcs();clearHeat();};}
   window.threatMapUpdate=update;
   window.threatMapDNSHit=showDNSHit;
 }());

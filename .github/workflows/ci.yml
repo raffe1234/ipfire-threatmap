@@ -115,7 +115,7 @@ jobs:
           curl -fsS "$base/api/status" | jq -e '.live.udp_listening and .demo.paused and (.demo.udp_listening | not)'
           curl -fsS "$base/?view=settings" | grep 'Settings &amp; onboarding' >/dev/null
           curl -fsS "$base/assets/theme.css" | grep 'data-theme=light' >/dev/null
-          curl -fsS "$base/api/settings" | jq -e '.patch == "010d.1" and (.live.dns.domain_details | not) and (.live.dns.client_details | not) and .demo.dns.domain_details and .demo.dns.client_details and (.live.relay.enabled | not) and (.demo | has("relay") | not) and .live.receiver.port == 15149 and .demo.status.paused and .live.history.enabled and .demo.history.enabled and (.demo | has("receiver") | not)'
+          curl -fsS "$base/api/settings" | jq -e '.patch == "010d.1.1" and (.live.dns.domain_details | not) and (.live.dns.client_details | not) and .demo.dns.domain_details and .demo.dns.client_details and (.live.relay.enabled | not) and (.demo | has("relay") | not) and .live.receiver.port == 15149 and .demo.status.paused and .live.history.enabled and .demo.history.enabled and (.demo | has("receiver") | not)'
           curl -fsS "$base/api/live/activity?period=1h" | jq -e '.mode == "live" and .persistent and .requested_seconds == 3600 and .dns_observed_seconds == 0 and (.buckets | length == 12)'
           curl -fsS "$base/api/demo/activity?period=7d" | jq -e '.mode == "demo" and .persistent and .requested_seconds == 604800 and (.buckets | length == 28)'
           curl -fsS "$base/?view=demo" | grep 'data-source="demo"' >/dev/null

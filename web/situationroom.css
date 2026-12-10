@@ -32,3 +32,44 @@
 /* Unmodified IPFire wordmark; 24px minimum and 36px clear space. */
 .brand-name.with-logo{padding:0 1rem 0 0}.brand-name img:not([hidden]){display:block;width:85.56px;height:24px;box-sizing:content-box;padding:36px;background:var(--bg)}
 @media (min-width:1251px) and (min-aspect-ratio:4/3){.wall-header:has(.with-logo)~.wall-main .map-canvas{width:min(100%,calc(max(14rem,100vh - 40rem)*2))}.wall-header:has(.with-logo)~.wall-main .map-panel:fullscreen .map-canvas{width:min(100%,150vh)}}
+
+/* Command Center wow foundation: local, static visual tokens; no filters. */
+:root[data-view=situationroom]{--instrument-edge:#416c86;--instrument-light:#72b6d6;--instrument-dark:#081927;--heat-new:#9d4c50;--heat-mid:#794653;--heat-old:#4a4057}
+.wall-header,.metric,.flow,.ocean,.map-panel{position:relative;box-shadow:inset 0 1px 0 #92c6e217,inset 0 -1px 0 #0005}
+.wall-header::before,.map-panel::before,.ocean::before{content:"";position:absolute;inset:0 auto auto 0;width:.7rem;height:.7rem;border-top:1px solid var(--instrument-light);border-left:1px solid var(--instrument-light);pointer-events:none;border-radius:.3rem 0 0 0}
+.wall-header::after,.map-panel::after,.ocean::after{content:"";position:absolute;inset:auto 0 0 auto;width:.7rem;height:.7rem;border-bottom:1px solid var(--instrument-light);border-right:1px solid var(--instrument-light);pointer-events:none;border-radius:0 0 .3rem 0}
+.metric,.flow{background:linear-gradient(135deg,#132d40,var(--panel) 70%)}
+.metric h2{display:flex;align-items:center;gap:.45rem;min-height:1.35rem}
+.metric-icon{width:1.35rem;height:1.35rem;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.metric-values strong{font-size:2.2rem;letter-spacing:-.025em}
+.metric-values span{font-weight:600}
+.activity-trend{background:repeating-linear-gradient(to top,transparent 0,transparent calc(50% - 1px),#85afc320 calc(50% - 1px),#85afc320 50%);height:1rem}
+.activity-bar:not(.missing){background:linear-gradient(to top,color-mix(in srgb,var(--source-color) 45%,transparent),var(--source-color))}
+.ocean{background:linear-gradient(150deg,#102a3c,var(--instrument-dark) 65%)}
+.ocean h3{letter-spacing:.025em}
+.ocean li i{height:4px;background:linear-gradient(90deg,#2c7394,#78cce7)}
+.coverage-list>div{grid-template-columns:2.8rem minmax(0,1fr) auto;align-items:center;gap:.2rem .4rem;min-height:2.8rem;margin:.25rem 0}
+.coverage-list label{grid-column:2;grid-row:1;line-height:1.2}
+.coverage-list span{grid-column:3;grid-row:1;font-weight:650}
+.coverage-list meter:not([hidden]){position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+.coverage-ring{width:2.8rem;height:2.8rem;grid-column:1;grid-row:1;fill:none;stroke-width:4}
+.ring-track{stroke:#25465a}.ring-value{stroke:#61cce3;stroke-linecap:butt}
+.coverage-unavailable .ring-track{stroke-dasharray:3 4}.coverage-unavailable .ring-value{visibility:hidden}
+#world-map .country-shape{fill:url(#room-land);stroke:#5994b7;stroke-width:.65}
+#world-map .country-shape[data-heat="1"]{fill:var(--heat-old);stroke:#ad8292}
+#world-map .country-shape[data-heat="2"]{fill:var(--heat-mid);stroke:#d69b93}
+#world-map .country-shape[data-heat="3"]{fill:var(--heat-new);stroke:#f3b49b}
+.map-grid{stroke:#517c96;opacity:.38}
+.ocean-labels{fill:#8fb6cc;opacity:.63;font-size:10px;letter-spacing:2.5px;text-anchor:middle;pointer-events:none}
+.zoomed .ocean-labels{display:none}
+.thermal-key{display:flex;gap:.4rem;align-items:center;color:var(--muted);font-size:.73rem;line-height:1.3;margin:.12rem 0}
+.thermal-samples{display:inline-flex;gap:2px;flex:none}.thermal-samples i{width:.65rem;height:.65rem;background:var(--heat-old)}.thermal-samples i:nth-child(2){background:var(--heat-mid)}.thermal-samples i:nth-child(3){background:var(--heat-new)}
+#map-motion-layer .event-glow{stroke-width:7;opacity:.22}
+#map-motion-layer .event-arc{stroke-width:2.1}
+.glyph-halo{fill:none;stroke:currentColor;stroke-width:.8;opacity:.5}
+.glyph-outline{fill:#091b2b;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.room-intercept{opacity:0}.room-intercept.arrived{opacity:1}
+.room-origin .glyph-outline{stroke-width:1.6}
+[data-density="High Activity"] .glyph-halo,[data-density="High Activity"] #map-motion-layer .event-glow{display:none}
+@media (min-width:1251px) and (min-aspect-ratio:4/3){.map-canvas{width:min(100%,calc(max(14rem,100vh - 39rem)*2))}.wall-header:has(.with-logo)~.wall-main .map-canvas{width:min(100%,calc(max(14rem,100vh - 42rem)*2))}}
+@media(max-width:600px){.ocean-labels{font-size:13px;letter-spacing:1px}.thermal-key{align-items:flex-start}}

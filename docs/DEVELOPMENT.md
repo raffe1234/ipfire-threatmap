@@ -191,3 +191,14 @@ The five activity cards share the same report renderer and semantic colors. `ove
 ### Situation Room (010d)
 
 Use `?view=situationroom&source=live` or `?view=situationroom&source=demo`. Set the display anchor, motion, activity period and rate unit under Settings → Situation Room for each source. The wallboard uses the same source-specific stream and activity request as the analysis view. Top lists are over the retained recent firewall ring, not saved history. No history query is needed. The map shows a bounded selection, not every event; geographic arcs are indicative country-to-anchor connections. Counter pulses are session changes, separate from rolling totals. Browser-only preferences and hidden details are not access control. Use on a trusted LAN.
+
+
+### Situation Room — Wow Foundation (010d.1.1)
+
+The five activity instruments preserve their original completed-minute totals, rates, session counts and trend gaps. The three observation rings use each family's observed seconds divided by the requested period; a dashed empty ring and a dash mean no observations, not a measured zero or a protection failure. All four protection families retain independent event colors and meanings.
+
+The Situation Room map retains the bundled country geometry and local projection. Static ocean and Antarctica labels are hidden when zoomed. Thermal memory shows the recency of newly received mapped firewall drops with land geometry, in three levels (0–15, 15–35, 35–60 seconds since arrival in the browser). It is not a rolling country count, historic replay, risk score, or proof of attacker location. The initial snapshot does not seed heat. Reset, stale transport and hidden pages clear it. A monotonic browser clock and one entry per mapped country bound the memory; the existing one-second wallboard tick updates the levels. No extra transport or server task. Static recency changes remain visible with reduced motion; geographic travel and arrival effects do not.
+
+The origin glyph identifies the family and the arrival shield represents a logged firewall/blocklist drop or an IPS blocked alert action. An IPS alert with unknown action receives a detection glyph instead. DNS retains its symbolic local barrier, not a geographic destination or DNS response verdict. The existing limit of six active geographic arcs per family plus one DNS effect is unchanged; high activity suppresses the extra halos. Outbound effects, day/night, Observation Clock, Port Constellation, Intelligence Briefing, selectable Feel and skins are separate work. The decoration uses CSS tokens, no new dependencies or remote assets.
+
+The optional unmodified IPFire wordmark remains a browser-local setting. The operator reported permission to use it subject to the IPFire branding rules; retain the third-party notice and confirm the applicable redistribution terms for public distribution.

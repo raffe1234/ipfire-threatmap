@@ -2,6 +2,12 @@
 
 Development patch numbers are milestones, not semantic versions or published release tags.
 
+## Patch 010d.1.1 — Wow Foundation
+
+- Refine the Situation Room map with local cartographic gradients, ocean and Antarctica labels, and a bounded 60-second thermal recency indicator for newly observed mapped firewall drops. Heat indicates recency, not risk or an exact period count; initial and reconnect snapshots never seed heat.
+- Add source-family origin symbols and arrival shields only for logged drops or IPS blocked actions; unknown IPS actions receive a detection symbol. Retain the symbolic DNS barrier, existing geometry, family caps, motion settings and Live/Demo separation. Outbound animation remains deferred.
+- Refine activity instruments, coverage rings (missing coverage stays unavailable), and static panel accents. No additional stream, polling, dependencies, storage or data contracts. Day/night, new widgets and skins remain separate.
+
 ## Patch 010d.1
 
 - Introduce the Command Center wallboard composition: IPFire | Situation Room branding, five horizontal activity instruments, unobstructed map, independent observation and ranking panels, and four recent feeds. Keep settings and source navigation outside the passive display.

@@ -105,7 +105,7 @@ function mapHarness(room=false){
     const handlers=new Map(), classes=new Set();
     return {children:[],attrs:{},dataset:{},style:{setProperty(){}},value:'',checked:true,
       classList:{contains(c){return classes.has(c);},add(c){classes.add(c);},toggle(c,on){if(on)classes.add(c);else classes.delete(c);}},
-      setAttribute(k,v){this.attrs[k]=v;},
+      setAttribute(k,v){this.attrs[k]=v;},removeAttribute(k){delete this.attrs[k];},
       append(...nodes){for(const node of nodes){node.parent=this;this.children.push(node);}},
       replaceChildren(...nodes){this.children=[];this.append(...nodes);},
       remove(){this.parent.children=this.parent.children.filter(x=>x!==this);},
@@ -118,7 +118,7 @@ function mapHarness(room=false){
   const document=Object.assign(element(),{hidden:false,documentElement:{dataset:{source:'demo',view:room?'situationroom':'',density:'High Activity'}},getElementById:el,createElementNS:element,createElement:element});
   const motion=Object.assign(element(),{matches:false});
   const window=Object.assign(element(),{threatMapPreferences:()=>({read:(source,key,fallback)=>fallback,write:()=>true}),matchMedia:()=>motion,requestAnimationFrame:fn=>{frames.set(++id,fn);return id;},cancelAnimationFrame:i=>frames.delete(i)});
-  vm.runInNewContext(fs.readFileSync('web/map.js','utf8'),{document,window,requestAnimationFrame:window.requestAnimationFrame,cancelAnimationFrame:window.cancelAnimationFrame,threatMapWorld:[['DE','Germany',530,110,'M0,0'],['PL','Poland',550,110,'M0,0']],localStorage:{getItem:()=>null,setItem(){}},setTimeout:(fn,delay)=>{fn.delay=delay;timers.set(++id,fn);return id;},clearTimeout:i=>timers.delete(i)});
+  vm.runInNewContext(fs.readFileSync('web/map.js','utf8'),{document,window,performance:{now:()=>1000},requestAnimationFrame:window.requestAnimationFrame,cancelAnimationFrame:window.cancelAnimationFrame,threatMapWorld:[['DE','Germany',530,110,'M0,0'],['PL','Poland',550,110,'M0,0']],localStorage:{getItem:()=>null,setItem(){}},setTimeout:(fn,delay)=>{fn.delay=delay;timers.set(++id,fn);return id;},clearTimeout:i=>timers.delete(i)});
   el('map-destination').value='DE';el('map-destination').fire('change');
   const e={location:{country:'PL'},rule:'DROP_INPUT'};
   const add=(n=1,reset=false)=>window.threatMapUpdate([e],Array(n).fill(e),reset);
@@ -239,4 +239,38 @@ test('wallboard reserves family slots and DNS under burst, without queue',()=>{
  h.window.threatMapDNSHit(true);h.add(100);assert.equal(h.arcs.children.length,19);
  assert.equal([...h.timers.values()].filter(fn=>fn.delay===2300).length,18);
  h.document.hidden=true;h.document.fire('visibilitychange');assert.equal(h.arcs.children.length,0);assert.equal(h.timers.size,0);
+});
+
+
+test('thermal recency decays on monotonic time, ignores unknown countries and clears on baseline',()=>{
+ const {thermalMemory}=require('../web/map.js');const h=thermalMemory(new Set(['SE','PL']));
+ assert.equal(h.levels(0).size,0);
+ h.observe([{location:{country:'SE'}},{location:{country:'XX'}},{}],1000);
+ assert.deepEqual([...h.levels(1000)],[['SE',3]]);
+ assert.equal(h.levels(15999).get('SE'),3);assert.equal(h.levels(16000).get('SE'),2);
+ assert.equal(h.levels(36000).get('SE'),1);assert.equal(h.levels(61000).size,0);
+ h.observe([{location:{country:'PL'}}],62000);h.observe([{location:{country:'PL'}}],70000);
+ assert.equal(h.levels(70000).get('PL'),3);h.clear();assert.equal(h.levels(71000).size,0);
+});
+test('wallboard heat is new-only, expires, resets and clears on stale or hidden',()=>{
+ const h=mapHarness(true),shape=h.el('map-land').children[1];
+ h.add(1,true);assert.equal(shape.attrs['data-heat'],undefined);
+ h.add();assert.equal(shape.attrs['data-heat'],3);
+ h.window.threatMapHeatTick(16000);assert.equal(shape.attrs['data-heat'],2);
+ h.window.threatMapHeatTick(61000);assert.equal(shape.attrs['data-heat'],undefined);
+ h.add();h.window.threatMapClearRoomEffects();assert.equal(shape.attrs['data-heat'],undefined);assert.equal(h.arcs.children.length,0);
+ h.add();h.document.hidden=true;h.document.fire('visibilitychange');assert.equal(shape.attrs['data-heat'],undefined);
+ h.document.hidden=false;h.add(1,true);assert.equal(shape.attrs['data-heat'],undefined);
+});
+test('arrival shields are restricted to logged drops and blocked IPS actions',()=>{
+ const {arrivalKind}=require('../web/map.js');
+ for(const rule of ['DROP_INPUT','DROP_HOSTILE','DROP_FORWARD','BLOCKLIST'])assert.equal(arrivalKind({rule}),'shield');
+ assert.equal(arrivalKind({rule:'IPS',action:'blocked'}),'shield');
+ for(const action of ['unknown',undefined,'allowed'])assert.equal(arrivalKind({rule:'IPS',action}),'detection');
+ assert.equal(arrivalKind({rule:'DNS'}),'detection');
+ const h=mapHarness(true);h.add(0,true);
+ const a={time:'2026-12-10T12:00:00Z',direction:'inbound',external_peer:'192.0.2.1',location:{country:'PL'},action:'unknown'};
+ h.window.threatMapUpdate([],[],false,[a],[a]);
+ const g=h.arcs.children[0];assert.equal(g.children.at(-2).attrs.class,'room-origin');assert.equal(g.children.at(-1).attrs.class,'room-intercept');
+ assert.match(g.children.at(-1).children[1].attrs.d,/^M-8 -8/);
 });

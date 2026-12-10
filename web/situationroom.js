@@ -62,8 +62,8 @@
     const seconds=Math.floor((Date.now()-last)/1000),age=seconds<0?'Clock difference':seconds<60?seconds+'s ago':seconds<3600?Math.floor(seconds/60)+'m '+seconds%60+'s ago':seconds<86400?Math.floor(seconds/3600)+'h '+Math.floor(seconds%3600/60)+'m ago':Math.floor(seconds/86400)+'d ago';
     write('sr-last',label+age);el('sr-last').title=new Date(last).toLocaleString();
   }
-  function tick(){const d=new Date(),now=performance.now();write('local-clock',clock(d));write('utc-clock',clock(d,true));mode(now);updateAge();if(!document.documentElement.classList.contains('snapshot-stale')){if(latest&&rankDirty)ranks(latest,false,now);for(const f of fields)flushPulse(f,now);}}
-  function clearEffects(){for(const f of fields){clearTimeout(deltaTimers[f]);write('delta-'+f,'');el('metric-'+f).classList.remove('counter-pulse');delete lastPulse[f];delete pendingDelta[f];el('metric-'+f).classList.remove('period-change');}tracker.reset();previousActivity=null;}
+  function tick(){const d=new Date(),now=performance.now();write('local-clock',clock(d));write('utc-clock',clock(d,true));mode(now);updateAge();if(!document.documentElement.classList.contains('snapshot-stale')){window.threatMapHeatTick(now);if(latest&&rankDirty)ranks(latest,false,now);for(const f of fields)flushPulse(f,now);}}
+  function clearEffects(){window.threatMapClearRoomEffects();for(const f of fields){clearTimeout(deltaTimers[f]);write('delta-'+f,'');el('metric-'+f).classList.remove('counter-pulse');delete lastPulse[f];delete pendingDelta[f];el('metric-'+f).classList.remove('period-change');}tracker.reset();previousActivity=null;}
   function canPulse(){return !motion.matches&&!document.hidden&&el('map-animate').checked;}
   function flushPulse(f,now){
     const delta=pendingDelta[f]||0;if(!canPulse()){delete pendingDelta[f];return;}
@@ -111,6 +111,9 @@
     for(const [id,field] of [["receiver","observed_seconds"],["protection","protection_observed_seconds"],["dns","dns_observed_seconds"]]){
       const meter=el("coverage-"+id),value=coveragePercent(d?.[field],d?.requested_seconds);
       meter.hidden=value===null;meter.value=value??0;
+      const ring=el("ring-"+id);
+      ring.setAttribute('stroke-dasharray',`${value??0} 100`);
+      ring.parentElement.classList.toggle('coverage-unavailable',value===null);
       write("coverage-"+id+"-value",value===null?"—":value.toLocaleString(undefined,{maximumFractionDigits:1})+"%");
     }
   }
