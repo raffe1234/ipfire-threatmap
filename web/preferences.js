@@ -10,7 +10,7 @@
       if(field==='theme'&&source==='general')return 'ipfire-threatmap.v1.theme';
       if(!validSource(source))throw Error('Invalid preference source');
       if(source.startsWith('room-')){
-        if(!['destination','animate','activityPeriod','rateUnit','showLogo'].includes(field))throw Error('Invalid Situation Room preference');
+        if(!['destination','animate','activityPeriod','rateUnit','showLogo','thermalDuration','markerDuration','briefingInterval'].includes(field))throw Error('Invalid Situation Room preference');
         return 'ipfire-threatmap.v1.'+source+'.'+field;
       }
       const demo=source==='demo';
@@ -27,12 +27,15 @@
       if(field==='activityPeriod')return ['1h','24h','7d'].includes(value);
       if(field==='statisticsInterval')return statisticsIntervals.includes(value);
       if(field==='rateUnit')return ['auto','sec','min','hour','day'].includes(value);
+      if(field==='briefingInterval')return ['0','10','20','30','60'].includes(value);
+      if(field==='markerDuration')return ['15','30','60','300','900','1800','3600'].includes(value);
+      if(field==='thermalDuration')return ['0','60','300','900','1800','3600'].includes(value);
       if(field==='animate'||field==='showLogo')return value==='true'||value==='false';
       return field==='destination'&&(value===''||countries.has(value));
     }
     function read(source,field,fallback){const k=key(source,field);try{const v=storage.getItem(k);return valid(field,v)?v:fallback;}catch{return fallback;}}
     function write(source,field,value){const k=key(source,field);if(!valid(field,value))return false;try{storage.setItem(k,value);return true;}catch{return false;}}
-    function reset(source){const fields=source==='general'?['theme']:source.startsWith('room-')?['destination','animate','activityPeriod','rateUnit','showLogo']:['destination','animate','rows','period','activityPeriod','rateUnit','statisticsInterval','overviewExpanded'];let ok=true;for(const field of fields){const k=key(source,field);try{storage.removeItem(k);}catch{ok=false;}}return ok;}
+    function reset(source){const fields=source==='general'?['theme']:source.startsWith('room-')?['destination','animate','activityPeriod','rateUnit','showLogo','thermalDuration','markerDuration','briefingInterval']:['destination','animate','rows','period','activityPeriod','rateUnit','statisticsInterval','overviewExpanded'];let ok=true;for(const field of fields){const k=key(source,field);try{storage.removeItem(k);}catch{ok=false;}}return ok;}
     return {read,write,reset};
   }
   if(typeof module!=='undefined'&&module.exports){module.exports={preferences,themes,rows,periods,statisticsIntervals};return;}

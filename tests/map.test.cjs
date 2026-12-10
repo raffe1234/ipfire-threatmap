@@ -100,12 +100,12 @@ test('extreme synthetic corner and date-line chords remain bounded even when the
 
 // A small DOM/scheduler double checks the map's event lifecycle without
 // requiring a browser or adding a frontend dependency to the build.
-function mapHarness(room=false){
+function mapHarness(room=false,thermalDuration='60',markerDuration='300'){
   function element(){
     const handlers=new Map(), classes=new Set();
     return {children:[],attrs:{},dataset:{},style:{setProperty(){}},value:'',checked:true,
       classList:{contains(c){return classes.has(c);},add(c){classes.add(c);},toggle(c,on){if(on)classes.add(c);else classes.delete(c);}},
-      setAttribute(k,v){this.attrs[k]=v;},removeAttribute(k){delete this.attrs[k];},
+      setAttribute(k,v){this.attrs[k]=v;},getAttribute(k){return this.attrs[k]??null;},removeAttribute(k){delete this.attrs[k];},
       append(...nodes){for(const node of nodes){node.parent=this;this.children.push(node);}},
       replaceChildren(...nodes){this.children=[];this.append(...nodes);},
       remove(){this.parent.children=this.parent.children.filter(x=>x!==this);},
@@ -117,7 +117,7 @@ function mapHarness(room=false){
   const el=name=>{if(!nodes.has(name))nodes.set(name,element());return nodes.get(name);};
   const document=Object.assign(element(),{hidden:false,documentElement:{dataset:{source:'demo',view:room?'situationroom':'',density:'High Activity'}},getElementById:el,createElementNS:element,createElement:element});
   const motion=Object.assign(element(),{matches:false});
-  const window=Object.assign(element(),{threatMapPreferences:()=>({read:(source,key,fallback)=>fallback,write:()=>true}),matchMedia:()=>motion,requestAnimationFrame:fn=>{frames.set(++id,fn);return id;},cancelAnimationFrame:i=>frames.delete(i)});
+  const window=Object.assign(element(),{threatMapPreferences:()=>({read:(source,key,fallback)=>key==='thermalDuration'?thermalDuration:key==='markerDuration'?markerDuration:fallback,write:()=>true}),matchMedia:()=>motion,requestAnimationFrame:fn=>{frames.set(++id,fn);return id;},cancelAnimationFrame:i=>frames.delete(i)});
   vm.runInNewContext(fs.readFileSync('web/map.js','utf8'),{document,window,performance:{now:()=>1000},requestAnimationFrame:window.requestAnimationFrame,cancelAnimationFrame:window.cancelAnimationFrame,threatMapWorld:[['DE','Germany',530,110,'M0,0'],['PL','Poland',550,110,'M0,0']],localStorage:{getItem:()=>null,setItem(){}},setTimeout:(fn,delay)=>{fn.delay=delay;timers.set(++id,fn);return id;},clearTimeout:i=>timers.delete(i)});
   el('map-destination').value='DE';el('map-destination').fire('change');
   const e={location:{country:'PL'},rule:'DROP_INPUT'};
@@ -243,7 +243,7 @@ test('wallboard reserves family slots and DNS under burst, without queue',()=>{
 
 
 test('thermal recency decays on monotonic time, ignores unknown countries and clears on baseline',()=>{
- const {thermalMemory}=require('../web/map.js');const h=thermalMemory(new Set(['SE','PL']));
+ const {thermalMemory}=require('../web/map.js');const h=thermalMemory(new Set(['SE','PL']),60000);
  assert.equal(h.levels(0).size,0);
  h.observe([{location:{country:'SE'}},{location:{country:'XX'}},{}],1000);
  assert.deepEqual([...h.levels(1000)],[['SE',3]]);
@@ -272,5 +272,40 @@ test('arrival shields are restricted to logged drops and blocked IPS actions',()
  const a={time:'2026-12-10T12:00:00Z',direction:'inbound',external_peer:'192.0.2.1',location:{country:'PL'},action:'unknown'};
  h.window.threatMapUpdate([],[],false,[a],[a]);
  const g=h.arcs.children[0];assert.equal(g.children.at(-2).attrs.class,'room-origin');assert.equal(g.children.at(-1).attrs.class,'room-intercept');
- assert.match(g.children.at(-1).children[1].attrs.d,/^M-8 -8/);
+ assert.match(g.children.at(-1).children[1].attrs.d,/^M-8 -8/);assert.equal(g.children.at(-1).attrs.color,'#51d6ff');
+ h.window.threatMapUpdate([],[],false,[{...a,action:'blocked'}],[{...a,action:'blocked'}]);assert.equal(h.arcs.children.at(-1).children.at(-1).attrs.color,'#86dcb0');
+ h.add();assert.equal(h.arcs.children.at(-1).children.at(-1).attrs.color,'#86dcb0');
+});
+
+test('thermal duration defaults to five minutes, scales decay and supports off',()=>{
+ const {thermalMemory}=require('../web/map.js');const h=thermalMemory(new Set(['SE']));const e={location:{country:'SE'}};
+ h.observe([e],1000);assert.equal(h.levels(75999).get('SE'),3);assert.equal(h.levels(76000).get('SE'),2);assert.equal(h.levels(176000).get('SE'),1);assert.equal(h.levels(301000).size,0);
+ const long=thermalMemory(new Set(['SE']),3600000);long.observe([e],1000);assert.equal(long.levels(3600999).get('SE'),1);assert.equal(long.levels(3601000).size,0);
+ const off=thermalMemory(new Set(['SE']),0);off.observe([e],1000);assert.equal(off.levels(1000).size,0);
+});
+test('wallboard heat includes fresh inbound IPS and blocklists, excludes DNS and outbound, and is independent of motion',()=>{
+ const h=mapHarness(true,'300'),de=h.el('map-land').children[0],pl=h.el('map-land').children[1];
+ const a={direction:'inbound',external_peer:'192.0.2.1',location:{country:'DE'},action:'unknown'}, b={...a,location:{country:'PL'}};
+ h.window.threatMapUpdate([],[],true,[a],[a],[b],[b]);assert.equal(de.attrs['data-heat'],undefined);
+ h.motion.matches=true;h.motion.fire('change');
+ h.window.threatMapUpdate([],[],false,[a],[{...a,direction:'outbound'}],[b],[{...b,direction:'internal'}]);assert.equal(de.attrs['data-heat'],undefined);assert.equal(pl.attrs['data-heat'],undefined);
+ h.window.threatMapDNSHit(true);assert.equal(de.attrs['data-heat'],undefined);
+ h.window.threatMapUpdate([],[],false,[a],[a],[b],[b]);assert.equal(de.attrs['data-heat'],3);assert.equal(pl.attrs['data-heat'],3);assert.equal(h.arcs.children.length,0);
+ h.window.threatMapHeatTick(76000);assert.equal(de.attrs['data-heat'],2);h.window.threatMapHeatTick(301000);assert.equal(pl.attrs['data-heat'],undefined);
+});
+
+test('origin marker memory fades independently by country and family, renews and expires',()=>{
+ const {markerMemory}=require('../web/map.js'), m=markerMemory(new Set(['PL','DE']),60000), pl={location:{country:'PL'}};
+ assert.equal(m.opacity('firewall','PL',0),0);
+ m.observe('firewall',[pl],1000);assert.equal(m.opacity('firewall','PL',1000),1);
+ m.observe('ips',[pl],31000);assert.equal(m.opacity('firewall','PL',31000),.5);assert.equal(m.opacity('ips','PL',31000),1);
+ m.observe('firewall',[pl],51000);assert.equal(m.opacity('firewall','PL',51000),1);assert.equal(m.opacity('blocklists','PL',51000),0);
+ m.prune(91000);assert.equal(m.opacity('ips','PL',91000),0);m.clear();assert.equal(m.opacity('firewall','PL',92000),0);
+});
+test('wallboard marker baseline stays invisible, new observations fade and stale clears',()=>{
+ const h=mapHarness(true,'300','60');h.add(1,true);
+ const markers=()=>h.el('map-markers').children;
+ assert.equal(markers()[0].attrs.visibility,'hidden');h.add();assert.equal(markers()[0].attrs.opacity,'1');
+ h.window.threatMapHeatTick(31000);assert.equal(markers()[0].attrs.opacity,'0.5');
+ h.window.threatMapHeatTick(61000);assert.equal(markers()[0].attrs.visibility,'hidden');assert.equal(h.el('map-land').children[1].attrs['data-heat'],3);h.add();h.window.threatMapClearRoomEffects();assert.equal(markers()[0].attrs.visibility,'hidden');
 });

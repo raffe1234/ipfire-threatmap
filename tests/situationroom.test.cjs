@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 raffe1234
 // SPDX-License-Identifier: AGPL-3.0-or-later
 const test=require('node:test'), assert=require('node:assert/strict');
-const {densityTracker,recentRows,totals,coveragePercent}=require('../web/situationroom.js');
+const {densityTracker,recentRows,totals,protectionMix,newProtectionRecord}=require('../web/situationroom.js');
 const {preferences}=require('../web/preferences.js');
 test('density tracks actual changes with bounded decay and hysteresis',()=>{
  const t=densityTracker();assert.equal(t.update(0),'Quiet');assert.equal(t.update(1000,3),'Quiet');assert.equal(t.update(2000,3),'Normal');assert.equal(t.update(3000,40),'High Activity');assert.equal(t.update(12000),'High Activity');assert.equal(t.update(13000),'Quiet');t.reset();assert.equal(t.update(14000),'Quiet');
@@ -13,4 +13,78 @@ test('wallboard feeds omit private addresses and DNS names and keep observed min
 });
 test('room preferences independent and reset isolated',()=>{const m=new Map(),p=preferences({getItem:k=>m.get(k),setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k)},new Set(['SE','US']));p.write('live','destination','SE');p.write('room-live','destination','US');p.write('room-demo','destination','SE');assert.equal(p.read('live','destination',''),'SE');assert.equal(p.read('room-live','destination',''),'US');p.reset('room-live');assert.equal(p.read('room-live','destination',''),'');assert.equal(p.read('room-demo','destination',''),'SE');});
 
-test("wallboard coverage distinguishes missing observations from partial and complete coverage",()=>{assert.equal(coveragePercent(0,3600),null);assert.equal(coveragePercent(undefined,3600),null);assert.equal(coveragePercent(1800,3600),50);assert.equal(coveragePercent(3600,3600),100);assert.equal(coveragePercent(3601,3600),null);assert.equal(coveragePercent(1,0),null);});
+test('session mix excludes receiver counts, handles no records and missing data',()=>{
+ const counts={received:155,matched:57,blocklists:4,ips:36,dns:7};const mix=protectionMix(counts);
+ assert.deepEqual(mix.map(f=>f.family),['matched','blocklists','ips','dns']);assert.equal(mix[0].percent,100*57/104);assert.equal(mix.reduce((n,f)=>n+f.count,0),104);assert.ok(Math.abs(mix.reduce((n,f)=>n+f.percent,0)-100)<1e-10);
+ const empty={matched:0,blocklists:0,ips:0,dns:0};assert.ok(protectionMix(empty).every(f=>f.count===0&&f.percent===null));assert.equal(protectionMix({...empty,dns:1})[0].percent,0);assert.equal(protectionMix({...empty,dns:1})[3].percent,100);
+ assert.ok(protectionMix({...empty,dns:undefined}).every(f=>f.percent===null&&f.count===null));
+});
+test('all protection session deltas reset the clock, but receiver-only changes do not',()=>{
+ const {observationClock}=require('../web/situationroom.js'),c=observationClock(),base={received:100,matched:1,blocklists:2,ips:3,dns:4};
+ assert.equal(newProtectionRecord({...base,received:101},base),false);
+ for(const [i,f] of ['matched','blocklists','ips','dns'].entries()){
+  const next={...base,[f]:base[f]+1};assert.equal(newProtectionRecord(next,base),true);c.update(i*10000,{fresh:newProtectionRecord(next,base)});assert.equal(c.read(i*10000).value,'00:00:00');
+ }
+ assert.equal(newProtectionRecord(base,base),false);c.update(40000,{reset:true,fresh:true});assert.equal(c.read(40000).value,'—');
+});
+test('IPS preview uses actual signature, action and direction, DNS signals distinguish zero and hits',()=>{
+ const d={ips:{events:[{time:'2026-01-01T00:00:00Z',signature:'ET Example signature',action:'blocked',direction:'inbound',source:'192.0.2.1',destination:'192.0.2.2'},{time:'2026-01-01T00:00:01Z',sid:123,action:'unknown',direction:'outbound'}]},dns:{domain_details:false,client_details:false,events:[]}};
+ const ips=recentRows('ips',d,[]);assert.deepEqual(ips[0],[d.ips.events[0].time,'Blocked: ET Example signature',null,'Inbound']);assert.equal(ips[1][1],'Unknown action: SID 123');assert.equal(ips[1][3],'Outbound');assert.doesNotMatch(JSON.stringify(ips),/192\.0\.2/);
+ assert.deepEqual(recentRows('dns',d,[{start:'a',dns:0},{start:'b',dns:2}]).map(r=>r[2]),['zero','hit']);assert.deepEqual(recentRows('dns',d,[]),[]);
+ d.dns.domain_details=true;d.dns.events=[{time:'a',domain:'private.test'}];assert.deepEqual(recentRows('dns',d,[]),[['a','Logged rule hit · details hidden','hit']]);
+});
+
+test('observation clock counts display reception only and clears on reset, pause and loss',()=>{
+ const {observationClock,observationAge}=require('../web/situationroom.js');const c=observationClock();
+ c.update(1000,{reset:true,fresh:true});assert.equal(c.read(5000).value,'—');
+ c.update(6000,{fresh:true});assert.equal(c.read(6000).value,'00:00:00');assert.equal(c.read(3667000).value,'01:01:01');
+ c.update(3668000,{fresh:true});assert.equal(c.read(3668000).value,'00:00:00');
+ c.update(3669000,{paused:true,fresh:true});assert.deepEqual(c.read(3670000),{value:'—',note:'Demo paused'});
+ c.update(3671000);assert.equal(c.read(3672000).value,'—');c.update(3673000,{fresh:true});c.clear('Observation unavailable');assert.equal(c.read(3674000).note,'Observation unavailable');
+ assert.equal(observationAge(1000,2000),'Timestamp ahead of display clock');assert.equal(observationAge(3000,1000),'2s ago');assert.equal(observationAge(3000,NaN),'Not observed');
+});
+test('constellation is bounded and keeps actual recent port counts, including unknown',()=>{
+ const {portNodes,briefingFacts}=require('../web/situationroom.js'),{groups}=require('../web/stats.js');
+ const sample=[...Array(6).fill({protocol:'TCP',port:'443',location:{country:'SE'}}),...Array(3).fill({protocol:'UDP',port:'443'}),{protocol:'ICMP'},...['1','2','3','4','5','6'].map(port=>({protocol:'TCP',port}))];
+ const ports=groups(sample,'port'),nodes=portNodes(ports);assert.equal(nodes.length,5);assert.equal(nodes[0].label,'443');assert.equal(nodes[0].count,9);assert.ok(nodes[0].r>nodes[1].r);assert.ok(nodes.some(n=>n.label==='No port'&&n.count===1));assert.deepEqual(portNodes([]),[]);
+ const d={received:16,events:sample,ips:{events:[]},blocklists:{events:[]}};assert.equal(briefingFacts(d,null,{groups}).find(f=>f.topic==='Port concentration').text,'Port 443: 56% of sample');
+ const tied={...d,events:[{location:{country:'SE'}},{location:{country:'DE'}}]};assert.deepEqual(briefingFacts(tied,null,{groups}),[]);assert.deepEqual(briefingFacts({...d,events:[]},null,{groups}),[]);
+});
+
+test('relative port node sizes remain bounded and separated for equal and unequal counts',()=>{
+ const {portNodes}=require('../web/situationroom.js');const groups=[100,50,10,2,1].map((count,i)=>({key:String(i),label:String(i),known:true,count}));const n=portNodes(groups);
+ assert.equal(n[0].r,30);assert.ok(n[4].r<16);assert.ok(n.every((p,i)=>!i||p.r<n[i-1].r));
+ for(const a of portNodes(groups.map(g=>({...g,count:1})))){assert.ok(a.x-a.r>=0&&a.x+a.r<=240&&a.y-a.r>=0&&a.y+a.r<=184);assert.ok(Math.hypot(a.x-120,a.y-94)>a.r+17);for(const b of portNodes(groups.map(g=>({...g,count:1}))))if(a.key!==b.key)assert.ok(Math.hypot(a.x-b.x,a.y-b.y)>a.r+b.r);}
+});
+test('briefing rotates noteworthy patterns without repeating timestamps or exposing private fields',()=>{
+ const {briefingFacts,briefingRotation}=require('../web/situationroom.js'),stats=require('../web/stats.js');
+ const d={received:12,events:Array.from({length:12},()=>({protocol:'TCP',port:'443',source:'192.0.2.1',location:{country:'SE'}})),ips:{events:Array.from({length:3},()=>({sid:123,action:'blocked',source:'192.0.2.2'}))},blocklists:{events:[]},dns:{events:[{domain:'private.test'}]}};
+ const facts=briefingFacts(d,null,stats),r=briefingRotation();assert.equal(facts.length,3);assert.doesNotMatch(JSON.stringify(facts),/192\.0\.2|private\.test/);
+ assert.deepEqual(Array.from({length:3},()=>r.next(facts)),facts);assert.equal(r.next(facts),null);
+ assert.equal(r.next(facts.map(f=>({...f,scope:f.scope+' changed timestamp'}))),null);
+ d.received=13;assert.equal(r.next(briefingFacts(d,null,stats)),null);assert.equal(r.next([]),null);assert.equal(r.next(facts).topic,'Country concentration');r.clear();assert.equal(r.next(facts).topic,'Country concentration');
+});
+test('briefing detects real bucket changes only with full family-specific observations',()=>{
+ const {briefingFacts}=require('../web/situationroom.js'),stats=require('../web/stats.js'),d={events:[],ips:{events:[]},blocklists:{events:[]}};
+ const activity={requested_seconds:600,buckets:[{start:'2026-01-01T00:00:00Z',observed_seconds:300,protection_observed_seconds:300,dns_observed_seconds:0,matched:4,ips:18,blocklists:0,dns:0},{start:'2026-01-01T00:05:00Z',observed_seconds:300,protection_observed_seconds:300,dns_observed_seconds:300,matched:12,ips:3,blocklists:2,dns:12}]};
+ const facts=briefingFacts(d,activity,stats);assert.deepEqual(facts.map(f=>f.topic),['Firewall activity rise','IPS activity fall']);assert.match(facts[0].scope,/5-min buckets/);
+ activity.buckets[1].observed_seconds=240;assert.deepEqual(briefingFacts(d,activity,stats).map(f=>f.topic),['IPS activity fall']);
+ activity.buckets[1].start='2026-01-01T00:06:00Z';assert.deepEqual(briefingFacts(d,activity,stats),[]);
+});
+test('destination clock uses named IANA zone with DST and never substitutes display time',()=>{
+ const {destinationClock}=require('../web/situationroom.js');const winter=new Date('2026-01-01T12:00:00Z'),summer=new Date('2026-07-01T12:00:00Z');
+ assert.equal(destinationClock('SE').label,'SE · Stockholm');assert.equal(destinationClock('SE').format(winter),'13:00:00');assert.equal(destinationClock('SE').format(summer),'14:00:00');
+ assert.equal(destinationClock('US').label,'US · New York');assert.equal(destinationClock('US').format(winter),'07:00:00');assert.equal(destinationClock('').format(winter),'—');assert.equal(destinationClock('AQ').format(winter),'—');assert.equal(destinationClock('__proto__').format(winter),'—');
+});
+test('briefing interval settings are bounded, room-local and resettable',()=>{
+ const m=new Map(),p=preferences({getItem:k=>m.get(k),setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k)},new Set());assert.equal(p.read('room-live','briefingInterval','10'),'10');assert.equal(p.write('room-live','briefingInterval','30'),true);assert.equal(p.write('room-live','briefingInterval','1'),false);assert.equal(p.read('room-demo','briefingInterval','10'),'10');p.reset('room-live');assert.equal(p.read('room-live','briefingInterval','10'),'10');
+});
+
+test('briefing handles real recurring protection records and storage warnings without invented risk',()=>{
+ const {briefingFacts}=require('../web/situationroom.js'),stats=require('../web/stats.js');
+ const d={events:Array.from({length:3},()=>({rule:'DROP_HOSTILE'})),ips:{events:[{sid:11,action:'blocked',direction:'outbound'},{sid:11,action:'unknown'},{sid:11,action:'unknown'}]},blocklists:{events:[{list:'CIARMY',direction:'outbound'},{list:'CIARMY'},{list:'CIARMY'}]}};
+ const facts=briefingFacts(d,{write_error:true,lost_minutes_since_start:2},stats);
+ assert.deepEqual(facts.map(f=>f.topic),['Storage warning','Storage gap','Hostile-rule matches','Repeated IPS signature','Repeated blocklist matches','Outbound IPS observations','Outbound blocklist observations']);
+ assert.match(facts.find(f=>f.topic==='Repeated IPS signature').scope,/1 marked blocked action/);
+ assert.doesNotMatch(JSON.stringify(facts),/attacks prevented|system safe|risk score/i);
+});

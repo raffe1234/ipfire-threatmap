@@ -34,7 +34,9 @@ test('Settings renders controls, saves per source and does not open event stream
  activity.children[1].value='7d';activity.children[1].handlers.change();rate.children[1].value='hour';rate.children[1].handlers.change();
  assert.equal(p.read('live','activityPeriod','1h'),'7d');assert.equal(p.read('demo','activityPeriod','1h'),'1h');assert.equal(p.read('demo','rateUnit','auto'),'hour');assert.equal(p.read('live','rateUnit','auto'),'auto');
  const interval=el('live-preferences').children[6];assert.equal(interval.children[0],'Period statistics refresh');assert.equal(interval.children[1].value,'300');assert.equal(interval.children[1].children.length,10);interval.children[1].value='15';interval.children[1].handlers.change();assert.equal(p.read('live','statisticsInterval','300'),'15');assert.equal(p.read('demo','statisticsInterval','300'),'300');
- const logo=el('room-live-preferences').children[4];assert.equal(logo.children[0],'IPFire logo');logo.children[1].value='true';logo.children[1].handlers.change();assert.equal(p.read('room-live','showLogo','false'),'true');assert.equal(p.read('room-demo','showLogo','false'),'false');el('reset-room-live').handlers.click();assert.equal(logo.children[1].value,'false');
+ const thermal=el('room-live-preferences').children[5];assert.equal(thermal.children[0],'Thermal memory duration');assert.equal(thermal.children[1].value,'300');thermal.children[1].value='900';thermal.children[1].handlers.change();assert.equal(p.read('room-live','thermalDuration','300'),'900');assert.equal(p.read('room-demo','thermalDuration','300'),'300');
+ const marker=el('room-live-preferences').children[6];assert.equal(marker.children[0],'Origin marker fade duration');marker.children[1].value='30';marker.children[1].handlers.change();assert.equal(p.read('room-live','markerDuration','300'),'30');assert.equal(p.read('room-demo','markerDuration','300'),'300');
+ const logo=el('room-live-preferences').children[4];assert.equal(logo.children[0],'IPFire logo');logo.children[1].value='true';logo.children[1].handlers.change();assert.equal(p.read('room-live','showLogo','false'),'true');assert.equal(p.read('room-demo','showLogo','false'),'false');el('reset-room-live').handlers.click();assert.equal(logo.children[1].value,'false');assert.equal(thermal.children[1].value,'300');assert.equal(marker.children[1].value,'300');
  el('theme').value='light';el('theme').handlers.change();assert.equal(document.documentElement.dataset.theme,'light');
  el('reset-demo').handlers.click();assert.equal(p.read('demo','destination',''),'');assert.equal(p.read('general','theme','dark'),'light');
 });
@@ -84,4 +86,15 @@ test('expanded security sections are source-local, bounded and reset with prefer
 
 test('IPFire wordmark is opt-in, wallboard-local, validated and resettable',()=>{
  const {p}=fixture();assert.equal(p.read('room-live','showLogo','false'),'false');assert.equal(p.write('room-live','showLogo','true'),true);assert.equal(p.read('room-demo','showLogo','false'),'false');assert.equal(p.write('room-live','showLogo','bogus'),false);assert.throws(()=>p.write('live','showLogo','true'));p.reset('room-live');assert.equal(p.read('room-live','showLogo','false'),'false');
+});
+
+test('thermal duration is bounded, independent per wallboard and resets to five minutes',()=>{
+ const {p}=fixture();assert.equal(p.read('room-live','thermalDuration','300'),'300');for(const v of ['0','60','300','900','1800','3600'])assert.equal(p.write('room-live','thermalDuration',v),true);
+ for(const v of ['-1','1','3601','NaN','999999'])assert.equal(p.write('room-live','thermalDuration',v),false);
+ assert.throws(()=>p.write('live','thermalDuration','60'));assert.equal(p.read('room-demo','thermalDuration','300'),'300');p.reset('room-live');assert.equal(p.read('room-live','thermalDuration','300'),'300');
+});
+
+test('origin fade preference is independent of heat, source-local and bounded',()=>{
+ const {p}=fixture();for(const v of ['15','30','60','300','900','1800','3600'])assert.equal(p.write('room-live','markerDuration',v),true);for(const v of ['0','14','3601','NaN'])assert.equal(p.write('room-live','markerDuration',v),false);
+ assert.throws(()=>p.write('live','markerDuration','60'));p.write('room-live','thermalDuration','0');assert.equal(p.read('room-live','markerDuration','300'),'3600');assert.equal(p.read('room-demo','markerDuration','300'),'300');p.reset('room-live');assert.equal(p.read('room-live','markerDuration','300'),'300');
 });

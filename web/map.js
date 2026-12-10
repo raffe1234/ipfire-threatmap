@@ -86,23 +86,42 @@
   }
   function project(lon,lat) {return [(lon+180)*1000/360,(90-lat)*500/180];}
   function validLocation(code) {return typeof code==='string' && /^[A-Z]{2}$/.test(code);}
-  // Visual memory of newly received mapped firewall records, not a time-window
-  // count or geographic risk score. Baselines never seed this memory.
-  function thermalMemory(known){
+  // One monotonic last-observed time per mapped country, across eligible
+  // geographic families. Not a count, severity score or historical replay.
+  function thermalMemory(known,duration=300000){
     const last=new Map();
     function observe(events,now){
+      if(duration<=0)return;
       for(const e of events){const code=e.location?.country;if(known.has(code))last.set(code,now);}
     }
     function levels(now){
       const result=new Map();
       for(const [code,t] of last){
         const age=now-t;
-        if(age<0||age>=60000)last.delete(code);
-        else result.set(code,age<15000?3:age<35000?2:1);
+        if(age<0||age>=duration)last.delete(code);
+        else result.set(code,age<duration/4?3:age<duration*7/12?2:1);
       }
       return result;
     }
     return {observe,levels,clear:()=>last.clear()};
+  }
+  function thermalEvents(firewall,ips,blocklists){return [...firewall,...mapInboundPeers(ips),...mapInboundPeers(blocklists)];}
+  // Last newly observed event per country AND family. A snapshot never seeds
+  // the clock, so old retained records cannot reappear after reconnect.
+  function markerMemory(known,duration){
+    const families=['firewall','ips','blocklists'],last=new Map(families.map(f=>[f,new Map()]));
+    function observe(family,events,now){
+      const times=last.get(family);if(!times)return;
+      for(const e of events){const code=e.location?.country;if(known.has(code))times.set(code,now);}
+    }
+    function opacity(family,code,now){
+      const times=last.get(family),t=times?.get(code),age=now-t;
+      if(!Number.isFinite(age)||age<0||age>=duration){times?.delete(code);return 0;}
+      // Ten discrete levels, avoiding continuous rendering or per-marker timers.
+      return Math.ceil(10*(1-age/duration))/10;
+    }
+    function prune(now){for(const [family,times] of last)for(const code of times.keys())opacity(family,code,now);}
+    return {observe,opacity,prune,clear:()=>{for(const times of last.values())times.clear();}};
   }
   function arrivalKind(e){
     if(e.rule==='IPS')return e.action==='blocked'?'shield':'detection';
@@ -133,7 +152,7 @@
     draw(0);frame=schedule(tick);
     return ()=>{stopped=true;if(frame!==null){cancel(frame);frame=null;}};
   }
-  if(typeof module!=='undefined' && module.exports) {module.exports={freshEvents,curve,project,validLocation,startArcMotion,mapInboundPeers,dnsGeometry,thermalMemory,arrivalKind};return;}
+  if(typeof module!=='undefined' && module.exports) {module.exports={freshEvents,curve,project,validLocation,startArcMotion,mapInboundPeers,dnsGeometry,thermalMemory,thermalEvents,arrivalKind,markerMemory};return;}
   const el=id=>document.getElementById(id);
   const ns='http://www.w3.org/2000/svg';
   const svg=(tag,attrs={})=>{const node=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,String(v));return node;};
@@ -151,17 +170,31 @@
     const option=document.createElement('option');option.value=code;option.textContent=c.name;select.append(option);
   }
   const roomView=document.documentElement.dataset.view==='situationroom';
-  const heat=thermalMemory(shapes), paintedHeat=new Map();
+  const source=document.documentElement.dataset.source, prefs=window.threatMapPreferences();
+  const prefSource=roomView?'room-'+source:source;
+  const heatDuration=roomView?Number(prefs.read(prefSource,'thermalDuration','300')):0;
+  const heat=thermalMemory(shapes,heatDuration*1000), paintedHeat=new Map();
+  const markerRecency=markerMemory(countries,roomView?Number(prefs.read(prefSource,'markerDuration','300'))*1000:0);
+  function renderMarkerOpacity(now){
+    if(!roomView)return;
+    markerRecency.prune(now);
+    for(const node of markers.children){
+      const opacity=String(markerRecency.opacity(node.dataset.family,node.dataset.country,now));
+      if(node.getAttribute('opacity')!==opacity)node.setAttribute('opacity',opacity);
+      const visibility=opacity==='0'?'hidden':'visible';
+      if(node.getAttribute('visibility')!==visibility)node.setAttribute('visibility',visibility);
+    }
+  }
+  function tagMarker(node,family,code){if(roomView){node.dataset.family=family;node.dataset.country=code;}}
   function renderHeat(now){
     if(!roomView)return;
     const levels=heat.levels(now);
     for(const code of paintedHeat.keys())if(!levels.has(code))shapes.get(code).removeAttribute('data-heat');
     for(const [code,level] of levels)if(paintedHeat.get(code)!==level)shapes.get(code).setAttribute('data-heat',level);
     paintedHeat.clear();for(const [code,level] of levels)paintedHeat.set(code,level);
+    renderMarkerOpacity(now);
   }
-  function clearHeat(){heat.clear();renderHeat(0);}
-  const source=document.documentElement.dataset.source, prefs=window.threatMapPreferences();
-  const prefSource=roomView?'room-'+source:source;
+  function clearHeat(){heat.clear();markerRecency.clear();renderHeat(0);}
   const read=k=>prefs.read(prefSource,k,'');
   const save=(k,v)=>prefs.write(prefSource,k,v);
   const saved=read('destination');if(countries.has(saved))select.value=saved;
@@ -184,14 +217,15 @@
     for(const e of events){const c=e.location?.country;if(!validLocation(c)||!countries.has(c)){unmapped++;continue}const item=counts.get(c)||{count:0,rule:e.rule};item.count++;counts.set(c,item);}
     for(const [code,shape] of shapes){shape.classList.toggle('country-active',!roomView&&counts.has(code));}
     markers.replaceChildren();
-    for(const [code,item] of counts){const c=countries.get(code),[x,y]=c.point;const dot=svg('circle',{cx:x,cy:y,r:Math.min(7,2.2+Math.sqrt(item.count)),fill:colors[item.rule]||'#ff4569',class:'source-dot'});const title=svg('title');title.textContent=`${c.name}: ${item.count} recent blocked packets`;dot.append(title);markers.append(dot);}
+    for(const [code,item] of counts){const c=countries.get(code),[x,y]=c.point;const dot=svg('circle',{cx:x,cy:y,r:Math.min(7,2.2+Math.sqrt(item.count)),fill:colors[item.rule]||'#ff4569',class:'source-dot'});const title=svg('title');title.textContent=`${c.name}: ${item.count} recent blocked packets`;dot.append(title);tagMarker(dot,'firewall',code);markers.append(dot);}
     const ipsCounts=new Map();let mappedIPS=0;
     for(const e of mapInboundPeers(ips)){const c=e.location.country;if(!countries.has(c))continue;ipsCounts.set(c,(ipsCounts.get(c)||0)+1);mappedIPS++;}
-    for(const [code,n] of ipsCounts){const c=countries.get(code),[x,y]=c.point;const offset=counts.has(code)?7:0;const side=Math.min(9,4+Math.sqrt(n));const dot=svg('rect',{x:Math.min(1000-side,Math.max(0,x+offset-side/2)),y:Math.min(500-side,Math.max(0,y-side/2)),width:side,height:side,fill:colors.IPS,stroke:'#fff','stroke-width':.5});const title=svg('title');title.textContent=`${c.name}: ${n} recent inbound IPS alerts`;dot.append(title);markers.append(dot);}
+    for(const [code,n] of ipsCounts){const c=countries.get(code),[x,y]=c.point;const offset=counts.has(code)?7:0;const side=Math.min(9,4+Math.sqrt(n));const dot=svg('rect',{x:Math.min(1000-side,Math.max(0,x+offset-side/2)),y:Math.min(500-side,Math.max(0,y-side/2)),width:side,height:side,fill:colors.IPS,stroke:'#fff','stroke-width':.5});const title=svg('title');title.textContent=`${c.name}: ${n} recent inbound IPS alerts`;dot.append(title);tagMarker(dot,'ips',code);markers.append(dot);}
     const blocklistCounts=new Map();let mappedBlocklists=0;
     for(const e of mapInboundPeers(blocklists)){const c=e.location.country;if(!countries.has(c))continue;blocklistCounts.set(c,(blocklistCounts.get(c)||0)+1);mappedBlocklists++;}
-    for(const [code,n] of blocklistCounts){const c=countries.get(code),[x,y]=c.point;const offset=counts.has(code)||ipsCounts.has(code)?-9:0;const side=Math.min(7,3+Math.sqrt(n)),cx=Math.min(1000-side,Math.max(side,x+offset)),cy=Math.min(500-side,Math.max(side,y));const dot=svg('path',{d:`M${cx} ${cy-side}L${cx+side} ${cy} ${cx} ${cy+side} ${cx-side} ${cy}Z`,fill:colors.BLOCKLIST,stroke:'#fff','stroke-width':.5});const title=svg('title');title.textContent=`${c.name}: ${n} recent inbound blocklist drops`;dot.append(title);markers.append(dot);}
-    note.textContent=(destination()?'Geographic arcs show new mapped events; markers show the recent snapshot. ':(roomView?'Choose a destination country in Settings → Situation Room to enable arcs. ':'Choose a destination country to enable arcs. '))+`${counts.size} mapped countries · ${unmapped} of ${events.length} recent packets not mapped. IPS: ${mappedIPS} of ${ips.length} recent alerts mapped (inbound only). Blocklists: ${mappedBlocklists} of ${blocklists.length} recent drops mapped (inbound only).`;
+    for(const [code,n] of blocklistCounts){const c=countries.get(code),[x,y]=c.point;const offset=counts.has(code)||ipsCounts.has(code)?-9:0;const side=Math.min(7,3+Math.sqrt(n)),cx=Math.min(1000-side,Math.max(side,x+offset)),cy=Math.min(500-side,Math.max(side,y));const dot=svg('path',{d:`M${cx} ${cy-side}L${cx+side} ${cy} ${cx} ${cy+side} ${cx-side} ${cy}Z`,fill:colors.BLOCKLIST,stroke:'#fff','stroke-width':.5});const title=svg('title');title.textContent=`${c.name}: ${n} recent inbound blocklist drops`;dot.append(title);tagMarker(dot,'blocklists',code);markers.append(dot);}
+    if(roomView)renderMarkerOpacity(performance.now());
+    note.textContent=(destination()?(roomView?'Arcs and fading origin markers: newly observed mapped records. ':'Geographic arcs show new mapped events; markers show the recent snapshot. '):(roomView?'Choose a destination country in Settings → Situation Room to enable arcs. ':'Choose a destination country to enable arcs. '))+`${counts.size} mapped countries · ${unmapped} of ${events.length} recent packets not mapped. IPS: ${mappedIPS} of ${ips.length} recent alerts mapped (inbound only). Blocklists: ${mappedBlocklists} of ${blocklists.length} recent drops mapped (inbound only).`;
   }
   function trackArc(group,path,glow,dot,arrival,duration=1800,lifetime=LIFETIME,dnsWall=null){
     arcs.append(group);
@@ -221,7 +255,8 @@
     if(e.rule==='IPS'||e.rule==='BLOCKLIST'){const title=svg('title');title.textContent=e.rule==='IPS'?'Inbound IPS alert':'Inbound blocklist drop';group.append(title);}
     const glow=svg('path',{d,stroke:color,class:'event-glow'}),path=svg('path',{d,stroke:color,class:'event-arc'});
     const dot=e.rule==='IPS'?svg('rect',{width:6.6,height:6.6,fill:color,class:'travel-dot'}):e.rule==='BLOCKLIST'?svg('path',{d:'M0 -4L4 0 0 4 -4 0Z',fill:color,class:'travel-dot'}):svg('circle',{r:3.3,fill:color,class:'travel-dot'});
-    const arrival=roomView?roomGlyph(b,color,arrivalKind(e),'room-intercept'):svg('circle',{cx:b[0],cy:b[1],r:9,stroke:color,class:'event-arrival'});
+    const kind=arrivalKind(e);
+    const arrival=roomView?roomGlyph(b,kind==='shield'?'#86dcb0':color,kind,'room-intercept'):svg('circle',{cx:b[0],cy:b[1],r:9,stroke:color,class:'event-arrival'});
     group.append(glow,path,dot);
     if(roomView)group.append(roomGlyph(a,color,family,'room-origin'));
     group.append(arrival);
@@ -252,7 +287,12 @@
     renderMarkers(current,currentIPS,currentBlocklists);
     if(reset){clearArcs();clearHeat();}
     else if(roomView&&previous!==null&&!document.hidden){
-      const now=performance.now();heat.observe(fresh??freshEvents(previous,current),now);renderHeat(now);
+      const now=performance.now(),newFirewall=fresh??freshEvents(previous,current);
+      heat.observe(thermalEvents(newFirewall,freshIPS,freshBlocklists),now);
+      markerRecency.observe('firewall',newFirewall,now);
+      markerRecency.observe('ips',mapInboundPeers(freshIPS),now);
+      markerRecency.observe('blocklists',mapInboundPeers(freshBlocklists),now);
+      renderHeat(now);
     }
     if(!reset && previous!==null && animate.checked && !motion.matches && !document.hidden && destination()){
       const additions=[...(fresh??freshEvents(previous,current)),...mapInboundPeers(freshIPS).filter(e=>countries.has(e.location.country)).map(e=>({...e,rule:'IPS'})),...mapInboundPeers(freshBlocklists).filter(e=>countries.has(e.location.country)).map(e=>({...e,rule:'BLOCKLIST'}))].sort((a,b)=>Date.parse(a.time)-Date.parse(b.time));

@@ -2,6 +2,18 @@
 
 Development patch numbers are milestones, not semantic versions or published release tags.
 
+## Patch 010d.1.2 — Wow Instruments
+
+- Add independent Situation Room thermal memory duration preferences (off, 1, 5, 15, 30 or 60 minutes; 5 minutes default). Newly received mapped inbound firewall, IPS and blocklist records share one bounded recency indicator per country; DNS, unknown and outbound peers are excluded. No replay or inferred risk.
+- Add a monotonic observation clock for new firewall drops received by this display; startup, reconnect, hidden/stale transport and paused Demo do not invent elapsed time. Remote receipt timestamps ahead of the display clock are explicitly identified; the application does not synchronize clocks.
+- Replace the wallboard port bars with a bounded five-node constellation using the same recent firewall group counts (including no-port/unknown), plus a deterministic country/port briefing refreshed at most once per 15 seconds outside baselines. No new data requests, dependencies or schema changes.
+
+- Refine after the first TV trial (same milestone): fade source markers per country and family using the selected thermal duration (five-minute marker fade when heat is off), enlarge relative port node and text differences, stabilize the observation clock below its panel heading, and give local facts a dedicated briefing instrument with optional timed heads-up presentation. No new transport or external news.
+
+- Further TV refinement: show destination civil time in a named representative IANA zone with automatic DST and explicit unavailable state, retain UTC; consolidate session/coverage labels and use the actual free wallboard space for the undistorted world map. Move verbose map diagnostics into Map details and use a compact lower map key. Briefing now highlights meaningful retained-sample patterns and fully observed bucket changes instead of latest-record rotation. No new data paths.
+
+- Third TV refinement: clock resets on new records from any of the four protection families; separate per-room origin marker fade preference; green drop/blocked-action arrival shields, actual IPS signature and direction in recent rows, and distinct DNS zero/hit colors. Replace redundant coverage rings with session record shares (not unique attacks), retaining per-family observed-minute coverage in activity cards.
+
 ## Patch 010d.1.1 — Wow Foundation
 
 - Refine the Situation Room map with local cartographic gradients, ocean and Antarctica labels, and a bounded 60-second thermal recency indicator for newly observed mapped firewall drops. Heat indicates recency, not risk or an exact period count; initial and reconnect snapshots never seed heat.
