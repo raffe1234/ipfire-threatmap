@@ -22,7 +22,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
     && location --version \
     && rm -rf /var/lib/apt/lists/*
 COPY go.mod *.go ./
-COPY web/situationroom.html web/situationroom.js web/situationroom.css web/index.html web/world-data.js web/map.js web/live.js web/stats.js web/history.js web/ips.js web/blocklists.js web/dns.js web/activity.js web/overview.js web/settings.html web/preferences.js web/settings.js web/theme.css ./web/
+COPY web/ipfire-logo-inverted.svg web/situationroom.html web/situationroom.js web/situationroom.css web/index.html web/world-data.js web/map.js web/live.js web/stats.js web/history.js web/ips.js web/blocklists.js web/dns.js web/activity.js web/overview.js web/settings.html web/preferences.js web/settings.js web/theme.css ./web/
 COPY LICENSE README.md CHANGELOG.md Dockerfile compose.yaml .dockerignore .gitignore ./
 COPY docs/DEVELOPMENT.md docs/MAP-DATA.md docs/LICENSES.md docs/MIT-THROUGH-007.txt docs/HISTORY.md ./docs/
 COPY tests/situationroom.test.cjs tests/live.test.cjs tests/map.test.cjs tests/stats.test.cjs tests/preferences.test.cjs tests/activity.test.cjs tests/history.test.cjs tests/ips.test.cjs tests/blocklists.test.cjs tests/dns.test.cjs tests/overview.test.cjs ./tests/

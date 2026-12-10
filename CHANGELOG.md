@@ -2,6 +2,11 @@
 
 Development patch numbers are milestones, not semantic versions or published release tags.
 
+## Patch 010d.1
+
+- Introduce the Command Center wallboard composition: IPFire | Situation Room branding, five horizontal activity instruments, unobstructed map, independent observation and ranking panels, and four recent feeds. Keep settings and source navigation outside the passive display.
+- Refine the local dark blue palette and map detail. Preserve source-specific counts, coverage, privacy, event colors, motion and existing transport. No API, schema or dependency changes other than the reported development patch number. Add the optional, unmodified IPFire inverted wordmark from the supplied official branding assets; text-only is the default, with separate Live and Demo wallboard preferences. Public redistribution rights remain to be confirmed.
+
 ## Patch 010d
 
 - Add a map-first Situation Room wallboard with explicit source links, five activity metrics, recent country/port rankings, source status, four compact privacy-conscious feeds, and local/UTC clocks. Reuse existing activity, map and transport; no schema or dependency changes.

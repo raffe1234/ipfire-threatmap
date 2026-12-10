@@ -20,6 +20,10 @@
     function reset(){for(const b of bins){b.second=-1;b.count=0;}mode='Normal';}
     return {update,reset};
   }
+  function coveragePercent(observed,requested){
+    if(!Number.isFinite(observed)||!Number.isFinite(requested)||observed<=0||requested<=0||observed>requested)return null;
+    return 100*observed/requested;
+  }
   function recentRows(f,d,minutes){
     if(f==='dns'){
       // Wallboard deliberately omits domain/client strings even if enabled.
@@ -34,14 +38,20 @@
       return [e.time,text];
     });
   }
-  if(typeof module!=='undefined'&&module.exports){module.exports={densityTracker,recentRows,totals};return;}
+  if(typeof module!=='undefined'&&module.exports){module.exports={densityTracker,recentRows,totals,coveragePercent};return;}
   const el=id=>document.getElementById(id),source=document.documentElement.dataset.source;
   const tracker=densityTracker(),motion=window.matchMedia('(prefers-reduced-motion: reduce)');
   let latest=null,minutes=[],activityAvailable=false,stop=null,clockTimer=null,stopped=false,baseline=true,lastRanks=0,rankDirty=false;
   const lastPulse={},deltaTimers={},pendingDelta={},rendered=new Map();let previousActivity=null;
   const fmt=n=>n.toLocaleString(), clock=(d,utc=false)=>d.toLocaleTimeString(undefined,{hourCycle:'h23',...(utc?{timeZone:'UTC'}:{})});
   const write=(id,value)=>{const n=el(id);if(n.textContent!==String(value))n.textContent=value;};
-  const period=window.threatMapPreferences().read('room-'+source,'activityPeriod','1h');
+  const prefs=window.threatMapPreferences(), room='room-'+source;
+  if(prefs.read(room,'showLogo','false')==='true'){
+    const logo=el('brand-logo'),text=el('brand-text'),brand=el('brand-name');
+    logo.addEventListener('load',()=>{text.hidden=true;logo.hidden=false;brand.classList.add('with-logo');},{once:true});
+    logo.src='/assets/ipfire-logo-inverted.svg';
+  }
+  const period=prefs.read(room,'activityPeriod','1h');
   write('sr-period','Activity: '+({'1h':'Last hour','24h':'Last 24 hours','7d':'Last 7 days'})[period]);
   function mode(now,count=0){const value=tracker.update(now,count);document.documentElement.dataset.density=value;write('sr-density',canPulse()?'Map animation: '+value+(value==='High Activity'?' · limited':'')+' · selected events':'Map animation: Off');}
   function updateAge(){
@@ -97,7 +107,15 @@
     document.documentElement.classList.remove('snapshot-stale');
   }
   function status(s){write('sr-transport',s);const stale=/unreachable|reconnecting|invalid|unavailable|retrying|hidden/i.test(s);document.documentElement.classList.toggle('snapshot-stale',stale);if(stale){clearEffects();baseline=true;}}
+  function renderCoverage(d){
+    for(const [id,field] of [["receiver","observed_seconds"],["protection","protection_observed_seconds"],["dns","dns_observed_seconds"]]){
+      const meter=el("coverage-"+id),value=coveragePercent(d?.[field],d?.requested_seconds);
+      meter.hidden=value===null;meter.value=value??0;
+      write("coverage-"+id+"-value",value===null?"—":value.toLocaleString(undefined,{maximumFractionDigits:1})+"%");
+    }
+  }
   window.threatMapOverview={activity(d){
+    renderCoverage(d);
     if(d&&previousActivity&&canPulse())for(const f of fields){const coverage=f==='dns'?'dns_observed_seconds':f==='ips'||f==='blocklists'?'protection_observed_seconds':'observed_seconds';if(d[coverage]&&previousActivity[coverage]&&d[f]!==previousActivity[f]){const card=el('metric-'+f);card.classList.remove('period-change');void card.offsetWidth;card.classList.add('period-change');}}
     previousActivity=d;minutes=d?.dns_recent||[];activityAvailable=Boolean(d);rows('dns');write('sr-storage','Activity storage: '+(!d?'Unavailable':d.write_error?'Write error':d.lost_minutes_since_start?'Minutes not saved':d.persistent?'Persistent':'Memory only'));}};
   function start(){if(stopped||document.hidden||stop)return;baseline=true;tick();clockTimer=setInterval(tick,1000);stop=window.threatMapLive({EventSource:window.EventSource,fetch:window.fetch.bind(window),schedule:setTimeout,cancel:clearTimeout,apply,status,sourceName:source});}

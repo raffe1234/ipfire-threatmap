@@ -34,6 +34,7 @@ test('Settings renders controls, saves per source and does not open event stream
  activity.children[1].value='7d';activity.children[1].handlers.change();rate.children[1].value='hour';rate.children[1].handlers.change();
  assert.equal(p.read('live','activityPeriod','1h'),'7d');assert.equal(p.read('demo','activityPeriod','1h'),'1h');assert.equal(p.read('demo','rateUnit','auto'),'hour');assert.equal(p.read('live','rateUnit','auto'),'auto');
  const interval=el('live-preferences').children[6];assert.equal(interval.children[0],'Period statistics refresh');assert.equal(interval.children[1].value,'300');assert.equal(interval.children[1].children.length,10);interval.children[1].value='15';interval.children[1].handlers.change();assert.equal(p.read('live','statisticsInterval','300'),'15');assert.equal(p.read('demo','statisticsInterval','300'),'300');
+ const logo=el('room-live-preferences').children[4];assert.equal(logo.children[0],'IPFire logo');logo.children[1].value='true';logo.children[1].handlers.change();assert.equal(p.read('room-live','showLogo','false'),'true');assert.equal(p.read('room-demo','showLogo','false'),'false');el('reset-room-live').handlers.click();assert.equal(logo.children[1].value,'false');
  el('theme').value='light';el('theme').handlers.change();assert.equal(document.documentElement.dataset.theme,'light');
  el('reset-demo').handlers.click();assert.equal(p.read('demo','destination',''),'');assert.equal(p.read('general','theme','dark'),'light');
 });
@@ -79,4 +80,8 @@ test('statistics refresh preference validates and resets by source',()=>{
 
 test('expanded security sections are source-local, bounded and reset with preferences',()=>{
  const {p}=fixture();assert.equal(p.write('live','overviewExpanded','15'),true);assert.equal(p.write('demo','overviewExpanded','2'),true);assert.equal(p.write('live','overviewExpanded','16'),false);assert.equal(p.write('live','overviewExpanded','-1'),false);p.reset('live');assert.equal(p.read('live','overviewExpanded','0'),'0');assert.equal(p.read('demo','overviewExpanded','0'),'2');
+});
+
+test('IPFire wordmark is opt-in, wallboard-local, validated and resettable',()=>{
+ const {p}=fixture();assert.equal(p.read('room-live','showLogo','false'),'false');assert.equal(p.write('room-live','showLogo','true'),true);assert.equal(p.read('room-demo','showLogo','false'),'false');assert.equal(p.write('room-live','showLogo','bogus'),false);assert.throws(()=>p.write('live','showLogo','true'));p.reset('room-live');assert.equal(p.read('room-live','showLogo','false'),'false');
 });

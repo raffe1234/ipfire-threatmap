@@ -83,7 +83,7 @@ func TestApplicationRouteIsolation(t *testing.T) {
 	}
 	for _, view := range []string{"live", "demo", "settings", "situationroom", "bad"} {
 		w := get("/?view=" + view)
-		if w.Code != 200 || !strings.Contains(w.Body.String(), "<nav") {
+		if w.Code != 200 || strings.Contains(w.Body.String(), "<nav") != (view != "situationroom") {
 			t.Fatal(view, w.Code)
 		}
 		if view == "demo" && !strings.Contains(w.Body.String(), `data-source="demo"`) {
@@ -222,6 +222,9 @@ func TestSituationRoomSources(t *testing.T) {
 			}
 			if !strings.Contains(body, `data-source="`+tc.source+`"`) || !strings.Contains(body, "/assets/situationroom.js") {
 				t.Fatal("wrong wallboard source")
+			}
+			if strings.Contains(body, "<nav") || !strings.Contains(body, `id="brand-text">IPFire</span>`) || !strings.Contains(body, `<h1>Situation Room</h1>`) {
+				t.Fatal("wallboard branding or navigation regression")
 			}
 			if tc.source == "demo" && !strings.Contains(body, "DEMO · Simulated traffic") {
 				t.Fatal("missing Demo mark")

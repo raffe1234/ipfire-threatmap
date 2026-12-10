@@ -10,6 +10,7 @@ Docker builds package a snapshot of the project's source files, tests, build fil
 
 ## Third-party components
 
+- IPFire inverted wordmark (`web/ipfire-logo-inverted.svg`): IPFire Project branding asset, unmodified, from https://www.ipfire.org/docs/press/branding. Not relicensed under AGPL. Optional display for development evaluation; confirm redistribution permission before public release or publication of this asset. The project is independent, not an official IPFire product.
 - IPFire Location data: CC BY-SA 4.0, IPFire Project (https://location.ipfire.org/). The data license is unchanged. The database is fetched separately at runtime.
 - libloc: LGPL-2.1-or-later, IPFire Project. The native container dynamically links the shared library; Debian package license notices are retained. The source and packaging information are available through https://www.ipfire.org/location/install.
 - Natural Earth map geometry: public domain; see [MAP-DATA.md](MAP-DATA.md). This data retains its original status.

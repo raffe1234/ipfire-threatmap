@@ -152,7 +152,6 @@ func applicationRoutes(mux *http.ServeMux, live, demo *store, liveHub, demoHub *
 			}
 			if (source == "live" && live != nil) || (source == "demo" && demo != nil) {
 				html := strings.Replace(string(situationRoomPage), `data-source="live"`, `data-source="`+source+`"`, 1)
-				html = strings.Replace(html, "<!-- navigation -->", nav, 1)
 				if source == "demo" {
 					html = strings.Replace(html, "LIVE · Logged traffic", "DEMO · Simulated traffic", 1)
 					html = strings.Replace(html, `id="demo-map-mark" class="demo-mark" hidden`, `id="demo-map-mark" class="demo-mark"`, 1)
