@@ -68,9 +68,6 @@
 .thermal-samples{display:inline-flex;gap:2px;flex:none}.thermal-samples i{width:.65rem;height:.65rem;background:var(--heat-old)}.thermal-samples i:nth-child(2){background:var(--heat-mid)}.thermal-samples i:nth-child(3){background:var(--heat-new)}
 #map-motion-layer .event-glow{stroke-width:7;opacity:.22}
 #map-motion-layer .event-arc{stroke-width:2.1}
-.glyph-halo{fill:none;stroke:currentColor;stroke-width:.8;opacity:.5}
-.glyph-outline{fill:#091b2b;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-.room-intercept{opacity:0}.room-intercept.arrived{opacity:1}
 .room-origin .glyph-outline{stroke-width:1.6}
 [data-density="High Activity"] .glyph-halo,[data-density="High Activity"] #map-motion-layer .event-glow{display:none}
 @media (min-width:1251px) and (min-aspect-ratio:4/3){.map-canvas{width:min(100%,calc(max(14rem,100vh - 39rem)*2))}.wall-header:has(.with-logo)~.wall-main .map-canvas{width:min(100%,calc(max(14rem,100vh - 42rem)*2))}}

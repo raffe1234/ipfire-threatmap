@@ -215,7 +215,7 @@
   const thermalDuration=Number(prefs.read(room,'thermalDuration','300'));
   const briefingInterval=1000*Number(prefs.read(room,'briefingInterval','10'));
   const markerDuration=Number(prefs.read(room,'markerDuration','300'));
-  write('marker-description',`Origin fade: ${markerDuration<60?markerDuration+' s':markerDuration/60+' min'} · new observations`);
+  write('marker-description',`Inbound origin fade: ${markerDuration<60?markerDuration+' s':markerDuration/60+' min'} · new observations`);
   write('thermal-description',thermalDuration===0?'Thermal memory: Off':`Heat: ${thermalDuration/60} min · mapped inbound firewall, IPS & blocklists · recency, not risk`);
   if(thermalDuration===0)el('thermal-description').previousElementSibling.hidden=true;
   const period=prefs.read(room,'activityPeriod','1h');

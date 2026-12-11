@@ -349,3 +349,68 @@ test('solar layer uses existing clock, respects modes and hidden state, and surv
  }
  assert.equal(mapHarness().window.threatMapSolarTick,undefined);
 });
+
+test('mapped peers require a classified direction, external peer and country; inbound subset is unchanged',()=>{
+ const {mapPeers,mapInboundPeers}=require('../web/map.js');
+ const a={direction:'outbound',external_peer:'192.0.2.1',location:{country:'PL'}},b={...a,direction:'inbound'};
+ const events=[a,b,{...a,direction:'internal'},{...a,direction:'unknown'},{...a,external_peer:''},{...a,location:null},{...a,location:{country:'pl'}}];
+ assert.deepEqual(mapPeers(events),[a,b]);assert.deepEqual(mapPeers(events,'outbound'),[a]);assert.deepEqual(mapInboundPeers(events),[b]);
+});
+
+test('outbound arrow follows the tangent and stops at the requested fraction, without revealing the rest of the trace',()=>{
+ const node=()=>({attrs:{},setAttribute(k,v){this.attrs[k]=v;}}),path=Object.assign(node(),{getTotalLength:()=>100,getPointAtLength:d=>({x:100-d,y:20})}),glow=node(),dot=node();
+ let frame,arrivals=0;
+ startArcMotion(path,glow,dot,fn=>{frame=fn;return 1;},()=>{},()=>arrivals++,1000,undefined,true,.25);
+ assert.equal(dot.attrs.transform,'translate(100 20) rotate(180)');frame(0);frame(500);
+ assert.equal(path.attrs['stroke-dashoffset'],'87.5');assert.equal(dot.attrs.transform,'translate(87.5 20) rotate(180)');
+ frame(1000);assert.equal(path.attrs['stroke-dashoffset'],'75');assert.equal(glow.attrs['stroke-dashoffset'],'75');assert.equal(dot.attrs.transform,'translate(75 20) rotate(180)');assert.equal(arrivals,1);
+});
+
+test('both map views show outbound direction and correct stop or detection, without inbound markers or heat',()=>{
+ const a={direction:'outbound',external_peer:'192.0.2.1',location:{country:'PL'},time:'2026-12-11T08:00:00Z',action:'unknown'};
+ for(const room of [false,true]){
+  const h=mapHarness(room),blocked={...a,action:'blocked'};
+  h.window.threatMapUpdate([],[],true,[a],[a],[a],[a]);assert.equal(h.arcs.children.length,0);
+  h.window.threatMapUpdate([],[],false,[a,blocked],[a,blocked],[a],[a]);
+  assert.equal(h.arcs.children.length,3);assert.equal(h.el('map-markers').children.length,0);assert.equal(h.el('map-land').children[1].attrs['data-heat'],undefined);
+  assert.match(h.el('map-note').textContent,/IPS: 0 inbound \/ 2 outbound mapped/);
+  for(const g of h.arcs.children){
+   assert.equal(g.dataset.direction,'outbound');const find=c=>g.children.find(n=>n.attrs.class===c);
+   assert.match(find('event-arc').attrs.d,/^M530,110.*550,110$/);
+   assert.ok(find('outbound-arrow'));assert.equal(Boolean(find('outbound-guide')),g.children[0].textContent.includes('drop')||g.children[0].textContent.includes('blocked action'));
+   const arrival=find('room-intercept'),blocked=Boolean(find('outbound-guide'));
+   assert.equal(arrival.attrs.color,blocked?'#86dcb0':'#51d6ff');assert.equal(arrival.attrs.transform,`translate(${blocked?25:100} 10)`);
+  }
+  // Run the frame scheduler at start and arrival, then verify the solid trace.
+  for(const [id,fn] of [...h.frames]){h.frames.delete(id);fn(0);}
+  for(const [id,fn] of [...h.frames]){h.frames.delete(id);fn(2500);}
+  for(const g of h.arcs.children){const path=g.children.find(n=>n.attrs.class==='event-arc');assert.equal(path.attrs['stroke-dashoffset'],g.children.some(n=>n.attrs.class==='outbound-guide')?'75':'0');assert.ok(g.classList.contains('outbound-arrived'));assert.ok(g.children.at(-1).classList.contains('arrived'));}
+  h.window.threatMapUpdate([],[],true,[a],[a]);assert.equal(h.arcs.children.length,0);assert.equal(h.timers.size,0);
+ }
+});
+
+test('outbound effects exclude invalid geography and respect same-country, motion, destination and visibility lifecycle',()=>{
+ const a={direction:'outbound',external_peer:'192.0.2.1',location:{country:'DE'},action:'blocked'},h=mapHarness(true);
+ h.add(0,true);
+ const send=events=>h.window.threatMapUpdate([],[],false,events,events);
+ send([{...a,direction:'internal'},{...a,direction:'unknown'},{...a,location:{country:'XX'}},{...a,external_peer:''}]);assert.equal(h.arcs.children.length,0);
+ send([a]);assert.match(h.arcs.children[0].children.find(n=>n.attrs.class==='event-arc').attrs.d,/^M530,110C.*530,110$/);
+ h.motion.matches=true;h.motion.fire('change');send([a]);assert.equal(h.arcs.children.length,0);
+ h.motion.matches=false;h.motion.fire('change');h.el('map-animate').checked=false;h.el('map-animate').fire('change');send([a]);assert.equal(h.arcs.children.length,0);
+ h.el('map-animate').checked=true;h.el('map-animate').fire('change');h.el('map-destination').value='';h.el('map-destination').fire('change');send([a]);assert.equal(h.arcs.children.length,0);
+ h.el('map-destination').value='DE';h.el('map-destination').fire('change');send([a]);assert.equal(h.arcs.children.length,1);
+ h.document.hidden=true;h.document.fire('visibilitychange');send([a]);assert.equal(h.arcs.children.length,0);assert.equal(h.frames.size,0);assert.equal(h.timers.size,0);
+ h.document.hidden=false;h.window.threatMapUpdate([],[],true,[a],[a]);assert.equal(h.arcs.children.length,0);send([a]);assert.equal(h.arcs.children.length,1);
+ h.window.threatMapClearRoomEffects();assert.equal(h.arcs.children.length,0);
+});
+
+test('inbound and outbound share family and global limits, reserving room for DNS',()=>{
+ const a={direction:'outbound',external_peer:'192.0.2.1',location:{country:'PL'},action:'blocked'},b={...a,direction:'inbound'},mixed=Array.from({length:100},(_,i)=>i%2?a:b);
+ for(const room of [false,true]){
+  const h=mapHarness(room),e={location:{country:'PL'},rule:'DROP_INPUT'};h.add(0,true);
+  h.window.threatMapUpdate([e],Array(100).fill(e),false,mixed,mixed,mixed,mixed);
+  assert.equal(h.arcs.children.length,room?18:20);assert.equal(h.frames.size,h.arcs.children.length);
+  if(room){for(const family of ['firewall','ips','blocklists'])assert.equal(h.arcs.children.filter(g=>g.dataset.family===family).length,6);h.window.threatMapDNSHit(true);assert.equal(h.arcs.children.length,19);}
+  h.window.fire('pagehide');assert.equal(h.arcs.children.length,0);assert.equal(h.frames.size,0);assert.equal(h.timers.size,0);
+ }
+});

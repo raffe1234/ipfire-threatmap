@@ -2,6 +2,10 @@
 
 Development patch numbers are milestones, not semantic versions or published release tags.
 
+## Patch 010d.1.4 — Outbound Interception
+
+- Animate newly observed mapped outbound IPS alerts and blocklist drops from the selected display anchor in both analysis and Situation Room maps. Directional double chevrons distinguish outbound events; logged drops and blocked IPS actions stop near the anchor with a green shield and a dashed symbolic peer guide. Unknown IPS actions use a detection glyph, not a confirmed stop. Inbound-only thermal memory and retained origin markers, shared arc limits, motion preferences and source isolation remain unchanged. No new transport, schema or dependency.
+
 ## Patch 010d.1.3 — Living Earth: Day & Night
 
 - Add a Situation Room-only geometric day/night horizon based on the display clock in UTC. Independent Live/Demo preferences: Off, Terminator only and Subtle shading (default). The fixed SVG layer follows map zoom and fullscreen, stays below event symbols, and updates at most once per UTC minute using the existing visible-view clock. No transition animation, replay, weather inference, external service, extra timer, request, schema or dependency.
