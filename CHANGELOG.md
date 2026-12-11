@@ -2,6 +2,10 @@
 
 Development patch numbers are milestones, not semantic versions or published release tags.
 
+## Patch 010d.1.3 — Living Earth: Day & Night
+
+- Add a Situation Room-only geometric day/night horizon based on the display clock in UTC. Independent Live/Demo preferences: Off, Terminator only and Subtle shading (default). The fixed SVG layer follows map zoom and fullscreen, stays below event symbols, and updates at most once per UTC minute using the existing visible-view clock. No transition animation, replay, weather inference, external service, extra timer, request, schema or dependency.
+
 ## Patch 010d.1.2 — Wow Instruments
 
 - Add independent Situation Room thermal memory duration preferences (off, 1, 5, 15, 30 or 60 minutes; 5 minutes default). Newly received mapped inbound firewall, IPS and blocklist records share one bounded recency indicator per country; DNS, unknown and outbound peers are excluded. No replay or inferred risk.

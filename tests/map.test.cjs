@@ -100,7 +100,7 @@ test('extreme synthetic corner and date-line chords remain bounded even when the
 
 // A small DOM/scheduler double checks the map's event lifecycle without
 // requiring a browser or adding a frontend dependency to the build.
-function mapHarness(room=false,thermalDuration='60',markerDuration='300'){
+function mapHarness(room=false,thermalDuration='60',markerDuration='300',dayNight='shade'){
   function element(){
     const handlers=new Map(), classes=new Set();
     return {children:[],attrs:{},dataset:{},style:{setProperty(){}},value:'',checked:true,
@@ -117,7 +117,7 @@ function mapHarness(room=false,thermalDuration='60',markerDuration='300'){
   const el=name=>{if(!nodes.has(name))nodes.set(name,element());return nodes.get(name);};
   const document=Object.assign(element(),{hidden:false,documentElement:{dataset:{source:'demo',view:room?'situationroom':'',density:'High Activity'}},getElementById:el,createElementNS:element,createElement:element});
   const motion=Object.assign(element(),{matches:false});
-  const window=Object.assign(element(),{threatMapPreferences:()=>({read:(source,key,fallback)=>key==='thermalDuration'?thermalDuration:key==='markerDuration'?markerDuration:fallback,write:()=>true}),matchMedia:()=>motion,requestAnimationFrame:fn=>{frames.set(++id,fn);return id;},cancelAnimationFrame:i=>frames.delete(i)});
+  const window=Object.assign(element(),{threatMapPreferences:()=>({read:(source,key,fallback)=>key==='thermalDuration'?thermalDuration:key==='markerDuration'?markerDuration:key==='dayNight'?dayNight:fallback,write:()=>true}),matchMedia:()=>motion,requestAnimationFrame:fn=>{frames.set(++id,fn);return id;},cancelAnimationFrame:i=>frames.delete(i)});
   vm.runInNewContext(fs.readFileSync('web/map.js','utf8'),{document,window,performance:{now:()=>1000},requestAnimationFrame:window.requestAnimationFrame,cancelAnimationFrame:window.cancelAnimationFrame,threatMapWorld:[['DE','Germany',530,110,'M0,0'],['PL','Poland',550,110,'M0,0']],localStorage:{getItem:()=>null,setItem(){}},setTimeout:(fn,delay)=>{fn.delay=delay;timers.set(++id,fn);return id;},clearTimeout:i=>timers.delete(i)});
   el('map-destination').value='DE';el('map-destination').fire('change');
   const e={location:{country:'PL'},rule:'DROP_INPUT'};
@@ -308,4 +308,44 @@ test('wallboard marker baseline stays invisible, new observations fade and stale
  assert.equal(markers()[0].attrs.visibility,'hidden');h.add();assert.equal(markers()[0].attrs.opacity,'1');
  h.window.threatMapHeatTick(31000);assert.equal(markers()[0].attrs.opacity,'0.5');
  h.window.threatMapHeatTick(61000);assert.equal(markers()[0].attrs.visibility,'hidden');assert.equal(h.el('map-land').children[1].attrs['data-heat'],3);h.add();h.window.threatMapClearRoomEffects();assert.equal(markers()[0].attrs.visibility,'hidden');
+});
+
+
+test('solar position follows equinoxes, solstices and UTC rather than local civil time',()=>{
+ const {solarPosition}=require('../web/map.js');
+ const cases=[['2026-03-20T12:00:00Z',0,2],['2026-06-21T12:00:00Z',23.44,0],['2026-09-23T00:00:00Z',0,178],['2026-12-21T12:00:00Z',-23.44,0]];
+ for(const [stamp,lat,lon] of cases){const p=solarPosition(Date.parse(stamp));assert.ok(Math.abs(p.lat-lat)<.5,stamp);assert.ok(Math.abs(Math.abs(p.lon)-lon)<3,stamp);}
+ assert.deepEqual(solarPosition(Date.parse('2026-06-21T12:00:00Z')),solarPosition(Date.parse('2026-06-21T14:00:00+02:00')));
+ assert.equal(solarPosition(NaN),null);
+ const a=solarPosition(Date.parse('2026-06-21T12:00:00Z')),b=solarPosition(Date.parse('2026-06-21T13:00:00Z'));assert.ok(Math.abs(b.lon-a.lon+15)<.03);
+});
+
+test('solar geometry is bounded, wrapped and lies on the geometric horizon',()=>{
+ const {solarPaths}=require('../web/map.js');const rad=Math.PI/180;
+ for(const lat of [-23.44,-.01,-1e-7,0,1e-7,.01,23.44])for(const lon of [-180,-179,-90,0,90,179,180]){
+  const {shade,terminator}=solarPaths({lon,lat});assert.doesNotMatch(shade+terminator,/NaN|Infinity/);assert.ok(shade.length<35000&&terminator.length<35000);assert.match(shade,/Z$/);assert.doesNotMatch(terminator,/Z/);
+  for(const match of terminator.matchAll(/([+-]?\d+\.\d+),([+-]?\d+\.\d+)/g)){
+   const x=Number(match[1]),y=Number(match[2]);assert.ok(x>=-1000&&x<=2000&&y>=0&&y<=500);
+   const phi=(90-y*180/500)*rad,delta=lat*rad,h=(x*360/1000-180-lon)*rad;
+   assert.ok(Math.abs(Math.sin(phi)*Math.sin(delta)+Math.cos(phi)*Math.cos(delta)*Math.cos(h))<.00002,`${lon},${lat}: ${x},${y}`);
+  }
+ }
+});
+
+test('solar layer uses existing clock, respects modes and hidden state, and survives clock steps',()=>{
+ const time=Date.parse('2026-12-21T12:00:00Z');
+ for(const mode of ['off','line','shade']){
+  const h=mapHarness(true,'60','300',mode),shade=h.el('map-night-shade'),line=h.el('map-terminator');
+  let writes=0;const set=line.setAttribute;line.setAttribute=function(k,v){writes++;set.call(this,k,v);};
+  h.window.threatMapSolarTick(time);const original=line.attrs.d;
+  assert.equal(Boolean(original),mode!=='off');assert.equal(Boolean(shade.attrs.d),mode==='shade');
+  h.window.threatMapSolarTick(time+59000);assert.equal(writes,mode==='off'?0:1);
+  h.document.hidden=true;h.window.threatMapSolarTick(time+60000);assert.equal(line.attrs.d,original);
+  h.document.hidden=false;h.motion.matches=true;h.el('map-animate').checked=false;h.window.threatMapSolarTick(time+60000);assert.equal(writes,mode==='off'?0:2);
+  if(mode!=='off')assert.notEqual(line.attrs.d,original);
+  h.window.threatMapSolarTick(time);assert.equal(line.attrs.d,original);assert.equal(writes,mode==='off'?0:3);
+  h.window.threatMapSolarTick(NaN);assert.equal(writes,mode==='off'?0:3);
+  assert.equal(h.frames.size,0);assert.equal(h.timers.size,0);
+ }
+ assert.equal(mapHarness().window.threatMapSolarTick,undefined);
 });

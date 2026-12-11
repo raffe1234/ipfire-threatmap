@@ -36,7 +36,8 @@ test('Settings renders controls, saves per source and does not open event stream
  const interval=el('live-preferences').children[6];assert.equal(interval.children[0],'Period statistics refresh');assert.equal(interval.children[1].value,'300');assert.equal(interval.children[1].children.length,10);interval.children[1].value='15';interval.children[1].handlers.change();assert.equal(p.read('live','statisticsInterval','300'),'15');assert.equal(p.read('demo','statisticsInterval','300'),'300');
  const thermal=el('room-live-preferences').children[5];assert.equal(thermal.children[0],'Thermal memory duration');assert.equal(thermal.children[1].value,'300');thermal.children[1].value='900';thermal.children[1].handlers.change();assert.equal(p.read('room-live','thermalDuration','300'),'900');assert.equal(p.read('room-demo','thermalDuration','300'),'300');
  const marker=el('room-live-preferences').children[6];assert.equal(marker.children[0],'Origin marker fade duration');marker.children[1].value='30';marker.children[1].handlers.change();assert.equal(p.read('room-live','markerDuration','300'),'30');assert.equal(p.read('room-demo','markerDuration','300'),'300');
- const logo=el('room-live-preferences').children[4];assert.equal(logo.children[0],'IPFire logo');logo.children[1].value='true';logo.children[1].handlers.change();assert.equal(p.read('room-live','showLogo','false'),'true');assert.equal(p.read('room-demo','showLogo','false'),'false');el('reset-room-live').handlers.click();assert.equal(logo.children[1].value,'false');assert.equal(thermal.children[1].value,'300');assert.equal(marker.children[1].value,'300');
+ const solar=el('room-live-preferences').children[8];assert.equal(solar.children[0],'Day & Night Earth');assert.equal(solar.children[1].value,'shade');assert.equal(solar.children[1].children.length,3);solar.children[1].value='line';solar.children[1].handlers.change();assert.equal(p.read('room-live','dayNight','shade'),'line');assert.equal(p.read('room-demo','dayNight','shade'),'shade');
+ const logo=el('room-live-preferences').children[4];assert.equal(logo.children[0],'IPFire logo');logo.children[1].value='true';logo.children[1].handlers.change();assert.equal(p.read('room-live','showLogo','false'),'true');assert.equal(p.read('room-demo','showLogo','false'),'false');el('reset-room-live').handlers.click();assert.equal(logo.children[1].value,'false');assert.equal(thermal.children[1].value,'300');assert.equal(marker.children[1].value,'300');assert.equal(solar.children[1].value,'shade');
  el('theme').value='light';el('theme').handlers.change();assert.equal(document.documentElement.dataset.theme,'light');
  el('reset-demo').handlers.click();assert.equal(p.read('demo','destination',''),'');assert.equal(p.read('general','theme','dark'),'light');
 });
@@ -97,4 +98,13 @@ test('thermal duration is bounded, independent per wallboard and resets to five 
 test('origin fade preference is independent of heat, source-local and bounded',()=>{
  const {p}=fixture();for(const v of ['15','30','60','300','900','1800','3600'])assert.equal(p.write('room-live','markerDuration',v),true);for(const v of ['0','14','3601','NaN'])assert.equal(p.write('room-live','markerDuration',v),false);
  assert.throws(()=>p.write('live','markerDuration','60'));p.write('room-live','thermalDuration','0');assert.equal(p.read('room-live','markerDuration','300'),'3600');assert.equal(p.read('room-demo','markerDuration','300'),'300');p.reset('room-live');assert.equal(p.read('room-live','markerDuration','300'),'300');
+});
+
+
+test('day/night preference is room-only, validated and independently reset',()=>{
+ const {p}=fixture([['ipfire-threatmap.v1.room-live.dayNight','invalid']]);
+ assert.equal(p.read('room-live','dayNight','shade'),'shade');
+ for(const v of ['off','line','shade'])assert.equal(p.write('room-live','dayNight',v),true);
+ assert.equal(p.write('room-live','dayNight','bright'),false);assert.throws(()=>p.write('live','dayNight','off'));assert.throws(()=>p.write('demo','dayNight','line'));
+ p.write('room-demo','dayNight','line');p.write('room-live','dayNight','off');p.reset('room-live');assert.equal(p.read('room-live','dayNight','shade'),'shade');assert.equal(p.read('room-demo','dayNight','shade'),'line');
 });

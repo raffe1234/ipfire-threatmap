@@ -85,6 +85,62 @@
       barrier:`M${point(best.w1)}L${point(best.w2)}`};
   }
   function project(lon,lat) {return [(lon+180)*1000/360,(90-lat)*500/180];}
+  const radians=Math.PI/180, degrees=180/Math.PI;
+  const wrapLongitude=lon=>((lon+180)%360+360)%360-180;
+  // Approximate solar coordinates from J2000, adequate for a visual geometric
+  // horizon (no refraction, terrain, weather or twilight). Use UTC, not civil time.
+  function solarPosition(time){
+    const days=time/86400000-10957.5; // 2000-01-01 12:00 UTC
+    if(!Number.isFinite(days))return null;
+    const mean=wrapLongitude(280.460+0.9856474*days);
+    const anomaly=wrapLongitude(357.528+0.9856003*days)*radians;
+    const longitude=(mean+1.915*Math.sin(anomaly)+0.020*Math.sin(2*anomaly))*radians;
+    const obliquity=(23.439-0.0000004*days)*radians;
+    const rightAscension=Math.atan2(Math.cos(obliquity)*Math.sin(longitude),Math.cos(longitude))*degrees;
+    const declination=Math.asin(Math.sin(obliquity)*Math.sin(longitude))*degrees;
+    const sidereal=280.46061837+360.98564736629*days;
+    return {lon:wrapLongitude(rightAscension-sidereal),lat:declination};
+  }
+  // Night is the hemisphere opposite the Sun. Sample the two horizon branches
+  // in unwrapped coordinates, close the fill at the poles, and repeat across
+  // the date line. The stroke excludes the artificial closure and seam edges.
+  function solarPaths({lon,lat}){
+    const center=project(wrapLongitude(lon+180),0)[0];
+    const limit=90-Math.abs(lat), tangent=Math.tan(lat*radians);
+    const horizon=[];
+    if(Math.abs(lat)<1e-8){
+      horizon.push([0,250],[500,250]);
+    }else{
+      for(let i=0;i<=180;i++){
+        const latitude=limit*Math.cos(Math.PI*i/180);
+        const half=i===0?(lat>0?0:180):i===180?(lat>0?180:0):Math.acos(Math.max(-1,Math.min(1,Math.tan(latitude*radians)*tangent)))*degrees;
+        horizon.push([project(0,latitude)[1],half*1000/360]);
+      }
+    }
+    const rows=[[0,horizon[0][1]],...horizon,[500,horizon.at(-1)[1]]];
+    const point=(x,y)=>`${x.toFixed(3)},${y.toFixed(3)}`;
+    const branch=(values,x,sign)=>values.map(([y,w])=>point(x+sign*w,y)).join('L');
+    let shade='',terminator='';
+    for(const offset of [-1000,0,1000]){
+      const x=center+offset;
+      if(x+500<0||x-500>1000)continue;
+      shade+=`M${branch(rows,x,-1)}L${branch([...rows].reverse(),x,1)}Z`;
+      terminator+=`M${branch(horizon,x,-1)}M${branch(horizon,x,1)}`;
+    }
+    return {shade,terminator};
+  }
+  function solarRenderer(mode,shade,line){
+    let lastMinute=null;
+    return time=>{
+      if(mode==='off'||!Number.isFinite(time))return;
+      const minute=Math.floor(time/60000);
+      if(minute===lastMinute)return;
+      const paths=solarPaths(solarPosition(minute*60000));
+      if(mode==='shade')shade.setAttribute('d',paths.shade);
+      line.setAttribute('d',paths.terminator);
+      lastMinute=minute;
+    };
+  }
   function validLocation(code) {return typeof code==='string' && /^[A-Z]{2}$/.test(code);}
   // One monotonic last-observed time per mapped country, across eligible
   // geographic families. Not a count, severity score or historical replay.
@@ -152,7 +208,7 @@
     draw(0);frame=schedule(tick);
     return ()=>{stopped=true;if(frame!==null){cancel(frame);frame=null;}};
   }
-  if(typeof module!=='undefined' && module.exports) {module.exports={freshEvents,curve,project,validLocation,startArcMotion,mapInboundPeers,dnsGeometry,thermalMemory,thermalEvents,arrivalKind,markerMemory};return;}
+  if(typeof module!=='undefined' && module.exports) {module.exports={freshEvents,curve,project,validLocation,startArcMotion,mapInboundPeers,dnsGeometry,thermalMemory,thermalEvents,arrivalKind,markerMemory,solarPosition,solarPaths,solarRenderer};return;}
   const el=id=>document.getElementById(id);
   const ns='http://www.w3.org/2000/svg';
   const svg=(tag,attrs={})=>{const node=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,String(v));return node;};
@@ -318,7 +374,12 @@
   document.addEventListener('visibilitychange',()=>{if(document.hidden){clearArcs();clearHeat();}});
   window.addEventListener('pagehide',()=>{clearArcs();clearHeat();});
   renderTarget();renderMarkers([],[],[]);
-  if(roomView){window.threatMapHeatTick=renderHeat;window.threatMapClearRoomEffects=()=>{clearArcs();clearHeat();};}
+  if(roomView){
+    const solarMode=prefs.read(prefSource,'dayNight','shade');
+    const solar=solarRenderer(solarMode,el('map-night-shade'),el('map-terminator'));
+    el('solar-description').textContent=solarMode==='off'?'Day & Night Earth: Off':'Day & Night Earth: '+(solarMode==='line'?'Terminator only':'Subtle shading')+' · calculated solar horizon from display UTC, not weather or threat activity.';
+    window.threatMapSolarTick=time=>{if(!document.hidden)solar(time);};
+    window.threatMapHeatTick=renderHeat;window.threatMapClearRoomEffects=()=>{clearArcs();clearHeat();};}
   window.threatMapUpdate=update;
   window.threatMapDNSHit=showDNSHit;
 }());
