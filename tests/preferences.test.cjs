@@ -37,7 +37,8 @@ test('Settings renders controls, saves per source and does not open event stream
  const thermal=el('room-live-preferences').children[5];assert.equal(thermal.children[0],'Thermal memory duration');assert.equal(thermal.children[1].value,'300');thermal.children[1].value='900';thermal.children[1].handlers.change();assert.equal(p.read('room-live','thermalDuration','300'),'900');assert.equal(p.read('room-demo','thermalDuration','300'),'300');
  const marker=el('room-live-preferences').children[6];assert.equal(marker.children[0],'Origin marker fade duration');marker.children[1].value='30';marker.children[1].handlers.change();assert.equal(p.read('room-live','markerDuration','300'),'30');assert.equal(p.read('room-demo','markerDuration','300'),'300');
  const solar=el('room-live-preferences').children[8];assert.equal(solar.children[0],'Day & Night Earth');assert.equal(solar.children[1].value,'shade');assert.equal(solar.children[1].children.length,3);solar.children[1].value='line';solar.children[1].handlers.change();assert.equal(p.read('room-live','dayNight','shade'),'line');assert.equal(p.read('room-demo','dayNight','shade'),'shade');
- const logo=el('room-live-preferences').children[4];assert.equal(logo.children[0],'IPFire logo');logo.children[1].value='true';logo.children[1].handlers.change();assert.equal(p.read('room-live','showLogo','false'),'true');assert.equal(p.read('room-demo','showLogo','false'),'false');el('reset-room-live').handlers.click();assert.equal(logo.children[1].value,'false');assert.equal(thermal.children[1].value,'300');assert.equal(marker.children[1].value,'300');assert.equal(solar.children[1].value,'shade');
+ const feel=el('room-live-preferences').children[9];assert.equal(feel.children[0],'Feel');assert.equal(feel.children[1].value,'command-center');feel.children[1].value='security-operations';feel.children[1].handlers.change();assert.equal(p.read('room-live','feel','command-center'),'security-operations');assert.equal(p.read('room-demo','feel','command-center'),'command-center');
+ const logo=el('room-live-preferences').children[4];assert.equal(logo.children[0],'IPFire logo');logo.children[1].value='true';logo.children[1].handlers.change();assert.equal(p.read('room-live','showLogo','false'),'true');assert.equal(p.read('room-demo','showLogo','false'),'false');el('reset-room-live').handlers.click();assert.equal(logo.children[1].value,'false');assert.equal(thermal.children[1].value,'300');assert.equal(marker.children[1].value,'300');assert.equal(solar.children[1].value,'shade');assert.equal(feel.children[1].value,'command-center');
  el('theme').value='light';el('theme').handlers.change();assert.equal(document.documentElement.dataset.theme,'light');
  el('reset-demo').handlers.click();assert.equal(p.read('demo','destination',''),'');assert.equal(p.read('general','theme','dark'),'light');
 });
@@ -107,4 +108,11 @@ test('day/night preference is room-only, validated and independently reset',()=>
  for(const v of ['off','line','shade'])assert.equal(p.write('room-live','dayNight',v),true);
  assert.equal(p.write('room-live','dayNight','bright'),false);assert.throws(()=>p.write('live','dayNight','off'));assert.throws(()=>p.write('demo','dayNight','line'));
  p.write('room-demo','dayNight','line');p.write('room-live','dayNight','off');p.reset('room-live');assert.equal(p.read('room-live','dayNight','shade'),'shade');assert.equal(p.read('room-demo','dayNight','shade'),'line');
+});
+
+test('Feel is validated, independent for Live and Demo wallboards and reset to Command Center',()=>{
+ const {p}=fixture();assert.equal(p.read('room-live','feel','command-center'),'command-center');
+ assert.equal(p.write('room-demo','feel','security-operations'),true);assert.equal(p.read('room-live','feel','command-center'),'command-center');
+ assert.equal(p.write('room-demo','feel','unknown'),false);assert.equal(p.read('room-demo','feel','command-center'),'security-operations');
+ assert.throws(()=>p.write('live','feel','security-operations'));assert.equal(p.reset('room-demo'),true);assert.equal(p.read('room-demo','feel','command-center'),'command-center');
 });

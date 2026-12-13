@@ -130,7 +130,14 @@
     }
     return {shade,terminator};
   }
-  function solarRenderer(mode,shade,line){
+  // Hand-authored approximate urban anchors (longitude, latitude). Decorative,
+  // not population, illumination, surveillance or observed traffic data.
+  const urbanAnchors=Object.freeze([
+    [-123,49],[-122,47],[-122,38],[-118,34],[-112,33],[-105,40],[-97,33],[-95,30],[-90,30],[-87,42],[-84,34],[-80,26],[-77,39],[-74,41],[-71,42],[-79,44],[-74,46],[-99,19],[-103,21],[-90,15],[-79,9],[-82,23],[-70,19],[-66,10],[-74,5],[-78,0],[-77,-12],[-70,-33],[-58,-34],[-56,-35],[-47,-16],[-46,-24],[-43,-23],[-38,-13],[-35,-8],[-60,-3],
+    [-9,39],[-4,40],[2,41],[0,51],[2,49],[5,52],[4,51],[9,49],[13,52],[11,48],[12,56],[18,59],[25,60],[11,60],[21,52],[15,50],[16,48],[19,47],[12,42],[23,38],[26,44],[29,41],[31,50],[37,56],[30,60],[-8,34],[3,37],[10,37],[31,30],[29,31],[-17,15],[-4,5],[3,7],[15,-4],[13,-9],[28,-26],[18,-34],[37,-1],[39,-7],[39,9],[33,15],
+    [35,32],[44,33],[51,36],[47,25],[55,25],[39,21],[46,25],[69,41],[77,43],[67,25],[74,31],[77,29],[73,19],[78,17],[80,13],[77,13],[88,23],[90,24],[85,28],[80,7],[96,17],[100,14],[105,21],[107,11],[102,3],[104,1],[107,-6],[113,-7],[121,15],[120,24],[114,23],[113,23],[121,31],[118,32],[116,40],[117,39],[104,31],[107,30],[114,31],[127,38],[129,35],[135,35],[140,36],[141,43],[131,43],[135,-35],[115,-32],[145,-38],[151,-34],[153,-27],[174,-37],[175,-41]
+  ]);
+  function solarRenderer(mode,shade,line,nightClip=null){
     let lastMinute=null;
     return time=>{
       if(mode==='off'||!Number.isFinite(time))return;
@@ -139,6 +146,7 @@
       const paths=solarPaths(solarPosition(minute*60000));
       if(mode==='shade')shade.setAttribute('d',paths.shade);
       line.setAttribute('d',paths.terminator);
+      if(nightClip)nightClip.setAttribute('d',paths.shade);
       lastMinute=minute;
     };
   }
@@ -233,6 +241,8 @@
   const roomView=document.documentElement.dataset.view==='situationroom';
   const source=document.documentElement.dataset.source, prefs=window.threatMapPreferences();
   const prefSource=roomView?'room-'+source:source;
+  const ops=roomView&&prefs.read(prefSource,'feel','command-center')==='security-operations';
+  const eventColors=ops?{DROP_INPUT:'#ff365c',DROP_HOSTILE:'#e28aff',DROP_FORWARD:'#ffb74b',IPS:'#24eaff',BLOCKLIST:'#ffe05b',DNS:'#b68aff'}:colors;
   const heatDuration=roomView?Number(prefs.read(prefSource,'thermalDuration','300')):0;
   const heat=thermalMemory(shapes,heatDuration*1000), paintedHeat=new Map();
   const markerRecency=markerMemory(countries,roomView?Number(prefs.read(prefSource,'markerDuration','300'))*1000:0);
@@ -270,7 +280,8 @@
   function renderTarget(){
     map.classList.toggle('motion-off',!animate.checked||motion.matches);
     target.replaceChildren();const p=destination();if(!p)return;
-    target.append(svg('circle',{cx:p[0],cy:p[1],r:12,class:'target-ring'}),svg('circle',{cx:p[0],cy:p[1],r:4,class:'target-dot'}));
+    if(ops)target.append(roomGlyph(p,'#55fff0','anchor','ops-anchor'));
+    else target.append(svg('circle',{cx:p[0],cy:p[1],r:12,class:'target-ring'}),svg('circle',{cx:p[0],cy:p[1],r:4,class:'target-dot'}));
     const t=svg('title');t.textContent='Selected destination: '+countries.get(select.value).name;target.append(t);
   }
   function renderMarkers(events,ips,blocklists){
@@ -278,13 +289,13 @@
     for(const e of events){const c=e.location?.country;if(!validLocation(c)||!countries.has(c)){unmapped++;continue}const item=counts.get(c)||{count:0,rule:e.rule};item.count++;counts.set(c,item);}
     for(const [code,shape] of shapes){shape.classList.toggle('country-active',!roomView&&counts.has(code));}
     markers.replaceChildren();
-    for(const [code,item] of counts){const c=countries.get(code),[x,y]=c.point;const dot=svg('circle',{cx:x,cy:y,r:Math.min(7,2.2+Math.sqrt(item.count)),fill:colors[item.rule]||'#ff4569',class:'source-dot'});const title=svg('title');title.textContent=`${c.name}: ${item.count} recent blocked packets`;dot.append(title);tagMarker(dot,'firewall',code);markers.append(dot);}
+    for(const [code,item] of counts){const c=countries.get(code),[x,y]=c.point;const dot=ops?roomGlyph([x,y],eventColors[item.rule]||'#ff365c','firewall','ops-marker',Math.min(.78,.48+Math.sqrt(item.count)*.04)):svg('circle',{cx:x,cy:y,r:Math.min(7,2.2+Math.sqrt(item.count)),fill:colors[item.rule]||'#ff4569',class:'source-dot'});const title=svg('title');title.textContent=`${c.name}: ${item.count} recent blocked packets`;dot.append(title);tagMarker(dot,'firewall',code);markers.append(dot);}
     const ipsCounts=new Map();let mappedIPS=0;
     for(const e of mapInboundPeers(ips)){const c=e.location.country;if(!countries.has(c))continue;ipsCounts.set(c,(ipsCounts.get(c)||0)+1);mappedIPS++;}
-    for(const [code,n] of ipsCounts){const c=countries.get(code),[x,y]=c.point;const offset=counts.has(code)?7:0;const side=Math.min(9,4+Math.sqrt(n));const dot=svg('rect',{x:Math.min(1000-side,Math.max(0,x+offset-side/2)),y:Math.min(500-side,Math.max(0,y-side/2)),width:side,height:side,fill:colors.IPS,stroke:'#fff','stroke-width':.5});const title=svg('title');title.textContent=`${c.name}: ${n} recent inbound IPS alerts`;dot.append(title);tagMarker(dot,'ips',code);markers.append(dot);}
+    for(const [code,n] of ipsCounts){const c=countries.get(code),[x,y]=c.point;const offset=counts.has(code)?7:0;const side=Math.min(9,4+Math.sqrt(n));const dot=ops?roomGlyph([Math.min(992,Math.max(8,x+offset)),Math.min(492,Math.max(8,y))],eventColors.IPS,'ips','ops-marker',Math.min(.78,.48+Math.sqrt(n)*.04)):svg('rect',{x:Math.min(1000-side,Math.max(0,x+offset-side/2)),y:Math.min(500-side,Math.max(0,y-side/2)),width:side,height:side,fill:colors.IPS,stroke:'#fff','stroke-width':.5});const title=svg('title');title.textContent=`${c.name}: ${n} recent inbound IPS alerts`;dot.append(title);tagMarker(dot,'ips',code);markers.append(dot);}
     const blocklistCounts=new Map();let mappedBlocklists=0;
     for(const e of mapInboundPeers(blocklists)){const c=e.location.country;if(!countries.has(c))continue;blocklistCounts.set(c,(blocklistCounts.get(c)||0)+1);mappedBlocklists++;}
-    for(const [code,n] of blocklistCounts){const c=countries.get(code),[x,y]=c.point;const offset=counts.has(code)||ipsCounts.has(code)?-9:0;const side=Math.min(7,3+Math.sqrt(n)),cx=Math.min(1000-side,Math.max(side,x+offset)),cy=Math.min(500-side,Math.max(side,y));const dot=svg('path',{d:`M${cx} ${cy-side}L${cx+side} ${cy} ${cx} ${cy+side} ${cx-side} ${cy}Z`,fill:colors.BLOCKLIST,stroke:'#fff','stroke-width':.5});const title=svg('title');title.textContent=`${c.name}: ${n} recent inbound blocklist drops`;dot.append(title);tagMarker(dot,'blocklists',code);markers.append(dot);}
+    for(const [code,n] of blocklistCounts){const c=countries.get(code),[x,y]=c.point;const offset=counts.has(code)||ipsCounts.has(code)?-9:0;const side=Math.min(7,3+Math.sqrt(n)),cx=Math.min(1000-side,Math.max(side,x+offset)),cy=Math.min(500-side,Math.max(side,y));const dot=ops?roomGlyph([cx,cy],eventColors.BLOCKLIST,'blocklists','ops-marker',Math.min(.78,.48+Math.sqrt(n)*.04)):svg('path',{d:`M${cx} ${cy-side}L${cx+side} ${cy} ${cx} ${cy+side} ${cx-side} ${cy}Z`,fill:colors.BLOCKLIST,stroke:'#fff','stroke-width':.5});const title=svg('title');title.textContent=`${c.name}: ${n} recent inbound blocklist drops`;dot.append(title);tagMarker(dot,'blocklists',code);markers.append(dot);}
     if(roomView)renderMarkerOpacity(performance.now());
     const outboundCount=records=>mapPeers(records,'outbound').filter(e=>countries.has(e.location.country)).length;
     note.textContent=(destination()?(roomView?'Arcs: newly observed mapped records; fading origin markers: inbound only. ':'Geographic arcs show new mapped events; markers show the inbound recent snapshot. '):(roomView?'Choose a destination country in Settings → Situation Room to enable arcs. ':'Choose a destination country to enable arcs. '))+`${counts.size} mapped countries · ${unmapped} of ${events.length} recent packets not mapped. IPS: ${mappedIPS} inbound / ${outboundCount(ips)} outbound mapped of ${ips.length} recent alerts. Blocklists: ${mappedBlocklists} inbound / ${outboundCount(blocklists)} outbound mapped of ${blocklists.length} recent drops.`;
@@ -308,10 +319,22 @@
   }
   // A small local glyph, with a different shape for each observed family.
   // The actual point remains at its estimated country anchor.
-  function roomGlyph(point,color,kind,cssClass){
-    const g=svg('g',{transform:`translate(${point[0]} ${point[1]})`,class:cssClass,color});
+  function roomGlyph(point,color,kind,cssClass,scale=1){
+    const g=svg('g',{transform:`translate(${point[0]} ${point[1]})${scale===1?'':` scale(${scale})`}`,class:cssClass,color});
     const glyphs={firewall:'M0 -7L7 6H-7Z M0 -2V2 M0 4V5',ips:'M-6 -6H6V6H-6Z M-3 0H3 M0 -3V3',blocklists:'M0 -8L8 0 0 8 -8 0Z M-3 0H3',dns:'M-6 4Q-6 -5 3 -5 M3 -8V7',shield:'M0 -11L9 -7V1Q8 8 0 12Q-8 8 -9 1V-7Z',detection:'M-8 -8H8V8H-8Z M-4 0H4 M0 -4V4'};
-    g.append(svg('circle',{r:kind==='shield'||kind==='detection'?16:12,class:'glyph-halo'}),svg('path',{d:glyphs[kind],class:'glyph-outline'}));
+    if(ops){
+      const soc={
+        firewall:'M0 -9L7 -5V1Q6 7 0 10Q-6 7 -7 1V-5Z M0 -3V2 M0 5V6',
+        ips:'M-7 0H-3 M3 0H7 M0 -7V-3 M0 3V7 M-2 -2L2 2 M2 -2L-2 2',
+        blocklists:'M0 -9L7 -5V1Q6 7 0 10Q-6 7 -7 1V-5Z M-4 4L4 -4 M-4 -1H4',
+        dns:glyphs.dns,
+        shield:'M0 -10L8 -6V1Q7 7 0 10Q-7 7 -8 1V-6Z M-4 0L-1 3 4 -3',
+        detection:'M-7 0H-3 M3 0H7 M0 -7V-3 M0 3V7 M0 -2A2 2 0 1 1 -.01 -2Z',
+        anchor:'M0 -9L7 -5V1Q6 6 0 9Q-6 6 -7 1V-5Z M-3 0H3 M0 -3V3'
+      };
+      g.classList.add('soc-glyph');
+      g.append(svg('circle',{r:kind==='anchor'?15:12,class:'glyph-halo'}),svg('path',{d:'M-15 -5V-12H-8 M8 -12H15V-5 M15 5V12H8 M-8 12H-15V5',class:'soc-brackets'}),svg('path',{d:soc[kind],class:'glyph-outline'}));
+    }else g.append(svg('circle',{r:kind==='shield'||kind==='detection'?16:12,class:'glyph-halo'}),svg('path',{d:glyphs[kind],class:'glyph-outline'}));
     return g;
   }
   function addArc(e){
@@ -323,7 +346,7 @@
       // Reserve capacity for every family (including a DNS hit), no replay queue.
       if(active.length>=MAX_ARCS-1||active.filter(a=>a.family===family).length>=6)return;
     }else if(active.length>=MAX_ARCS)removeArc(active.shift());
-    const d=curve(a,b), color=colors[e.rule]||'#ff4569', group=svg('g');group.dataset.family=family;
+    const d=curve(a,b), color=eventColors[e.rule]||'#ff4569', group=svg('g');group.dataset.family=family;
     if(e.rule==='IPS'||e.rule==='BLOCKLIST'){
       const title=svg('title');
       title.textContent=outbound?(e.rule==='IPS'?`Outbound IPS alert (${e.action==='blocked'?'blocked action':'action unknown'})`:'Outbound blocklist drop')+' · symbolic direction, not a network route':e.rule==='IPS'?'Inbound IPS alert':'Inbound blocklist drop';
@@ -334,7 +357,7 @@
     const dot=outbound?svg('path',{d:'M-6 -5L1 0 -6 5 M0 -5L7 0 0 5',fill:'none',stroke:color,class:'outbound-arrow'}):e.rule==='IPS'?svg('rect',{width:6.6,height:6.6,fill:color,class:'travel-dot'}):e.rule==='BLOCKLIST'?svg('path',{d:'M0 -4L4 0 0 4 -4 0Z',fill:color,class:'travel-dot'}):svg('circle',{r:3.3,fill:color,class:'travel-dot'});
     const kind=arrivalKind(e);
     const endFraction=outbound&&kind==='shield' ? .25 : 1;
-    const arrival=roomView||outbound?roomGlyph(b,kind==='shield'?'#86dcb0':color,kind,'room-intercept'):svg('circle',{cx:b[0],cy:b[1],r:9,stroke:color,class:'event-arrival'});
+    const arrival=roomView||outbound?roomGlyph(b,kind==='shield'?(ops?'#65ffac':'#86dcb0'):color,kind,'room-intercept'):svg('circle',{cx:b[0],cy:b[1],r:9,stroke:color,class:'event-arrival'});
     // The full dashed guide indicates only the estimated peer. Known drops
     // stop within the first quarter of the symbolic curve, not at the remote peer.
     if(endFraction<1)group.append(svg('path',{d,stroke:color,class:'outbound-guide'}));
@@ -351,7 +374,7 @@
     // Coalesce bursts without a queue or displacing mapped events. No DOM
     // marker or data-dependent geographic destination is created for DNS.
     if(!fresh||previous===null||!a||!animate.checked||motion.matches||document.hidden||active.length>=MAX_ARCS||active.some(item=>item.dns))return;
-    const {d,b,barrier}=dnsGeometry(a), color=colors.DNS, group=svg('g',{class:'dns-effect'});
+    const {d,b,barrier}=dnsGeometry(a), color=eventColors.DNS, group=svg('g',{class:'dns-effect'});
     const title=svg('title');title.textContent='DNS logged rule hit (symbolic local effect, not a network route)';
     const glow=svg('path',{d,stroke:color,class:'event-glow'}), path=svg('path',{d,stroke:color,class:'event-arc'});
     const dot=svg('circle',{r:2.6,fill:color,class:'travel-dot'});
@@ -384,7 +407,7 @@
   select.addEventListener('change',()=>{save('destination',select.value);clearArcs();renderTarget();renderMarkers(current,currentIPS,currentBlocklists);});
   animate.addEventListener('change',()=>{save('animate',String(animate.checked));clearArcs();renderTarget();});
   motion.addEventListener?.('change',()=>{clearArcs();renderTarget();});
-  function setView(x,y,w,h){view=[Math.max(0,Math.min(1000-w,x)),Math.max(0,Math.min(500-h,y)),w,h];map.setAttribute('viewBox',view.join(' '));if(roomView){el('map-panel').classList.toggle('zoomed',w!==1000);el('map-motion-layer').setAttribute('viewBox',view.join(' '));}}
+  function setView(x,y,w,h){el('map-reset').disabled=w===1000;view=[Math.max(0,Math.min(1000-w,x)),Math.max(0,Math.min(500-h,y)),w,h];map.setAttribute('viewBox',view.join(' '));if(roomView){el('map-panel').classList.toggle('zoomed',w!==1000);el('map-motion-layer').setAttribute('viewBox',view.join(' '));}}
   function zoom(factor){const [x,y,w,h]=view,nw=Math.max(250,Math.min(1000,w*factor)),nh=nw/2;setView(x+(w-nw)/2,y+(h-nh)/2,nw,nh);}
   el('map-zoom-in').addEventListener('click',()=>zoom(.75));
   el('map-zoom-out').addEventListener('click',()=>zoom(1/.75));
@@ -398,11 +421,23 @@
   document.addEventListener('fullscreenchange',()=>{full.textContent=document.fullscreenElement?'Exit fullscreen':'Fullscreen';});
   document.addEventListener('visibilitychange',()=>{if(document.hidden){clearArcs();clearHeat();}});
   window.addEventListener('pagehide',()=>{clearArcs();clearHeat();});
+  el('map-reset').disabled=true;
   renderTarget();renderMarkers([],[],[]);
   if(roomView){
     const solarMode=prefs.read(prefSource,'dayNight','shade');
-    const solar=solarRenderer(solarMode,el('map-night-shade'),el('map-terminator'));
-    el('solar-description').textContent=solarMode==='off'?'Day & Night Earth: Off':'Day & Night Earth: '+(solarMode==='line'?'Terminator only':'Subtle shading')+' · calculated solar horizon from display UTC, not weather or threat activity.';
+    let nightClip=null;
+    if(ops&&solarMode!=='off'){
+      el('ops-night-key').hidden=false;
+      const defs=el('ops-night-defs'),clip=svg('clipPath',{id:'ops-night-clip'});
+      nightClip=svg('path',{d:''});clip.append(nightClip);defs.append(clip);
+      const group=el('ops-night-lights');group.setAttribute('clip-path','url(#ops-night-clip)');
+      for(const [lon,lat] of urbanAnchors){
+        const [cx,cy]=project(lon,lat);
+        group.append(svg('circle',{cx,cy,r:5,fill:'url(#ops-city-glow)'}),svg('circle',{cx,cy,r:.85,fill:'#ffe7a2'}));
+      }
+    }
+    const solar=solarRenderer(solarMode,el('map-night-shade'),el('map-terminator'),nightClip);
+    el('solar-description').textContent=solarMode==='off'?'Day & Night Earth: Off':'Day & Night Earth: '+(solarMode==='line'?'Terminator only':'Subtle shading')+' · calculated solar horizon from display UTC, not weather or threat activity.'+(ops&&solarMode!=='off'?' Decorative simulated urban lights, not measured illumination.':'');
     window.threatMapSolarTick=time=>{if(!document.hidden)solar(time);};
     window.threatMapHeatTick=renderHeat;window.threatMapClearRoomEffects=()=>{clearArcs();clearHeat();};}
   window.threatMapUpdate=update;

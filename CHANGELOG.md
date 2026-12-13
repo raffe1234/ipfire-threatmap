@@ -2,6 +2,21 @@
 
 Development patch numbers are milestones, not semantic versions or published release tags.
 
+## Patch 010d.1.5 — Feel Foundation & Security Operations
+
+- Add independent, validated Live/Demo Situation Room Feel preferences: Command Center (default) and Security Operations. Use a distinct grid composition, common map and existing observation instruments; preserve the optional original IPFire wordmark, map controls, thermal memory, day/night and outbound behavior.
+- Security Operations adds a coverage gauge, session record mix donut, recent country/port bars, observed protection trend and activity spectrum, telemetry and a merged privacy-masked recent feed. No additional polling, storage, server aggregation or dependency. Country/port rankings remain recent firewall only; period charts use selected completed activity buckets, expose partial/missing data and never estimate missing counts. DNS aggregate rows are not individual events.
+- Add country flags to both Feel rankings (local Unicode glyphs, platform font dependent) and simplify Command Center heading.
+- First follow-up refinement within the same milestone: keep the "Last accepted syslog" status on a fixed two-line row, enlarge the Security Operations map composition by moving telemetry below coverage and trend below activity mix, and render flag glyphs with an explicit emoji font stack while retaining country names/codes for fallback.
+
+- Second TV refinement within the same milestone: replace font-dependent flags with 258 local SVG symbols (Twemoji artwork, CC BY 4.0) and fit the Security Operations map to the actual available stage in both dimensions, retaining projection and synchronized motion layers. Keep the map key outside the stage.
+- Third TV refinement within the same milestone: compact the Security Operations observation/country and briefing/KPI/port rows; place the observation clock label and elapsed value side by side, retain the two-line syslog age, and scale compact wide-screen typography with available viewport height as well as width. Keep the footer, map key, flags, and all instruments; allow scrolling when content cannot fit rather than clipping it.
+
+- Fourth TV refinement: larger Security Operations KPI typography, lower map key over Antarctica at wide unzoomed sizes, briefing near its destination panel, vertically balanced trend, explicit default reset state, brighter family-colored SOC symbols and static simulated urban lights clipped to the geometric night side. No change to thermal recency, source data or motion limits.
+- Fifth TV refinement: stabilize the Security Operations wallboard against height jitter from live text changes by reserving space for the map key, footer coverage line, country list and trend chart; keep the two lower rows visually steady on TV. Replace the inbound SOC origin glyphs with shield and crosshair-style symbols that better fit the Security Operations feel, without changing map semantics, reset behavior or thermal memory.
+
+- Sixth TV refinement: give KPI observation coverage its own line in the wide Security Operations layout so the transient session delta cannot push coverage onto a new row and move the map or counters. Preserve the delta and all coverage information.
+
 ## Patch 010d.1.4 — Outbound Interception
 
 - Animate newly observed mapped outbound IPS alerts and blocklist drops from the selected display anchor in both analysis and Situation Room maps. Directional double chevrons distinguish outbound events; logged drops and blocked IPS actions stop near the anchor with a green shield and a dashed symbolic peer guide. Unknown IPS actions use a detection glyph, not a confirmed stop. Inbound-only thermal memory and retained origin markers, shared arc limits, motion preferences and source isolation remain unchanged. No new transport, schema or dependency.

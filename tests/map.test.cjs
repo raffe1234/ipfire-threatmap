@@ -100,7 +100,7 @@ test('extreme synthetic corner and date-line chords remain bounded even when the
 
 // A small DOM/scheduler double checks the map's event lifecycle without
 // requiring a browser or adding a frontend dependency to the build.
-function mapHarness(room=false,thermalDuration='60',markerDuration='300',dayNight='shade'){
+function mapHarness(room=false,thermalDuration='60',markerDuration='300',dayNight='shade',feel='command-center'){
   function element(){
     const handlers=new Map(), classes=new Set();
     return {children:[],attrs:{},dataset:{},style:{setProperty(){}},value:'',checked:true,
@@ -117,7 +117,7 @@ function mapHarness(room=false,thermalDuration='60',markerDuration='300',dayNigh
   const el=name=>{if(!nodes.has(name))nodes.set(name,element());return nodes.get(name);};
   const document=Object.assign(element(),{hidden:false,documentElement:{dataset:{source:'demo',view:room?'situationroom':'',density:'High Activity'}},getElementById:el,createElementNS:element,createElement:element});
   const motion=Object.assign(element(),{matches:false});
-  const window=Object.assign(element(),{threatMapPreferences:()=>({read:(source,key,fallback)=>key==='thermalDuration'?thermalDuration:key==='markerDuration'?markerDuration:key==='dayNight'?dayNight:fallback,write:()=>true}),matchMedia:()=>motion,requestAnimationFrame:fn=>{frames.set(++id,fn);return id;},cancelAnimationFrame:i=>frames.delete(i)});
+  const window=Object.assign(element(),{threatMapPreferences:()=>({read:(source,key,fallback)=>key==='thermalDuration'?thermalDuration:key==='markerDuration'?markerDuration:key==='dayNight'?dayNight:key==='feel'?feel:fallback,write:()=>true}),matchMedia:()=>motion,requestAnimationFrame:fn=>{frames.set(++id,fn);return id;},cancelAnimationFrame:i=>frames.delete(i)});
   vm.runInNewContext(fs.readFileSync('web/map.js','utf8'),{document,window,performance:{now:()=>1000},requestAnimationFrame:window.requestAnimationFrame,cancelAnimationFrame:window.cancelAnimationFrame,threatMapWorld:[['DE','Germany',530,110,'M0,0'],['PL','Poland',550,110,'M0,0']],localStorage:{getItem:()=>null,setItem(){}},setTimeout:(fn,delay)=>{fn.delay=delay;timers.set(++id,fn);return id;},clearTimeout:i=>timers.delete(i)});
   el('map-destination').value='DE';el('map-destination').fire('change');
   const e={location:{country:'PL'},rule:'DROP_INPUT'};
@@ -413,4 +413,36 @@ test('inbound and outbound share family and global limits, reserving room for DN
   if(room){for(const family of ['firewall','ips','blocklists'])assert.equal(h.arcs.children.filter(g=>g.dataset.family===family).length,6);h.window.threatMapDNSHit(true);assert.equal(h.arcs.children.length,19);}
   h.window.fire('pagehide');assert.equal(h.arcs.children.length,0);assert.equal(h.frames.size,0);assert.equal(h.timers.size,0);
  }
+});
+
+
+test('Security Operations lights are bounded, clipped to night, and only update on existing minute tick',()=>{
+ const t=Date.parse('2026-12-12T08:00:00Z');
+ for(const feel of ['security-operations','command-center'])for(const mode of ['off','line','shade']){
+  const h=mapHarness(true,'60','300',mode,feel),lights=h.el('ops-night-lights'),defs=h.el('ops-night-defs');
+  const active=feel==='security-operations'&&mode!=='off';
+  assert.equal(Boolean(lights.children.length),active);
+  assert.ok(lights.children.length<=300);
+  if(!active){h.window.threatMapSolarTick(t);assert.equal(defs.children.length,0);continue;}
+  assert.equal(lights.attrs['clip-path'],'url(#ops-night-clip)');
+  const clip=defs.children[0].children[0];let writes=0;const set=clip.setAttribute;clip.setAttribute=function(k,v){writes++;set.call(this,k,v);};
+  h.window.threatMapSolarTick(t);assert.ok(clip.attrs.d.length>0);const initial=clip.attrs.d;
+  h.window.threatMapSolarTick(t+1000);assert.equal(writes,1);
+  h.document.hidden=true;h.window.threatMapSolarTick(t+60000);assert.equal(writes,1);
+  h.document.hidden=false;h.window.threatMapSolarTick(t+60000);assert.equal(writes,2);assert.notEqual(clip.attrs.d,initial);
+  assert.equal(h.frames.size,0);assert.equal(h.timers.size,0);
+ }
+});
+test('SOC anchor, inbound glyphs and reset are local to presentation; reset preserves thermal observations',()=>{
+ const h=mapHarness(true,'60','300','shade','security-operations');
+ assert.equal(h.el('map-reset').disabled,true);
+ assert.equal(h.el('map-target').children[0].attrs.class,'ops-anchor');
+ h.add();h.add();assert.equal(h.arcs.children.length,1);
+ assert.equal(h.el('map-markers').children[0].attrs.class,'ops-marker');
+ assert.equal(h.arcs.children[0].children.find(n=>n.attrs.class==='event-arc').attrs.stroke,'#ff365c');
+ h.el('map-zoom-in').fire('click');assert.equal(h.el('map-reset').disabled,false);
+ h.el('map-reset').fire('click');assert.equal(h.el('map-reset').disabled,true);
+ assert.equal(h.el('world-map').attrs.viewBox,'0 0 1000 500');assert.equal(h.el('map-motion-layer').attrs.viewBox,'0 0 1000 500');
+ assert.equal(h.arcs.children.length,1);
+ assert.equal(h.el('map-land').children[1].attrs['data-heat'],3);
 });

@@ -10,6 +10,8 @@ Docker builds package a snapshot of the project's source files, tests, build fil
 
 ## Third-party components
 
+- Country flag artwork (`web/country-flags.svg`): Twemoji, copyright Twitter, Inc. and other contributors, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Source: https://github.com/twitter/twemoji, via Mozilla [twemoji-colr v0.7.0](https://github.com/mozilla/twemoji-colr) (visual design license: https://github.com/mozilla/twemoji-colr/blob/master/LICENSE.md). Converted from the local COLR/CPAL vector layers into SVG symbols, with bounds and coordinate transforms adapted for browser display. 258 region flags; no font or third-party code distributed. Artwork retains CC BY 4.0 and is not relicensed under AGPL.
+
 - IPFire inverted wordmark (`web/ipfire-logo-inverted.svg`): IPFire Project branding asset, unmodified, from https://www.ipfire.org/docs/press/branding. Not relicensed under AGPL. Optional display for development evaluation; confirm redistribution permission before public release or publication of this asset. The project is independent, not an official IPFire product.
 - IPFire Location data: CC BY-SA 4.0, IPFire Project (https://location.ipfire.org/). The data license is unchanged. The database is fetched separately at runtime.
 - libloc: LGPL-2.1-or-later, IPFire Project. The native container dynamically links the shared library; Debian package license notices are retained. The source and packaging information are available through https://www.ipfire.org/location/install.

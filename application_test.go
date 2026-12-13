@@ -223,7 +223,7 @@ func TestSituationRoomSources(t *testing.T) {
 			if !strings.Contains(body, `data-source="`+tc.source+`"`) || !strings.Contains(body, "/assets/situationroom.js") {
 				t.Fatal("wrong wallboard source")
 			}
-			if strings.Contains(body, "<nav") || !strings.Contains(body, `id="brand-text">IPFire</span>`) || !strings.Contains(body, `<h1>Situation Room</h1>`) {
+			if strings.Contains(body, "<nav") || !strings.Contains(body, `id="brand-text">IPFire</span>`) || !strings.Contains(body, `<h1 id="feel-title">Command Center · Threat Observation</h1>`) {
 				t.Fatal("wallboard branding or navigation regression")
 			}
 			if tc.source == "demo" && !strings.Contains(body, "DEMO · Simulated traffic") {

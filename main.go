@@ -24,6 +24,9 @@ import (
 	"time"
 )
 
+//go:embed web/country-flags.svg
+var countryFlags []byte
+
 //go:embed web/ipfire-logo-inverted.svg
 var ipfireLogo []byte
 
@@ -495,6 +498,11 @@ func run() error {
 			w.Write(asset)
 		})
 	}
+	mux.HandleFunc("GET /assets/country-flags.svg", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "image/svg+xml")
+		w.Header().Set("Cache-Control", "no-cache")
+		w.Write(countryFlags)
+	})
 	mux.HandleFunc("GET /assets/ipfire-logo-inverted.svg", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "image/svg+xml")
 		w.Header().Set("Cache-Control", "no-cache")

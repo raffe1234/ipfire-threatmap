@@ -88,3 +88,30 @@ test('briefing handles real recurring protection records and storage warnings wi
  assert.match(facts.find(f=>f.topic==='Repeated IPS signature').scope,/1 marked blocked action/);
  assert.doesNotMatch(JSON.stringify(facts),/attacks prevented|system safe|risk score/i);
 });
+
+test('country flags use a local SVG sprite and reject unsupported codes',()=>{
+ const {countryFlag}=require('../web/situationroom.js'),fs=require('node:fs');
+ const svg=fs.readFileSync(require('node:path').join(__dirname,'../web/country-flags.svg'),'utf8');
+ const ids=[...svg.matchAll(/<symbol id="([A-Z]{2})"/g)].map(m=>m[1]);
+ assert.equal(ids.length,258);assert.equal(new Set(ids).size,ids.length);
+ for(const c of ids)assert.equal(countryFlag(c),'/assets/country-flags.svg#'+c);
+ for(const c of ['SE','US','FR','GB','PL','BG','AR'])assert.ok(ids.includes(c));
+ for(const c of ['','XX','ZZ','XD','QQ','se','<script>','../US',null])assert.equal(countryFlag(c),'');
+ assert.doesNotMatch(svg,/<(?:script|image|foreignObject)\b|\bhref=|\bonload=/i);
+});
+test('Security Operations charts preserve family-specific coverage, partial and true zero',()=>{
+ const {activitySeries}=require('../web/situationroom.js');
+ const d={requested_seconds:600,buckets:[{start:'2026-01-01T00:00:00Z',observed_seconds:300,protection_observed_seconds:60,dns_observed_seconds:0,matched:0,ips:2,blocklists:0,dns:0},{start:'2026-01-01T00:05:00Z',observed_seconds:0,protection_observed_seconds:0,dns_observed_seconds:300,matched:0,ips:0,blocklists:0,dns:0}]};
+ const s=Object.fromEntries(activitySeries(d).map(x=>[x.family,x.points]));
+ assert.equal(s.matched[0].count,0);assert.equal(s.matched[0].full,true);assert.equal(s.matched[1].count,null);
+ assert.equal(s.ips[0].count,2);assert.equal(s.ips[0].full,false);assert.equal(s.blocklists[0].count,0);assert.equal(s.blocklists[0].full,false);
+ assert.equal(s.dns[0].count,null);assert.equal(s.dns[1].count,0);assert.equal(s.dns[1].full,true);
+ assert.ok(activitySeries(null).every(s=>s.points.length===0));
+});
+test('merged feed takes newest five, masks DNS details and identifies aggregate minutes',()=>{
+ const {mergedRows}=require('../web/situationroom.js');
+ const events=Array.from({length:6},(_,i)=>({time:`2026-01-01T00:00:0${9-i}Z`,source:'192.0.2.1',rule:'DROP_INPUT',protocol:'TCP',port:'443',location:{country:'SE',country_name:'Sweden'}}));
+ const d={events,ips:{events:[]},blocklists:{events:[]},dns:{events:[],domain_details:false,client_details:false}};
+ const rows=mergedRows(d,[{start:'2026-01-01T00:01:00Z',dns:0}]);assert.equal(rows.length,5);assert.equal(rows[0].aggregate,true);assert.match(rows[0].detail,/0 logged rule hits/);assert.equal(rows[1].code,'SE');assert.ok(rows.every((r,i)=>i===0||rows[i-1].stamp>=r.stamp));assert.doesNotMatch(JSON.stringify(rows),/192\.0\.2\.1/);
+ d.dns={domain_details:true,client_details:true,events:[{time:'2026-01-01T00:01:01Z',domain:'private.test',client:'192.0.2.2'}]};const detail=mergedRows(d,[]);assert.equal(detail[0].aggregate,false);assert.doesNotMatch(JSON.stringify(detail),/private\.test|192\.0\.2\.2/);
+});
