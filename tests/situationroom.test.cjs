@@ -66,7 +66,7 @@ test('briefing rotates noteworthy patterns without repeating timestamps or expos
 });
 test('briefing detects real bucket changes only with full family-specific observations',()=>{
  const {briefingFacts}=require('../web/situationroom.js'),stats=require('../web/stats.js'),d={events:[],ips:{events:[]},blocklists:{events:[]}};
- const activity={requested_seconds:600,buckets:[{start:'2026-01-01T00:00:00Z',observed_seconds:300,protection_observed_seconds:300,dns_observed_seconds:0,matched:4,ips:18,blocklists:0,dns:0},{start:'2026-01-01T00:05:00Z',observed_seconds:300,protection_observed_seconds:300,dns_observed_seconds:300,matched:12,ips:3,blocklists:2,dns:12}]};
+ const activity={requested_seconds:600,to:'2026-01-01T00:10:00Z',buckets:[{start:'2026-01-01T00:00:00Z',observed_seconds:300,protection_observed_seconds:300,dns_observed_seconds:0,matched:4,ips:18,blocklists:0,dns:0},{start:'2026-01-01T00:05:00Z',observed_seconds:300,protection_observed_seconds:300,dns_observed_seconds:300,matched:12,ips:3,blocklists:2,dns:12}]};
  const facts=briefingFacts(d,activity,stats);assert.deepEqual(facts.map(f=>f.topic),['Firewall activity rise','IPS activity fall']);assert.match(facts[0].scope,/5-min buckets/);
  activity.buckets[1].observed_seconds=240;assert.deepEqual(briefingFacts(d,activity,stats).map(f=>f.topic),['IPS activity fall']);
  activity.buckets[1].start='2026-01-01T00:06:00Z';assert.deepEqual(briefingFacts(d,activity,stats),[]);
@@ -114,4 +114,73 @@ test('merged feed takes newest five, masks DNS details and identifies aggregate 
  const d={events,ips:{events:[]},blocklists:{events:[]},dns:{events:[],domain_details:false,client_details:false}};
  const rows=mergedRows(d,[{start:'2026-01-01T00:01:00Z',dns:0}]);assert.equal(rows.length,5);assert.equal(rows[0].aggregate,true);assert.match(rows[0].detail,/0 logged rule hits/);assert.equal(rows[1].code,'SE');assert.ok(rows.every((r,i)=>i===0||rows[i-1].stamp>=r.stamp));assert.doesNotMatch(JSON.stringify(rows),/192\.0\.2\.1/);
  d.dns={domain_details:true,client_details:true,events:[{time:'2026-01-01T00:01:01Z',domain:'private.test',client:'192.0.2.2'}]};const detail=mergedRows(d,[]);assert.equal(detail[0].aggregate,false);assert.doesNotMatch(JSON.stringify(detail),/private\.test|192\.0\.2\.2/);
+});
+
+test('Sentinel country constellation uses top five real groups, sample denominator and bounded node area',()=>{
+ const {countryNodes}=require('../web/situationroom.js');
+ const groups=[30,25,15,12,8,7,3].map((count,i)=>({key:i===2?'v:':'v:'+['US','SE','XX','FR','CN','JP','PL'][i],label:i===2?'Unknown':'Country '+i,count,known:i!==2}));
+ const nodes=countryNodes(groups,100);assert.equal(nodes.length,5);assert.equal(nodes[0].code,'US');assert.equal(nodes[0].share,30);assert.equal(nodes[2].code,'');assert.equal(nodes[2].share,15);assert.equal(nodes.reduce((n,p)=>n+p.share,0),90);assert.equal(nodes[0].r,25);assert.ok(nodes.every((p,i)=>!i||p.r<nodes[i-1].r));assert.deepEqual(countryNodes([],0),[]);
+ for(const p of countryNodes(groups.map(g=>({...g,count:1})),7)){assert.ok(p.x-p.r>=0&&p.x+p.r+4.5<=340&&p.y-p.r-4.5>=0&&p.y+p.r+4.5<=174);assert.ok(Math.hypot(p.x-170,p.y-95)>p.r+35);}
+});
+
+test('receiver coverage timeline distinguishes full, partial and unobserved UTC buckets',()=>{
+ const {receiverCoverage}=require('../web/situationroom.js');
+ const buckets=[{start:'a',observed_seconds:300,received:0},{start:'b',observed_seconds:120,received:50},{start:'c',observed_seconds:0,received:0}];
+ assert.deepEqual(receiverCoverage({requested_seconds:900,buckets}),[{start:'a',observed:300,duration:300},{start:'b',observed:120,duration:300},{start:'c',observed:0,duration:300}]);
+ assert.deepEqual(receiverCoverage(null),[]);assert.deepEqual(receiverCoverage({requested_seconds:0,buckets}),[]);
+});
+
+
+test('Sentinel metric trends compare adjacent completed fully observed buckets, not session totals',()=>{
+ const {metricTrend}=require('../web/situationroom.js');
+ const a={start:'2026-01-01T00:00:00Z',observed_seconds:300,protection_observed_seconds:300,dns_observed_seconds:300,received:21,matched:4,ips:18,blocklists:0,dns:0};
+ const b={...a,start:'2026-01-01T00:05:00Z',received:14,matched:12,ips:3,blocklists:0,dns:5};
+ const report={requested_seconds:600,to:'2026-01-01T00:10:00Z',buckets:[a,b]};
+ assert.deepEqual(metricTrend(report,'received'),{duration:300,previous:21,current:14,diff:-7});
+ assert.equal(metricTrend(report,'matched').diff,8);assert.equal(metricTrend(report,'ips').diff,-15);
+ assert.equal(metricTrend(report,'blocklists').diff,0);assert.equal(metricTrend(report,'dns').diff,5);
+ assert.equal(metricTrend(null,'received'),null);assert.equal(metricTrend(report,'other'),null);
+ b.protection_observed_seconds=240;assert.equal(metricTrend(report,'ips'),null);assert.equal(metricTrend(report,'blocklists'),null);assert.equal(metricTrend(report,'received').diff,-7);
+ b.dns_observed_seconds=0;assert.equal(metricTrend(report,'dns'),null);
+ b.observed_seconds=0;assert.equal(metricTrend(report,'received'),null);
+ b.observed_seconds=300;b.received=-1;assert.equal(metricTrend(report,'received'),null);
+ b.received=14;b.start='2026-01-01T00:06:00Z';assert.equal(metricTrend(report,'received'),null);
+ b.start='2026-01-01T00:05:00Z';report.to='2026-01-01T00:11:00Z';assert.equal(metricTrend(report,'received'),null);
+});
+test('Sentinel compact feed avoids duplicate country text without exposing private endpoints',()=>{
+ const {mergedRows}=require('../web/situationroom.js');
+ const time='2026-01-01T00:00:00Z',location={country:'SE',country_name:'Sweden'};
+ const d={events:[{time,source:'192.0.2.1',rule:'DROP_INPUT',protocol:'TCP',port:'443',location}],ips:{events:[]},blocklists:{events:[{time,direction:'inbound',list:'DSHIELD',location}]},dns:{events:[],domain_details:false,client_details:false}};
+ const rows=mergedRows(d,[]);assert.equal(rows[0].compact,'DROP_INPUT · TCP 443');assert.match(rows[0].detail,/Sweden/);
+ assert.equal(rows[1].compact,'Inbound · DSHIELD');assert.equal(rows[1].country,'Sweden');assert.doesNotMatch(JSON.stringify(rows),/192\.0\.2/);
+});
+
+test('Sentinel badges use the newest adjacent fully observed pair, explicitly aged and bounded',()=>{
+ const {metricTrend,displayMetricTrend}=require('../web/situationroom.js');
+ const buckets=Array.from({length:6},(_,i)=>({start:new Date(Date.UTC(2026,0,1,0,i*5)).toISOString(),observed_seconds:300,protection_observed_seconds:300,dns_observed_seconds:300,received:i*2,matched:i,ips:i,blocklists:i,dns:i}));
+ const report={requested_seconds:1800,to:'2026-01-01T00:30:00Z',buckets};
+ assert.equal(displayMetricTrend(report,'received').offset,0);
+ buckets[5].observed_seconds=240;
+ assert.equal(metricTrend(report,'received'),null);
+ assert.deepEqual(displayMetricTrend(report,'received'),{duration:300,previous:6,current:8,diff:2,offset:1,end:'2026-01-01T00:25:00.000Z'});
+ assert.equal(displayMetricTrend(report,'ips').offset,0);
+ buckets[4].observed_seconds=0;
+ assert.equal(displayMetricTrend(report,'received').offset,2);
+ buckets[3].observed_seconds=0;
+ assert.equal(displayMetricTrend(report,'received'),null); // older full pair is outside the bound
+ assert.equal(displayMetricTrend(null,'received'),null);
+ buckets[4].observed_seconds=300;buckets[5].observed_seconds=300;
+ assert.equal(displayMetricTrend(report,'received').offset,0);
+ buckets[5].start='2026-01-01T00:26:00Z';
+ assert.equal(metricTrend(report,'received'),null);
+});
+
+test('shared IPS briefing prefers newest available logged signature name and preserves SID and count',()=>{
+ const {briefingFacts}=require('../web/situationroom.js'),stats=require('../web/stats.js');
+ const d={events:[],ips:{events:[{sid:2402000,signature:' ',action:'blocked'},{sid:2402000,signature:'ET DROP Dshield Block Listed Source group 1'},{sid:2402000,signature:'Earlier rule name'},{sid:99,signature:'Other alert'}]},blocklists:{events:[]}};
+ const repeated=()=>briefingFacts(d,null,stats).find(f=>f.topic==='Repeated IPS signature');
+ assert.equal(repeated().text,'ET DROP Dshield Block Listed Source group 1 · 3 alerts');
+ assert.match(repeated().scope,/SID 2402000 · 1 marked blocked action/);
+ d.ips.events[1].signature='';d.ips.events[2].signature='';
+ assert.equal(repeated().text,'SID 2402000 · 3 alerts');
 });

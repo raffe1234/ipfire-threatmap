@@ -27,7 +27,7 @@
       if(field==='activityPeriod')return ['1h','24h','7d'].includes(value);
       if(field==='statisticsInterval')return statisticsIntervals.includes(value);
       if(field==='rateUnit')return ['auto','sec','min','hour','day'].includes(value);
-      if(field==='feel')return ['command-center','security-operations'].includes(value);
+      if(field==='feel')return ['command-center','security-operations','sentinel'].includes(value);
       if(field==='dayNight')return ['off','line','shade'].includes(value);
       if(field==='briefingInterval')return ['0','10','20','30','60'].includes(value);
       if(field==='markerDuration')return ['15','30','60','300','900','1800','3600'].includes(value);

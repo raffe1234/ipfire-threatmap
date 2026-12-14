@@ -88,6 +88,118 @@
   function project(lon,lat) {return [(lon+180)*1000/360,(90-lat)*500/180];}
   const radians=Math.PI/180, degrees=180/Math.PI;
   const wrapLongitude=lon=>((lon+180)%360+360)%360-180;
+  // A stylized full-world, rounded pseudocylindrical map. Three fixed
+  // central meridians keep the destination nearer the middle without hiding
+  // the far hemisphere. The small inset protects markers at the map seam.
+  const globeRadius=224, globeCenter=[500,250], globeMapRadius=213;
+  function globeRegion(point){
+    const lon=point?point[0]*.36-180:0;
+    return lon < -30?'americas':lon >= 60?'asia-pacific':'atlantic';
+  }
+  function globeProjection(region='atlantic'){
+    const center=region==='americas'?-90:region==='asia-pacific'?120:0;
+    const shift=center*1000/360;
+    function localPoint(x,y){
+      const lon=x/500-1,lat=1-y/250;
+      const h=.96*(.8*lat+.2*lat*lat*lat);
+      const w=Math.sqrt(Math.max(0,1-h*h));
+      const u=.55*lon+.45*Math.sin(lon*Math.PI/2);
+      return [globeCenter[0]+globeMapRadius*w*u,globeCenter[1]-globeMapRadius*h*(1-.085*u*u)];
+    }
+    function point(x,y){return localPoint(((x-shift)%1000+1000)%1000,y);}
+    return {point,localPoint,center,shift,region};
+  }
+  const xyString=p=>p.map(n=>n.toFixed(2)).join(',');
+  const pathPoints=part=>[...part.matchAll(/[ML](-?[\d.]+),(-?[\d.]+)/g)].map(m=>[+m[1],+m[2]]);
+  function projectedLine(points,projection,closed=false){
+    if(!points.length)return '';
+    const result=[projection.localPoint(...points[0])];
+    const edges=closed?points.length:points.length-1;
+    for(let i=0;i<edges;i++){
+      const a=points[i],b=points[(i+1)%points.length];
+      const n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/8));
+      for(let j=1;j<=n;j++)result.push(projection.localPoint(a[0]+(b[0]-a[0])*j/n,a[1]+(b[1]-a[1])*j/n));
+    }
+    return 'M'+result.map(xyString).join('L')+(closed?'Z':'');
+  }
+  // The actual projected world footprint: both seam edges and both polar
+  // edges, using the same interpolation as land and the decorative Arctic ice.
+  // The larger circular clip is only a safety margin for event graphics.
+  function globeSilhouette(projection){
+    return projectedLine([[0,0],[500,0],[1000,0],[1000,250],[1000,500],[500,500],[0,500],[0,250]],projection,true);
+  }
+  function globeLand(path,projection){
+    // Translate rings as a whole, then clip copies at the new seam. Wrapping
+    // individual vertices would connect unrelated sides of the world.
+    let result='';
+    for(const part of path.match(/M[^Z]+Z/g)||[]){
+      const points=pathPoints(part);
+      for(const offset of [-1000,0,1000]){
+        const shifted=points.map(([x,y])=>[x-projection.shift+offset,y]);
+        if(!shifted.some(p=>p[0]>=0)||!shifted.some(p=>p[0]<=1000))continue;
+        const ring=clipPolygonX(clipPolygonX(shifted,0,x=>x>=0),1000,x=>x<=1000);
+        if(ring.length>=3)result+=projectedLine(ring,projection,true);
+      }
+    }
+    return result;
+  }
+  // Decorative Arctic ice silhouette, not actual or seasonal ice coverage.
+  function globePolarIce(projection){
+    const edge=Array.from({length:181},(_,i)=>{
+      const x=i*1000/180,lon=(x*.36-180+projection.center)*radians;
+      const lat=79+1.6*Math.sin(lon*3)+.9*Math.cos(lon*7)+.4*Math.sin(lon*17);
+      return [x,project(0,lat)[1]];
+    });
+    return projectedLine([[0,0],[1000,0],...edge.reverse()],projection,true);
+  }
+  function clipPolygonX(points,edge,keep){
+    const output=[];
+    for(let i=0;i<points.length;i++){
+      const a=points[i],b=points[(i+1)%points.length],insideA=keep(a[0]),insideB=keep(b[0]);
+      if(insideA)output.push(a);
+      if(insideA!==insideB)output.push([edge,a[1]+(b[1]-a[1])*(edge-a[0])/(b[0]-a[0])]);
+    }
+    return output;
+  }
+  function globeSolar(sun,projection){
+    // Clip the common night geometry at the selected map seam BEFORE projection.
+    // Do not wrap individual vertices: that would draw false seam chords.
+    const flat=solarPaths({lon:wrapLongitude(sun.lon-projection.center),lat:sun.lat});
+    const shade=(flat.shade.match(/M[^Z]+Z/g)||[]).map(r=>{
+      const ring=clipPolygonX(clipPolygonX(pathPoints(r),0,x=>x>=0),1000,x=>x<=1000);
+      return ring.length>=3?projectedLine(ring,projection,true):'';
+    }).join('');
+    let terminator='';
+    for(const part of flat.terminator.match(/M[^M]+/g)||[]){
+      const points=pathPoints(part);let run=[];
+      const flush=()=>{if(run.length>1)terminator+=projectedLine(run,projection);run=[];};
+      for(let i=1;i<points.length;i++){
+        const a=points[i-1],b=points[i],dx=b[0]-a[0];
+        if(!dx&&(a[0]<0||a[0]>1000)){flush();continue;}
+        const t0=dx?Math.max(0,Math.min((0-a[0])/dx,(1000-a[0])/dx)):0;
+        const t1=dx?Math.min(1,Math.max((0-a[0])/dx,(1000-a[0])/dx)):1;
+        if(t0>t1){flush();continue;}
+        const at=t=>[Math.max(0,Math.min(1000,a[0]+dx*t)),a[1]+(b[1]-a[1])*t];
+        if(!run.length||t0>0){flush();run=[at(t0)];}
+        run.push(at(t1));if(t1<1)flush();
+      }
+      flush();
+    }
+    return {shade,terminator};
+  }
+  function globeCurve(a,b){
+    // Bezier control points are inside the disk; the curve stays visible.
+    const d=Math.hypot(b[0]-a[0],b[1]-a[1]);
+    if(d<1){const dx=500-a[0],dy=250-a[1],n=Math.hypot(dx,dy),u=n>1?[dx/n,dy/n]:[0,-1];const p=offset(a,u,55);return `M${a}C${offset(p,[-u[1],u[0]],24)} ${offset(p,[u[1],-u[0]],24)} ${b}`;}
+    const mid=[(a[0]+b[0])/2,(a[1]+b[1])/2],c=offset(mid,[ (b[1]-a[1])/d,-(b[0]-a[0])/d],Math.min(85,d*.32));
+    const r=Math.hypot(c[0]-500,c[1]-250),f=Math.min(1,(globeRadius-3)/Math.max(1,r));
+    return `M${a}Q${500+(c[0]-500)*f},${250+(c[1]-250)*f} ${b}`;
+  }
+  function globeDNS(a){
+    const dx=500-a[0],dy=250-a[1],n=Math.hypot(dx,dy),u=n>1?[dx/n,dy/n]:[0,-1];
+    const b=offset(a,u,39),v=[-u[1],u[0]],p=offset(offset(a,u,14),v,15),q=offset(b,v,15);
+    return {d:`M${a}C${p} ${q} ${b}`,b,barrier:`M${offset(b,v,-8)}L${offset(b,v,8)}`};
+  }
   // Approximate solar coordinates from J2000, adequate for a visual geometric
   // horizon (no refraction, terrain, weather or twilight). Use UTC, not civil time.
   function solarPosition(time){
@@ -194,15 +306,24 @@
     return 'detection';
   }
   // Start each event on its own clock, independent of the SVG document timeline.
-  function startArcMotion(path,glow,dot,schedule,cancel,onArrival=()=>{},duration=1800,onProgress, outbound=false, endFraction=1) {
+  function startArcMotion(path,glow,dot,schedule,cancel,onArrival=()=>{},duration=1800,onProgress, outbound=false, endFraction=1, sampled=false) {
     const length=path.getTotalLength();
+    // Sentinel: sample the short, bounded SVG curve once instead of measuring
+    // its geometry (up to three times) on every animation frame.
+    const steps=sampled&&length>0?Math.min(64,Math.max(16,Math.ceil(length/7))):0;
+    const samples=steps?Array.from({length:steps+1},(_,i)=>path.getPointAtLength(length*i/steps)):null;
+    function at(distance){
+      if(!samples)return path.getPointAtLength(distance);
+      const pos=Math.max(0,Math.min(steps,distance/length*steps)),i=Math.min(steps-1,Math.floor(pos)),t=pos-i;
+      return {x:samples[i].x+(samples[i+1].x-samples[i].x)*t,y:samples[i].y+(samples[i+1].y-samples[i].y)*t};
+    }
     let frame=null,start=null,stopped=false;
     for(const line of [path,glow])line.setAttribute('stroke-dasharray',`${length} ${length}`);
     function draw(progress){
-      const distance=length*progress*endFraction,point=path.getPointAtLength(distance);
+      const distance=length*progress*endFraction,point=at(distance);
       for(const line of [path,glow])line.setAttribute('stroke-dashoffset',String(length-distance));
       if(outbound){
-        const before=path.getPointAtLength(Math.max(0,distance-1)),after=path.getPointAtLength(Math.min(length,distance+1));
+        const before=at(Math.max(0,distance-1)),after=at(Math.min(length,distance+1));
         const angle=Math.atan2(after.y-before.y,after.x-before.x)*180/Math.PI;
         dot.setAttribute('transform',`translate(${point.x} ${point.y}) rotate(${angle})`);
       }else if(dot.localName==='rect'){dot.setAttribute('x',String(point.x-3.3));dot.setAttribute('y',String(point.y-3.3));}
@@ -221,7 +342,7 @@
     draw(0);frame=schedule(tick);
     return ()=>{stopped=true;if(frame!==null){cancel(frame);frame=null;}};
   }
-  if(typeof module!=='undefined' && module.exports) {module.exports={freshEvents,curve,project,validLocation,startArcMotion,mapPeers,mapInboundPeers,dnsGeometry,thermalMemory,thermalEvents,arrivalKind,markerMemory,solarPosition,solarPaths,solarRenderer};return;}
+  if(typeof module!=='undefined' && module.exports) {module.exports={freshEvents,curve,project,validLocation,startArcMotion,mapPeers,mapInboundPeers,dnsGeometry,thermalMemory,thermalEvents,arrivalKind,markerMemory,solarPosition,solarPaths,solarRenderer,globeRegion,globeProjection,globeSilhouette,globeLand,globePolarIce,globeSolar,globeCurve,globeDNS};return;}
   const el=id=>document.getElementById(id);
   const ns='http://www.w3.org/2000/svg';
   const svg=(tag,attrs={})=>{const node=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,String(v));return node;};
@@ -231,7 +352,7 @@
   for(const [code,name,x,y,path] of threatMapWorld) {
     if(code) countries.set(code,{name,point:[x,y]});
     if(!path)continue;
-    const shape=svg('path',{d:path,class:'country-shape','fill-rule':'evenodd'});
+    const shape=svg('path',{d:path,class:'country-shape'+(name==='Antarctica'||code==='GL'?' polar-land':''),'fill-rule':'evenodd'});
     const title=svg('title');title.textContent=name;shape.append(title);land.append(shape);
     if(code)shapes.set(code,shape);
   }
@@ -241,11 +362,14 @@
   const roomView=document.documentElement.dataset.view==='situationroom';
   const source=document.documentElement.dataset.source, prefs=window.threatMapPreferences();
   const prefSource=roomView?'room-'+source:source;
-  const ops=roomView&&prefs.read(prefSource,'feel','command-center')==='security-operations';
-  const eventColors=ops?{DROP_INPUT:'#ff365c',DROP_HOSTILE:'#e28aff',DROP_FORWARD:'#ffb74b',IPS:'#24eaff',BLOCKLIST:'#ffe05b',DNS:'#b68aff'}:colors;
+  const feel=roomView?prefs.read(prefSource,'feel','command-center'):'';
+  const sentinel=feel==='sentinel',ops=feel==='security-operations';
+  let globe=null,baseView=[0,0,1000,500],solar=null,nightClip=null;
+  const displayPoint=code=>{const p=countries.get(code)?.point;return p&&(globe?globe.point(...p):p);};
+  const eventColors=sentinel?{DROP_INPUT:'#ff6486',DROP_HOSTILE:'#cf93ff',DROP_FORWARD:'#ffc45a',IPS:'#45efff',BLOCKLIST:'#fff06a',DNS:'#bb97ff'}:ops?{DROP_INPUT:'#ff365c',DROP_HOSTILE:'#e28aff',DROP_FORWARD:'#ffb74b',IPS:'#24eaff',BLOCKLIST:'#ffe05b',DNS:'#b68aff'}:colors;
   const heatDuration=roomView?Number(prefs.read(prefSource,'thermalDuration','300')):0;
   const heat=thermalMemory(shapes,heatDuration*1000), paintedHeat=new Map();
-  const markerRecency=markerMemory(countries,roomView?Number(prefs.read(prefSource,'markerDuration','300'))*1000:0);
+  const markerRecency=markerMemory(countries,roomView?Number(prefs.read(prefSource,'markerDuration','15'))*1000:0);
   function renderMarkerOpacity(now){
     if(!roomView)return;
     markerRecency.prune(now);
@@ -276,12 +400,12 @@
   const MAX_ARCS=20, LIFETIME=4200, DNS_TRAVEL=1300, DNS_LIFETIME=3000;
   function removeArc(item){clearTimeout(item.timer);item.stopMotion();item.node.remove();}
   function clearArcs(){for(const item of active)removeArc(item);active=[];}
-  function destination(){return countries.get(select.value)?.point;}
+  function destination(){return displayPoint(select.value);}
   function renderTarget(){
     map.classList.toggle('motion-off',!animate.checked||motion.matches);
     target.replaceChildren();const p=destination();if(!p)return;
     if(ops)target.append(roomGlyph(p,'#55fff0','anchor','ops-anchor'));
-    else target.append(svg('circle',{cx:p[0],cy:p[1],r:12,class:'target-ring'}),svg('circle',{cx:p[0],cy:p[1],r:4,class:'target-dot'}));
+    else if(sentinel)target.append(roomGlyph(p,'#93ffb0','shield','sentinel-target'));else target.append(svg('circle',{cx:p[0],cy:p[1],r:12,class:'target-ring'}),svg('circle',{cx:p[0],cy:p[1],r:4,class:'target-dot'}));
     const t=svg('title');t.textContent='Selected destination: '+countries.get(select.value).name;target.append(t);
   }
   function renderMarkers(events,ips,blocklists){
@@ -289,16 +413,16 @@
     for(const e of events){const c=e.location?.country;if(!validLocation(c)||!countries.has(c)){unmapped++;continue}const item=counts.get(c)||{count:0,rule:e.rule};item.count++;counts.set(c,item);}
     for(const [code,shape] of shapes){shape.classList.toggle('country-active',!roomView&&counts.has(code));}
     markers.replaceChildren();
-    for(const [code,item] of counts){const c=countries.get(code),[x,y]=c.point;const dot=ops?roomGlyph([x,y],eventColors[item.rule]||'#ff365c','firewall','ops-marker',Math.min(.78,.48+Math.sqrt(item.count)*.04)):svg('circle',{cx:x,cy:y,r:Math.min(7,2.2+Math.sqrt(item.count)),fill:colors[item.rule]||'#ff4569',class:'source-dot'});const title=svg('title');title.textContent=`${c.name}: ${item.count} recent blocked packets`;dot.append(title);tagMarker(dot,'firewall',code);markers.append(dot);}
+    for(const [code,item] of counts){const c=countries.get(code),p=displayPoint(code);if(!p)continue;const [x,y]=p;const dot=ops?roomGlyph([x,y],eventColors[item.rule]||'#ff365c','firewall','ops-marker',Math.min(.78,.48+Math.sqrt(item.count)*.04)):svg('circle',{cx:x,cy:y,r:Math.min(7,2.2+Math.sqrt(item.count)),fill:colors[item.rule]||'#ff4569',class:'source-dot'});const title=svg('title');title.textContent=`${c.name}: ${item.count} recent blocked packets`;dot.append(title);tagMarker(dot,'firewall',code);markers.append(dot);}
     const ipsCounts=new Map();let mappedIPS=0;
     for(const e of mapInboundPeers(ips)){const c=e.location.country;if(!countries.has(c))continue;ipsCounts.set(c,(ipsCounts.get(c)||0)+1);mappedIPS++;}
-    for(const [code,n] of ipsCounts){const c=countries.get(code),[x,y]=c.point;const offset=counts.has(code)?7:0;const side=Math.min(9,4+Math.sqrt(n));const dot=ops?roomGlyph([Math.min(992,Math.max(8,x+offset)),Math.min(492,Math.max(8,y))],eventColors.IPS,'ips','ops-marker',Math.min(.78,.48+Math.sqrt(n)*.04)):svg('rect',{x:Math.min(1000-side,Math.max(0,x+offset-side/2)),y:Math.min(500-side,Math.max(0,y-side/2)),width:side,height:side,fill:colors.IPS,stroke:'#fff','stroke-width':.5});const title=svg('title');title.textContent=`${c.name}: ${n} recent inbound IPS alerts`;dot.append(title);tagMarker(dot,'ips',code);markers.append(dot);}
+    for(const [code,n] of ipsCounts){const c=countries.get(code),p=displayPoint(code);if(!p)continue;const [x,y]=p;const offset=counts.has(code)?7:0;const side=Math.min(9,4+Math.sqrt(n));const dot=ops?roomGlyph([Math.min(992,Math.max(8,x+offset)),Math.min(492,Math.max(8,y))],eventColors.IPS,'ips','ops-marker',Math.min(.78,.48+Math.sqrt(n)*.04)):svg('rect',{x:Math.min(1000-side,Math.max(0,x+offset-side/2)),y:Math.min(500-side,Math.max(0,y-side/2)),width:side,height:side,fill:colors.IPS,stroke:'#fff','stroke-width':.5});const title=svg('title');title.textContent=`${c.name}: ${n} recent inbound IPS alerts`;dot.append(title);tagMarker(dot,'ips',code);markers.append(dot);}
     const blocklistCounts=new Map();let mappedBlocklists=0;
     for(const e of mapInboundPeers(blocklists)){const c=e.location.country;if(!countries.has(c))continue;blocklistCounts.set(c,(blocklistCounts.get(c)||0)+1);mappedBlocklists++;}
-    for(const [code,n] of blocklistCounts){const c=countries.get(code),[x,y]=c.point;const offset=counts.has(code)||ipsCounts.has(code)?-9:0;const side=Math.min(7,3+Math.sqrt(n)),cx=Math.min(1000-side,Math.max(side,x+offset)),cy=Math.min(500-side,Math.max(side,y));const dot=ops?roomGlyph([cx,cy],eventColors.BLOCKLIST,'blocklists','ops-marker',Math.min(.78,.48+Math.sqrt(n)*.04)):svg('path',{d:`M${cx} ${cy-side}L${cx+side} ${cy} ${cx} ${cy+side} ${cx-side} ${cy}Z`,fill:colors.BLOCKLIST,stroke:'#fff','stroke-width':.5});const title=svg('title');title.textContent=`${c.name}: ${n} recent inbound blocklist drops`;dot.append(title);tagMarker(dot,'blocklists',code);markers.append(dot);}
+    for(const [code,n] of blocklistCounts){const c=countries.get(code),p=displayPoint(code);if(!p)continue;const [x,y]=p;const offset=counts.has(code)||ipsCounts.has(code)?-9:0;const side=Math.min(7,3+Math.sqrt(n)),cx=Math.min(1000-side,Math.max(side,x+offset)),cy=Math.min(500-side,Math.max(side,y));const dot=ops?roomGlyph([cx,cy],eventColors.BLOCKLIST,'blocklists','ops-marker',Math.min(.78,.48+Math.sqrt(n)*.04)):svg('path',{d:`M${cx} ${cy-side}L${cx+side} ${cy} ${cx} ${cy+side} ${cx-side} ${cy}Z`,fill:colors.BLOCKLIST,stroke:'#fff','stroke-width':.5});const title=svg('title');title.textContent=`${c.name}: ${n} recent inbound blocklist drops`;dot.append(title);tagMarker(dot,'blocklists',code);markers.append(dot);}
     if(roomView)renderMarkerOpacity(performance.now());
     const outboundCount=records=>mapPeers(records,'outbound').filter(e=>countries.has(e.location.country)).length;
-    note.textContent=(destination()?(roomView?'Arcs: newly observed mapped records; fading origin markers: inbound only. ':'Geographic arcs show new mapped events; markers show the inbound recent snapshot. '):(roomView?'Choose a destination country in Settings → Situation Room to enable arcs. ':'Choose a destination country to enable arcs. '))+`${counts.size} mapped countries · ${unmapped} of ${events.length} recent packets not mapped. IPS: ${mappedIPS} inbound / ${outboundCount(ips)} outbound mapped of ${ips.length} recent alerts. Blocklists: ${mappedBlocklists} inbound / ${outboundCount(blocklists)} outbound mapped of ${blocklists.length} recent drops.`;
+    note.textContent=(globe?'Stylized circular full-world projection (distorted geography; illustrative Arctic ice). All mapped peers are included. ':'')+(destination()?(roomView?'Arcs: newly observed mapped records; fading origin markers: inbound only. ':'Geographic arcs show new mapped events; markers show the inbound recent snapshot. '):(roomView?'Choose a destination country in Settings → Situation Room to enable arcs. ':'Choose a destination country to enable arcs. '))+`${counts.size} mapped countries · ${unmapped} of ${events.length} recent packets not mapped. IPS: ${mappedIPS} inbound / ${outboundCount(ips)} outbound mapped of ${ips.length} recent alerts. Blocklists: ${mappedBlocklists} inbound / ${outboundCount(blocklists)} outbound mapped of ${blocklists.length} recent drops.`;
   }
   function trackArc(group,path,glow,dot,arrival,duration=1800,lifetime=LIFETIME,dnsWall=null,outbound=false,endFraction=1){
     arcs.append(group);
@@ -312,9 +436,10 @@
     const stopMotion=startArcMotion(path,glow,dot,requestAnimationFrame.bind(window),cancelAnimationFrame.bind(window),()=>{
       arrival.classList.add('arrived');
       if(outbound)group.classList.add('outbound-arrived');
+      if(sentinel&&arrival.classList.contains('glyph-shield'))group.classList.add('sentinel-blocked');
       if(dnsWall)group.classList.add('dns-arrived');
       else if(roomView){group.style.setProperty('--arc-fade',Math.max(0,lifetime-duration)+'ms');group.classList.add('room-arrived');}
-    },duration,dnsWall?progress=>{if(progress>=.8)dnsWall.classList.add('dns-barrier-visible');}:undefined,outbound,endFraction);
+    },duration,dnsWall?progress=>{if(progress>=.8)dnsWall.classList.add('dns-barrier-visible');}:undefined,outbound,endFraction,sentinel);
     const item={node:group,stopMotion,dns:Boolean(dnsWall),family:group.dataset.family,timer:setTimeout(()=>{removeArc(item);active=active.filter(x=>x!==item);},lifetime)};active.push(item);
   }
   // A small local glyph, with a different shape for each observed family.
@@ -334,11 +459,44 @@
       };
       g.classList.add('soc-glyph');
       g.append(svg('circle',{r:kind==='anchor'?15:12,class:'glyph-halo'}),svg('path',{d:'M-15 -5V-12H-8 M8 -12H15V-5 M15 5V12H8 M-8 12H-15V5',class:'soc-brackets'}),svg('path',{d:soc[kind],class:'glyph-outline'}));
-    }else g.append(svg('circle',{r:kind==='shield'||kind==='detection'?16:12,class:'glyph-halo'}),svg('path',{d:glyphs[kind],class:'glyph-outline'}));
+    }else{
+      const sentinelGlyphs={
+        firewall:'M0 -9L8 -4V4L0 9 -8 4V-4Z M0 -3V2 M0 5V5',
+        ips:'M-7 0H7 M0 -7V7 M-4 -4H4V4H-4Z',
+        blocklists:'M0 -8L7 -4V4L0 8 -7 4V-4Z M-4 -1H4 M-4 2H2',
+        dns:'M-5 5Q-6 -4 0 -7Q6 -4 5 4 M0 -7V7 M-2 1H2',
+        shield:'M0 -11L9 -6V1Q8 8 0 12Q-8 8 -9 1V-6Z M-3 1L-1 4 4 -2',
+        detection:'M0 -8L8 0 0 8 -8 0Z M-5 0H5 M0 -5V5',
+        anchor:'M0 -7A7 7 0 1 1 -.01 -7Z M-10 0H10 M0 -10V10'
+      };
+      if(sentinel){
+        if(kind==='shield'){
+          g.classList.add('glyph-shield');
+          // The fixed destination is a symbol, not a perpetual impact.
+          // Only a documented blocking action creates transient impact rings.
+          if(cssClass==='room-intercept'){
+            const rings=svg('g',{class:'sentinel-impact-rings'});
+            for(const [r,opacity] of [[15,.95],[22,.72],[29,.42]])rings.append(svg('circle',{r,opacity,fill:'none',stroke:'currentColor','stroke-width':1.35}));
+            g.append(rings);
+          }
+          g.append(svg('path',{d:sentinelGlyphs.shield,class:'glyph-outline'}));
+          return g;
+        }
+        if(cssClass==='room-origin')g.append(svg('circle',{r:8.5,class:'sentinel-emitter-core'}),svg('circle',{r:16,class:'sentinel-emitter-ring inner'}),svg('circle',{r:23,class:'sentinel-emitter-ring mid'}),svg('circle',{r:31,class:'sentinel-emitter-ring outer'}));
+        else if(cssClass==='room-intercept')g.append(svg('circle',{r:6.5,class:'sentinel-emitter-core soft'}),svg('circle',{r:15,class:'sentinel-emitter-ring inner soft'}),svg('circle',{r:22,class:'sentinel-emitter-ring mid soft'}),svg('circle',{r:29,class:'sentinel-emitter-ring outer soft'}));
+        g.append(
+          svg('circle',{r:16,class:'glyph-halo'}),
+          svg('circle',{r:19,class:'sentinel-signal-ring'}),
+          svg('circle',{r:24,class:'sentinel-signal-ring outer'}),
+          svg('path',{d:'M-12 -5V-11H-6 M6 -11H12V-5 M12 5V11H6 M-6 11H-12V5',class:'sentinel-glyph-frame'}),
+          svg('path',{d:sentinelGlyphs[kind]||glyphs[kind],class:'glyph-outline'})
+        );
+      }else g.append(svg('circle',{r:kind==='shield'||kind==='detection'?16:12,class:'glyph-halo'}),svg('path',{d:glyphs[kind],class:'glyph-outline'}));
+    }
     return g;
   }
   function addArc(e){
-    const peer=countries.get(e.location?.country)?.point,anchor=destination();if(!peer||!anchor)return;
+    const peer=displayPoint(e.location?.country),anchor=destination();if(!peer||!anchor)return;
     const outbound=e.direction==='outbound'&&(e.rule==='IPS'||e.rule==='BLOCKLIST');
     const [a,b]=outbound?[anchor,peer]:[peer,anchor];
     const family=e.rule==='IPS'?'ips':e.rule==='BLOCKLIST'?'blocklists':'firewall';
@@ -346,7 +504,7 @@
       // Reserve capacity for every family (including a DNS hit), no replay queue.
       if(active.length>=MAX_ARCS-1||active.filter(a=>a.family===family).length>=6)return;
     }else if(active.length>=MAX_ARCS)removeArc(active.shift());
-    const d=curve(a,b), color=eventColors[e.rule]||'#ff4569', group=svg('g');group.dataset.family=family;
+    const d=globe?globeCurve(a,b):curve(a,b), color=eventColors[e.rule]||'#ff4569', group=svg('g');group.dataset.family=family;
     if(e.rule==='IPS'||e.rule==='BLOCKLIST'){
       const title=svg('title');
       title.textContent=outbound?(e.rule==='IPS'?`Outbound IPS alert (${e.action==='blocked'?'blocked action':'action unknown'})`:'Outbound blocklist drop')+' · symbolic direction, not a network route':e.rule==='IPS'?'Inbound IPS alert':'Inbound blocklist drop';
@@ -374,7 +532,7 @@
     // Coalesce bursts without a queue or displacing mapped events. No DOM
     // marker or data-dependent geographic destination is created for DNS.
     if(!fresh||previous===null||!a||!animate.checked||motion.matches||document.hidden||active.length>=MAX_ARCS||active.some(item=>item.dns))return;
-    const {d,b,barrier}=dnsGeometry(a), color=eventColors.DNS, group=svg('g',{class:'dns-effect'});
+    const {d,b,barrier}=globe?globeDNS(a):dnsGeometry(a), color=eventColors.DNS, group=svg('g',{class:'dns-effect'});
     const title=svg('title');title.textContent='DNS logged rule hit (symbolic local effect, not a network route)';
     const glow=svg('path',{d,stroke:color,class:'event-glow'}), path=svg('path',{d,stroke:color,class:'event-arc'});
     const dot=svg('circle',{r:2.6,fill:color,class:'travel-dot'});
@@ -404,16 +562,120 @@
     }
     previous=current.slice();
   }
-  select.addEventListener('change',()=>{save('destination',select.value);clearArcs();renderTarget();renderMarkers(current,currentIPS,currentBlocklists);});
+  select.addEventListener('change',()=>{save('destination',select.value);if(globe&&globe.region!==globeRegion(countries.get(select.value)?.point)){setProjection(true);return;}clearArcs();renderTarget();renderMarkers(current,currentIPS,currentBlocklists);});
   animate.addEventListener('change',()=>{save('animate',String(animate.checked));clearArcs();renderTarget();});
   motion.addEventListener?.('change',()=>{clearArcs();renderTarget();});
-  function setView(x,y,w,h){el('map-reset').disabled=w===1000;view=[Math.max(0,Math.min(1000-w,x)),Math.max(0,Math.min(500-h,y)),w,h];map.setAttribute('viewBox',view.join(' '));if(roomView){el('map-panel').classList.toggle('zoomed',w!==1000);el('map-motion-layer').setAttribute('viewBox',view.join(' '));}}
-  function zoom(factor){const [x,y,w,h]=view,nw=Math.max(250,Math.min(1000,w*factor)),nh=nw/2;setView(x+(w-nw)/2,y+(h-nh)/2,nw,nh);}
+  function renderUrbanLights(){
+    const group=el('ops-night-lights');group.replaceChildren();
+    if(!nightClip)return;
+    for(const [lon,lat] of urbanAnchors){
+      const p=project(lon,lat),point=globe?globe.point(...p):p;if(!point)continue;
+      const [cx,cy]=point;
+      if(sentinel)group.append(
+        svg('circle',{cx,cy,r:5.5,fill:'url(#ops-city-glow)',opacity:'.74'}),
+        svg('circle',{cx,cy,r:.95,fill:'#ffecc2'})
+      );
+      else group.append(svg('circle',{cx,cy,r:5,fill:'url(#ops-city-glow)'}),svg('circle',{cx,cy,r:.85,fill:'#ffe7a2'}));
+    }
+  }
+  let globeMinute=null;
+  function renderGlobeSolar(time){
+    const mode=read('dayNight')||'shade',minute=Math.floor(time/60000);
+    if(mode==='off'||minute===globeMinute)return;
+    globeMinute=minute;const paths=globeSolar(solarPosition(minute*60000),globe);
+    if(mode==='shade')el('map-night-shade').setAttribute('d',paths.shade);
+    el('map-terminator').setAttribute('d',paths.terminator);
+    if(nightClip)nightClip.setAttribute('d',paths.shade);
+  }
+  function setProjection(enabled){
+    clearArcs();globeMinute=null;
+    const region=globeRegion(countries.get(select.value)?.point);
+    globe=enabled?globeProjection(region):null;
+    baseView=globe?[250,0,500,500]:[0,0,1000,500];
+    el('map-panel').classList.toggle('globe-mode',enabled);
+    el('map-projection').textContent=enabled?'World map':'Globe';
+    el('map-projection-note').textContent=enabled?'Full-world map · '+({'atlantic':'Atlantic','asia-pacific':'Asia-Pacific','americas':'Americas'}[region])+' · stylized map / Arctic ice':'World map · all mapped peers';
+    el('map-projection').setAttribute('aria-pressed',String(enabled));
+    let background=el('sentinel-globe-background');
+    if(!background){
+      background=svg('g',{id:'sentinel-globe-background','aria-hidden':'true'});
+      map.insertBefore(background,land);
+      const clip=svg('clipPath',{id:'sentinel-globe-clip'});clip.append(svg('circle',{cx:500,cy:250,r:globeRadius}));map.querySelector('defs').append(clip);
+      const defs=map.querySelector('defs');
+      const gradient=(id,attrs,stops)=>{const g=svg('radialGradient',{id,...attrs});for(const [offset,color,opacity] of stops)g.append(svg('stop',{offset,'stop-color':color,'stop-opacity':opacity}));defs.append(g);};
+      gradient('sentinel-sea',{cx:'.5',cy:'.5',r:'.5',fx:'.36',fy:'.29'},[[0,'#19446b',1],[.38,'#0a2b47',1],[.7,'#06182c',1],[.92,'#030b16',1],[1,'#02060d',1]]);
+      const limbAura=svg('linearGradient',{id:'sentinel-limb-aura',gradientUnits:'userSpaceOnUse',x1:'500',y1:'18',x2:'500',y2:'482'});
+      for(const [offset,color,opacity] of [[0,'#5fd2ff',.17],[.18,'#7ee5ff',.19],[.38,'#4abfff',.075],[.62,'#4abfff',.075],[.82,'#67d8ff',.22],[1,'#bafcff',.42]])limbAura.append(svg('stop',{offset,'stop-color':color,'stop-opacity':opacity}));defs.append(limbAura);
+      const limbGlow=svg('linearGradient',{id:'sentinel-limb-glow',gradientUnits:'userSpaceOnUse',x1:'500',y1:'18',x2:'500',y2:'482'});
+      for(const [offset,color,opacity] of [[0,'#c6f7ff',.05],[.16,'#97ebff',.075],[.38,'#62d2ff',.025],[.62,'#62d2ff',.025],[.86,'#88ebff',.12],[1,'#ffffff',.22]])limbGlow.append(svg('stop',{offset,'stop-color':color,'stop-opacity':opacity}));defs.append(limbGlow);
+      const limb=svg('linearGradient',{id:'sentinel-limb-line',gradientUnits:'userSpaceOnUse',x1:'500',y1:'18',x2:'500',y2:'482'});
+      for(const [offset,color,opacity] of [[0,'#c4f6ff',.68],[.18,'#86e8ff',.48],[.38,'#49c8ff',.19],[.62,'#49c8ff',.19],[.82,'#79ddff',.48],[1,'#ebffff',.78]])limb.append(svg('stop',{offset,'stop-color':color,'stop-opacity':opacity}));defs.append(limb);
+      gradient('sentinel-land',{gradientUnits:'userSpaceOnUse',cx:485,cy:145,r:365},[[0,'#61b3d5',1],[.36,'#226792',1],[.70,'#123e61',1],[1,'#091f36',1]]);
+      gradient('sentinel-ice',{gradientUnits:'userSpaceOnUse',cx:500,cy:250,r:235},[[0,'#669fbc',1],[.65,'#76afcd',1],[1,'#a8d7e9',1]]);
+      gradient('sentinel-lift-flare',{cx:'.5',cy:'.5',r:'.5'},[[0,'#ffffff',1],[.12,'#c7ffff',.96],[.32,'#25e6ff',.65],[.63,'#0e86ff',.28],[1,'#0e86ff',0]]);
+      const beam=svg('linearGradient',{id:'sentinel-lift-beam',x1:'0',y1:'1',x2:'0',y2:'0'});
+      for(const [offset,color,opacity] of [[0,'#4ef5ff',.03],[.3,'#40ddff',.32],[.58,'#b4ffff',.22],[1,'#2cbaff',0]])beam.append(svg('stop',{offset,'stop-color':color,'stop-opacity':opacity}));defs.append(beam);
+      gradient('sentinel-star-glow',{cx:'.5',cy:'.5',r:'.5'},[[0,'#ffffff',1],[.42,'#b9efff',.8],[1,'#89d6ff',0]]);
+      // Keep the edge light above land and solar shading, below the projector
+      // and event markers. It is static and rebuilt only with the projection.
+      const contour=svg('g',{id:'sentinel-globe-contour','pointer-events':'none','aria-hidden':'true'});
+      map.insertBefore(contour,markers);
+      // Foreground, after the opaque sphere and night shading, before events.
+      const lift=svg('g',{id:'sentinel-globe-lift','pointer-events':'none','aria-hidden':'true'});
+      lift.append(svg('ellipse',{cx:500,cy:463,rx:86,ry:50,fill:'url(#sentinel-lift-flare)',opacity:'.6'}),
+        svg('path',{d:'M492 478L438 420L478 437Z M498 477L480 410L500 427Z M502 477L520 410L500 427Z M508 478L562 420L522 437Z',fill:'url(#sentinel-lift-beam)'}),
+        svg('ellipse',{cx:500,cy:474,rx:160,ry:45,fill:'url(#sentinel-lift-flare)'}),
+        svg('ellipse',{cx:500,cy:474,rx:116,ry:9,fill:'url(#sentinel-lift-flare)'}),
+        svg('path',{d:'M416 457Q500 492 584 457',class:'sentinel-lift-edge'}),
+        svg('path',{d:'M500 474L468 423M500 474L485 419M500 474L500 412M500 474L515 419M500 474L532 423',class:'sentinel-lift-rays',stroke:'url(#sentinel-lift-beam)'}),
+        svg('ellipse',{cx:500,cy:474,rx:40,ry:3,fill:'#caffff'}));
+      map.insertBefore(lift,markers);
+      // Both SVG layers reference the same document-local clip and view box.
+    }
+    background.replaceChildren();
+    const contour=el('sentinel-globe-contour');contour.replaceChildren();
+    el('sentinel-globe-lift').setAttribute('visibility',globe?'visible':'hidden');
+    if(globe){
+      const stars=svg('g',{class:'sentinel-stars'});
+      for(let i=0;i<84;i++){
+        const a=i*2.399963229728653,r=252+((i*53)%155),x=500+Math.cos(a)*r*1.05,y=250+Math.sin(a)*r*.8;
+        if(Math.hypot(x-500,(y-250)*1.08)<globeRadius+18)continue;
+        const radius=.55+((i*29)%10)/10,opacity=.35+((i*17)%45)/100;
+        stars.append(svg('circle',{cx:x.toFixed(2),cy:y.toFixed(2),r:radius.toFixed(2),fill:'url(#sentinel-star-glow)',opacity:opacity.toFixed(2)}));
+      }
+      const silhouette=globeSilhouette(globe);
+      background.append(stars,svg('path',{d:silhouette,fill:'url(#sentinel-sea)',class:'sentinel-earth'}));
+      contour.append(
+        svg('path',{d:silhouette,fill:'none',stroke:'url(#sentinel-limb-glow)','stroke-width':'6',opacity:'.16',class:'sentinel-limb-aura'}),
+        svg('path',{d:silhouette,fill:'none',stroke:'url(#sentinel-limb-aura)','stroke-width':'3.6',opacity:'.24',class:'sentinel-limb-outer-glow'}),
+        svg('path',{d:silhouette,fill:'none',stroke:'url(#sentinel-limb-aura)','stroke-width':'1.9',opacity:'.28',class:'sentinel-limb-inner-glow'}),
+        svg('path',{d:silhouette,fill:'none',stroke:'url(#sentinel-limb-line)','stroke-width':'.9',class:'sentinel-limb-inner-line'})
+      );
+      // Static instrument ticks, not geographic bearings or measured data.
+      let ticks='';for(let i=0;i<60;i++){const a=i*Math.PI/30,r=i%5===0?239:242;ticks+=`M${xyString([500+r*Math.sin(a),250-r*Math.cos(a)])}L${xyString([500+247*Math.sin(a),250-247*Math.cos(a)])}`;}
+      background.append(svg('path',{d:ticks,class:'sentinel-ticks'}));
+      background.append(svg('path',{d:globePolarIce(globe),class:'sentinel-polar-ice'}));
+      const grid=svg('g',{class:'sentinel-grid','clip-path':'url(#sentinel-globe-clip)'});
+      function line(points){grid.append(svg('path',{d:projectedLine(points.map(p=>project(...p)),globe)}));}
+      for(let lon=-180;lon<180;lon+=30)line(Array.from({length:91},(_,i)=>[lon,i*2-90]));
+      for(let lat=-60;lat<=60;lat+=30)line(Array.from({length:181},(_,i)=>[i*2-180,lat]));
+      background.append(grid);
+    }
+    const paths=threatMapWorld.filter(row=>row[4]);
+    [...land.children].forEach((shape,i)=>shape.setAttribute('d',globe?globeLand(paths[i][4],globe):paths[i][4]));
+    for(const group of [land,markers,target,arcs,el('map-night-shade').parentElement]){if(globe)group.setAttribute('clip-path','url(#sentinel-globe-clip)');else group.removeAttribute('clip-path');}
+    el('map-night-shade').setAttribute('d','');el('map-terminator').setAttribute('d','');
+    renderUrbanLights();
+    if(globe)renderGlobeSolar(Date.now());else{solar=solarRenderer(read('dayNight')||'shade',el('map-night-shade'),el('map-terminator'),nightClip);solar(Date.now());}
+    setView(...baseView);renderTarget();renderMarkers(current,currentIPS,currentBlocklists);
+  }
+  function setView(x,y,w,h){const [bx,by,bw,bh]=baseView;el('map-reset').disabled=w===bw;view=[Math.max(bx,Math.min(bx+bw-w,x)),Math.max(by,Math.min(by+bh-h,y)),w,h];map.setAttribute('viewBox',view.join(' '));if(roomView){el('map-panel').classList.toggle('zoomed',w!==bw);el('map-motion-layer').setAttribute('viewBox',view.join(' '));}}
+  function zoom(factor){const [x,y,w,h]=view,nw=Math.max(baseView[2]/4,Math.min(baseView[2],w*factor)),nh=nw*baseView[3]/baseView[2];setView(x+(w-nw)/2,y+(h-nh)/2,nw,nh);}
   el('map-zoom-in').addEventListener('click',()=>zoom(.75));
   el('map-zoom-out').addEventListener('click',()=>zoom(1/.75));
-  el('map-reset').addEventListener('click',()=>setView(0,0,1000,500));
+  el('map-reset').addEventListener('click',()=>setView(...baseView));
   let drag=null;
-  map.addEventListener('pointerdown',e=>{if(view[2]===1000||e.button!==0)return;drag=[e.clientX,e.clientY,...view];map.setPointerCapture(e.pointerId);});
+  map.addEventListener('pointerdown',e=>{if(view[2]===baseView[2]||e.button!==0)return;drag=[e.clientX,e.clientY,...view];map.setPointerCapture(e.pointerId);});
   map.addEventListener('pointermove',e=>{if(!drag)return;const rect=map.getBoundingClientRect(),scale=Math.min(rect.width/drag[4],rect.height/drag[5]);setView(drag[2]-(e.clientX-drag[0])/scale,drag[3]-(e.clientY-drag[1])/scale,drag[4],drag[5]);});
   for(const ev of ['pointerup','pointercancel','lostpointercapture'])map.addEventListener(ev,()=>{drag=null});
   const full=el('map-fullscreen');if(!el('map-panel').requestFullscreen)full.hidden=true;
@@ -425,20 +687,17 @@
   renderTarget();renderMarkers([],[],[]);
   if(roomView){
     const solarMode=prefs.read(prefSource,'dayNight','shade');
-    let nightClip=null;
-    if(ops&&solarMode!=='off'){
+    if((ops||sentinel)&&solarMode!=='off'){
       el('ops-night-key').hidden=false;
       const defs=el('ops-night-defs'),clip=svg('clipPath',{id:'ops-night-clip'});
       nightClip=svg('path',{d:''});clip.append(nightClip);defs.append(clip);
       const group=el('ops-night-lights');group.setAttribute('clip-path','url(#ops-night-clip)');
-      for(const [lon,lat] of urbanAnchors){
-        const [cx,cy]=project(lon,lat);
-        group.append(svg('circle',{cx,cy,r:5,fill:'url(#ops-city-glow)'}),svg('circle',{cx,cy,r:.85,fill:'#ffe7a2'}));
-      }
+      renderUrbanLights();
     }
-    const solar=solarRenderer(solarMode,el('map-night-shade'),el('map-terminator'),nightClip);
-    el('solar-description').textContent=solarMode==='off'?'Day & Night Earth: Off':'Day & Night Earth: '+(solarMode==='line'?'Terminator only':'Subtle shading')+' · calculated solar horizon from display UTC, not weather or threat activity.'+(ops&&solarMode!=='off'?' Decorative simulated urban lights, not measured illumination.':'');
-    window.threatMapSolarTick=time=>{if(!document.hidden)solar(time);};
+    solar=solarRenderer(solarMode,el('map-night-shade'),el('map-terminator'),nightClip);
+    el('solar-description').textContent=solarMode==='off'?'Day & Night Earth: Off':'Day & Night Earth: '+(solarMode==='line'?'Terminator only':'Subtle shading')+' · calculated solar horizon from display UTC, not weather or threat activity.'+((ops||sentinel)&&solarMode!=='off'?' Decorative simulated urban lights, not measured illumination.':'');
+    window.threatMapSolarTick=time=>{if(!document.hidden){if(globe)renderGlobeSolar(time);else solar(time);}};
+    if(sentinel){el('map-projection-note').hidden=false;el('map-projection').hidden=false;el('map-projection').addEventListener('click',()=>setProjection(!globe));setProjection(true);}
     window.threatMapHeatTick=renderHeat;window.threatMapClearRoomEffects=()=>{clearArcs();clearHeat();};}
   window.threatMapUpdate=update;
   window.threatMapDNSHit=showDNSHit;

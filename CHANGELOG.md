@@ -1,6 +1,115 @@
 # Changelog
 
+## Patch 010d.1.6-fix17.3 — Sentinel balanced contour light
+
+- Narrow all four static silhouette strokes and reduce their intensity, especially on the sides; retain a subtle brighter polar edge and the approved projected contour.
+- Defer shared arc-animation performance profiling until after Sentinel acceptance: intermittent client lag has been reported in all Feel on both desktop and TV.
+
+## Patch 010d.1.6-fix17.2 — Sentinel dramatic contour halo
+
+- Strengthened the approved projected Sentinel globe halo with layered static contour light: a soft aura, a broader cyan glow and a brighter blue-white core along the real projected silhouette.
+- Preserved the approved contour geometry, map projection, projector and all other Sentinel instruments.
+
+## Patch 010d.1.6-fix17.1 — Sentinel projected silhouette light
+
+- Use the projected world perimeter (including both polar edges) for the sea background and static contour light, rather than the larger circular event clip. Draw the contour above the map and below the projector and event markers; clear it in flat map mode.
+- Preserve the approved projection, event geometry, source data and other Feel styles.
+
+## Patch 010d.1.6-fix17 — Sentinel contour halo correction
+
+- Refined the Sentinel globe halo so the glow sits on the visible globe edge instead of outside the sphere.
+- Kept the existing fix16 instrument refinements unchanged while preserving the approved map projection and projector.
+
 Development patch numbers are milestones, not semantic versions or published release tags.
+
+## Patch 010d.1.6-fix16 — Sentinel final refinements
+
+- Add country codes beside constellation shares and allocate more of the Sentinel feed to action details.
+- Use the latest available logged IPS signature name in shared briefing facts, retaining the SID in scope and a SID fallback; keep counts visible for long names.
+- Keep strict complete-bucket comparisons for briefing; Sentinel badges may use an explicitly marked earlier adjacent fully observed pair within the latest four buckets. Never interpret gaps as zero; retain a fresh period report through the initial snapshot and motion-only reset.
+- Add a thin static local SVG limb highlight to the approved globe, without changing projection, animation, or other Feel styles.
+
+## Patch 010d.1.6-fix15 — Sentinel precision instruments
+
+- Default Situation Room origin marker fade to 15 seconds for both sources; retain explicit saved preferences and independent thermal memory.
+- Compare the two latest adjacent fully observed completed report buckets per metric instead of cumulative session snapshot deltas; show unavailable for gaps, partial coverage or stale reports.
+- Refine Sentinel country and port constellations, concise privacy-preserving event feed, briefing hierarchy and instrument details. Highlight a retained port node briefly on fresh matching records, bounded by the existing snapshot cadence and motion settings.
+- Preserve the approved globe, projector, receiver timeline, data scopes and other feels. Residual TV-client animation lag is deferred for measured follow-up; no new dependencies, requests or server collection.
+
+## Patch 010d.1.6-fix14 — Sentinel holographic Earth and receiver telemetry
+
+- Keep the approved full-world projection and geometry; refine ocean, land, ice and illustrative city lighting, integrate the larger clock plate and use opacity-only projector motion respecting visibility and motion preferences.
+- Move animation diagnostics to Map details. Remove expensive moving SVG filters and sample arc positions once with a bounded lookup table; retain existing direction, event caps, durations and source isolation.
+- Separate the fixed destination shield from transient rings triggered by a logged blocking action. Fade impact rings independently of the shield; unknown IPS actions retain the detection symbol.
+- Make receiver coverage a larger instrument with chronological completed UTC bucket segments (full, partial, missing) and actual last-receipt age, not a link-quality estimate. No new collection, polling, dependencies or schema.
+
+## Patch 010d.1.6-fix13 — Sentinel cinematic finish
+
+- Give Sentinel a translucent glass surface, thin asymmetric edges, a geometric header, clearer type hierarchy and more breathing room around the central globe. Remove the nested opaque country backdrop; keep the existing constellation geometry and data.
+- Reserve primary and secondary observation rows and use neutral trend styling to avoid implying that more logged activity is good. Keep the existing snapshot-delta semantics for now; interval-based comparisons are a separate correction.
+- Retain the approved globe projection, geographic layers, projector, existing controls, all metric scopes and other feels. No new dependencies, rendering loops, data collection or requests.
+
+## Patch 010d.1.6-fix12 — Sentinel deep-space background
+
+- Remove the decorative globe rim, atmosphere outline and surrounding blue wash. Keep the starfield, instrument ticks, polar silhouettes, regional projections and holographic lift intact.
+- Darken the Sentinel background without changing the map's day/night settings, event markers or other feels.
+- Synchronize the reported patch number and CI expectation after the visual follow-ups fix10 and fix11.
+
+## Patch 010d.1.6-fix9 — Sentinel regional globes and polar silhouettes
+
+- Replace the vertically stretched circular Hammer map with a rounded full-world projection and automatically choose one of three central meridians (Atlantic, Asia-Pacific or Americas) from the selected destination. Reclip country geometry at the selected seam; every bundled country anchor remains visible in each orientation.
+- Bring the polar areas closer to the luminous rim, highlight Greenland and Antarctica, and add an explicitly illustrative Arctic ice silhouette. Darken the ocean, strengthen land contrast and reduce night shading so dark-side geography remains readable.
+- Project land, heat, destination, observed peers, symbolic event paths, solar geometry and city anchors consistently. Retain the flat World map and existing projector, event limits and Live/Demo isolation. No new dependencies, requests or animation loops.
+
+## Patch 010d.1.6-fix8 — Sentinel polar reveal and vertical world compression
+
+- Compress Sentinel's circular full-world projection slightly on the vertical axis so the Arctic and Antarctica remain visible within the decorative sphere and the landmass reads less stretched. All countries, markers, heat, solar shading, target selection and event paths continue to use the same projected geometry.
+
+## Patch 010d.1.6-fix7 — Sentinel full-world projection and visible projector lift
+
+- Replace the orthographic hemisphere and overlapping back-side layer with a fixed circular Hammer projection of the entire world. The same geometry drives country shapes, mapped peers, destination, thermal memory and solar shading; destination changes no longer rotate the map. Retain the flat World map option.
+- Place the bright lift flare in front of the sphere and add luminous pedestal rings and a visible central emitter. Static decorative geometry only; no new animation loop or requests.
+- Restore unfilled protection trend lines and hollow partial points. Preserve the existing observation and interception semantics.
+
+## Patch 010d.1.6-fix5 — Sentinel globe focus and neon markers
+
+- Rebalance Sentinel's globe centering so distant destinations such as Australia stay visible more often on the decorative hemisphere while keeping the world-map fallback unchanged.
+- Strengthen Sentinel arrival and origin markers with brighter concentric beacon rings so the map reads closer to the approved futuristic sketch.
+- Increase the under-globe lift effect with a brighter projector pedestal and stronger central glow beneath the observation clock.
+- Upgrade the Top countries centerpiece with a more globe-like core, tiny star accents and clearer visual separation from the surrounding orbit rings.
+
+## Patch 010d.1.6-fix6 — Sentinel faux full-world globe and stronger halo
+
+- Let Sentinel's globe cheat beyond a strict visible hemisphere by rendering a faint back-side land context layer, so Australia and the Americas can remain more readable together in globe mode.
+- Reduce destination-follow bias further, keeping the selected country relevant without swinging the decorative globe so far that the opposite side disappears entirely.
+- Strengthen the projector halo under the globe with a brighter central lift and wider luminous rings to better match the approved Sentinel sketch.
+- Preserve the existing world-map fallback, privacy model, local-only SVG rendering and lightweight runtime profile.
+
+## Patch 010d.1.6-fix4 — Sentinel visual polish
+
+- Brighten the Sentinel globe scene with stronger neon heat colors, a denser starfield, luminous projector halos and clearer under-globe lift so the globe reads closer to the approved sketch without adding new data or dependencies.
+- Soften the automatic globe centering so southern/eastern destinations such as Australia keep more global context visible on the hemisphere while retaining the existing World map fallback.
+- Make the observation clock plate translucent, brighten trend points and series, give top destination ports per-node accent colors, and strengthen target/origin glyph glow across the map.
+- Preserve all existing data scopes, privacy rules, event limits, transport and local-only SVG rendering.
+
+## Patch 010d.1.6-fix3 — Sentinel visual rebuild
+
+- Rebuild the Sentinel composition around a free-standing orthographic globe, layered SVG projection pedestal and integrated observation clock. Add luminous chamfered instrument frames, a shaded atmospheric limb and static instrument ticks, without decorative animation or additional requests.
+- Move source diagnostics and detailed recency settings into Map details. Place the existing event legend between the activity spectrum and session record mix; the legend follows the map into fullscreen and returns on exit.
+- Rework observation coverage, larger country/port instruments and the four family-specific spectrum groups using existing data. Preserve missing/partial/zero distinctions, sample scopes, privacy, source isolation and event limits. Preserve the Command Center port hub design.
+- Keep the original optional IPFire wordmark with its clear space and compact the surrounding Sentinel instruments at TV heights. No schema, transport, dependency or data collection changes.
+
+## Patch 010d.1.6-fix1 — Sentinel visual upgrade
+
+- Reworked Sentinel styling to better match the selected holographic concept with brighter HUD panels, stronger neon glow and a more cinematic starfield backdrop.
+- Upgraded the central globe presentation with a projected pedestal, stronger atmosphere glow and more pronounced map-stage lighting while keeping the lightweight SVG-based renderer.
+- Improved the Country Constellation and Port Constellation visuals with a holographic core, brighter node halos and more sketch-like panel polish.
+- Refined Sentinel instrument presentation, typography and chart treatment so the feel lands closer to the approved sketch without changing data collection.
+
+## Patch 010d.1.6 — Sentinel / Futuristic
+
+- Add a third independent Live/Demo Situation Room Feel, Sentinel / Futuristic, with a luminous geometric three-column wallboard, a locally projected orthographic globe, country and port constellations, observation clock, coverage ring, shared trend/spectrum, recent feed and session mix. No new server data, request, schema or dependency.
+- The globe shows the visible hemisphere only; switch to World map to see all mapped peers. Projection changes clear current animations without replaying records or resetting recency. Both SVG layers share the zoom and view box; day/night is still calculated from display UTC. Rankings are unchanged in scope: top five of the retained firewall sample, percentages of the entire sample; missing data remains missing. Existing Feel remain unchanged.
 
 ## Patch 010d.1.5 — Feel Foundation & Security Operations
 

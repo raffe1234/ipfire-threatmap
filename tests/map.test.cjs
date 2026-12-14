@@ -446,3 +446,99 @@ test('SOC anchor, inbound glyphs and reset are local to presentation; reset pres
  assert.equal(h.arcs.children.length,1);
  assert.equal(h.el('map-land').children[1].attrs['data-heat'],3);
 });
+
+const sentinelRegions=['atlantic','asia-pacific','americas'];
+const sentinelWorld=vm.runInNewContext(fs.readFileSync('web/world-data.js','utf8')+'\nthreatMapWorld');
+test('Sentinel three full-world orientations retain all countries and bring the selected region toward the centre',()=>{
+ const {globeProjection,globeRegion,globePolarIce}=require('../web/map.js');
+ const points=new Map(sentinelWorld.filter(r=>r[0]).map(r=>[r[0],[r[2],r[3]]]));
+ for(const [code,region] of [['SE','atlantic'],['AU','asia-pacific'],['US','americas']]){
+  assert.equal(globeRegion(points.get(code)),region);
+  const g=globeProjection(region);
+  assert.ok(Math.abs(g.point(...points.get(code))[0]-500)<30,code);
+  for(const [id,p] of points){const [x,y]=g.point(...p);assert.ok(Math.hypot(x-500,y-250)<=213.000001,id);}
+  for(let lon=-180;lon<=180;lon+=5)for(let lat=-90;lat<=90;lat+=5){const p=g.point(...project(lon,lat));assert.ok(Math.hypot(p[0]-500,p[1]-250)<=213.000001);}
+  for(const lat of [-90,90])assert.ok(Math.abs(g.localPoint(500,project(0,lat)[1])[1]-250)>200);
+  assert.match(globePolarIce(g),/^M.*Z$/);assert.doesNotMatch(globePolarIce(g),/NaN|Infinity/);
+ }
+ assert.equal(globeRegion(null),'atlantic');
+});
+test('Sentinel silhouette follows the projected seam and polar edges, not the event clip circle',()=>{
+ const {globeProjection,globeSilhouette}=require('../web/map.js');
+ for(const region of sentinelRegions){
+  const g=globeProjection(region),d=globeSilhouette(g);
+  assert.match(d,/^M[^M]+Z$/);assert.doesNotMatch(d,/NaN|Infinity/);
+  const points=[...d.matchAll(/[ML](-?[\d.]+),(-?[\d.]+)/g)].map(m=>[+m[1],+m[2]]);
+  assert.ok(points.length<=400);
+  const close=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])<.02;
+  for(const [x,y] of [[0,0],[1000,0],[1000,500],[0,500],[0,250],[1000,250],[500,0],[500,500]]){
+   assert.ok(points.some(p=>close(p,g.localPoint(x,y))),`${region}: ${x},${y}`);
+  }
+  for(const p of points)assert.ok(Math.hypot(p[0]-500,p[1]-250)<214);
+  assert.equal(d,globeSilhouette(globeProjection('atlantic')));
+ }
+});
+test('Sentinel shifted land geometry retains all bundled countries and clips polygons on the new seam',()=>{
+ const {globeProjection,globeLand}=require('../web/map.js');
+ for(const region of sentinelRegions){const g=globeProjection(region);
+  for(const [code,name,,,path] of sentinelWorld){if(!path)continue;const d=globeLand(path,g);assert.ok(d.length,code||name);assert.doesNotMatch(d,/NaN|Infinity/);for(const m of d.matchAll(/[ML](-?[\d.]+),(-?[\d.]+)/g))assert.ok(Math.hypot(+m[1]-500,+m[2]-250)<=213.02,code);}
+  const x=g.shift>0?g.shift:g.shift+1000,ring=`M${x-10},240L${x+10},240L${x+10},260L${x-10},260Z`;
+  const d=globeLand(ring,g);assert.equal((d.match(/M/g)||[]).length,2);
+  for(const part of d.match(/M[^Z]+Z/g)){const xs=[...part.matchAll(/[ML](-?[\d.]+),(-?[\d.]+)/g)].map(m=>+m[1]);assert.ok(Math.max(...xs)-Math.min(...xs)<20);}
+ }
+});
+test('Sentinel solar geometry covers both day and night, including equinox and dateline',()=>{
+ const {globeProjection,globeSolar}=require('../web/map.js');
+ for(const region of sentinelRegions)for(const lon of [-180,-90,0,90,179])for(const lat of [-23,0,23]){
+  const p=globeSolar({lon,lat},globeProjection(region));assert.match(p.shade,/^M.*Z$/);assert.match(p.terminator,/^M/);assert.doesNotMatch(p.shade+p.terminator,/NaN|Infinity/);
+  for(const m of (p.shade+p.terminator).matchAll(/[ML](-?[\d.]+),(-?[\d.]+)/g))assert.ok(Math.hypot(+m[1]-500,+m[2]-250)<=213.02);
+ }
+});
+test('Sentinel projected night polygons agree with the solar horizon in every orientation',()=>{
+ const {globeProjection,globeSolar}=require('../web/map.js'),r=Math.PI/180;
+ function contains(point,ring){
+  let inside=false;
+  for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+   const [x,y]=ring[i],[a,b]=ring[j];
+   if((y>point[1])!==(b>point[1])&&point[0]<(a-x)*(point[1]-y)/(b-y)+x)inside=!inside;
+  }
+  return inside;
+ }
+ for(const region of sentinelRegions){const g=globeProjection(region);
+  for(const lon of [-180,-110,-15,0,85,179])for(const lat of [-23.4,0,23.4]){
+   const {shade}=globeSolar({lon,lat},g);
+   const rings=(shade.match(/M[^Z]+Z/g)||[]).map(d=>[...d.matchAll(/[ML](-?[\d.]+),(-?[\d.]+)/g)].map(m=>[+m[1],+m[2]]));
+   for(let x=-175;x<=175;x+=10)for(let y=-85;y<=85;y+=10){
+    const solarDot=Math.sin(y*r)*Math.sin(lat*r)+Math.cos(y*r)*Math.cos(lat*r)*Math.cos((x-lon)*r);
+    if(Math.abs(solarDot)<.025)continue;
+    assert.equal(rings.some(ring=>contains(g.point(...project(x,y)),ring)),solarDot<0,`${region}: ${lon},${lat}: ${x},${y}`);
+   }
+  }
+ }
+});
+test('Sentinel DNS local effect remains inside the disk even at the edge',()=>{
+ const {globeDNS}=require('../web/map.js');
+ for(const a of [[500,250],[724,250],[276,250],[500,26],[500,474]]){
+  const {d,barrier}=globeDNS(a);for(const m of (d+' '+barrier).matchAll(/(-?[\d.]+),(-?[\d.]+)/g))assert.ok(Math.hypot(+m[1]-500,+m[2]-250)<=224.001);
+ }
+});
+test('Sentinel curves remain inside the projected disk, including same-country loops',()=>{
+ const {globeCurve}=require('../web/map.js');
+ for(const a of [[500,250],[724,250],[500,26],[300,250]])for(const b of [[500,250],[724,250],[500,474],a]){
+  const path=globeCurve(a,b),nums=[...path.matchAll(/-?\d+(?:\.\d+)?(?:e[+-]?\d+)?/gi)].map(m=>Number(m[0]));
+  assert.equal(nums.length%2,0);assert.doesNotMatch(path,/NaN|Infinity/);
+  for(let i=0;i<nums.length;i+=2)assert.ok(Math.hypot(nums[i]-500,nums[i+1]-250)<=224.000001,path);
+ }
+});
+
+test('Sentinel samples arc geometry once, preserves endpoints and outbound stop',()=>{
+  const element=()=>({attrs:{},setAttribute(k,v){this.attrs[k]=v;}});
+  let calls=0,frame,arrived=0;
+  const path=Object.assign(element(),{getTotalLength:()=>400,getPointAtLength:d=>{calls++;return {x:d,y:d/2};}});
+  const glow=element(),dot=element();
+  startArcMotion(path,glow,dot,fn=>{frame=fn;return 1;},()=>{},()=>arrived++,1000,undefined,true,.25,true);
+  const setupCalls=calls;assert.ok(setupCalls>=17&&setupCalls<=65);
+  frame(10000);frame(10500);assert.match(dot.attrs.transform,/translate\(50(?:\.0+)? 25(?:\.0+)?\)/);
+  frame(11000);assert.match(dot.attrs.transform,/translate\(100(?:\.0+)? 50(?:\.0+)?\)/);
+  assert.equal(arrived,1);assert.equal(calls,setupCalls);assert.equal(path.attrs['stroke-dashoffset'],'300');
+});

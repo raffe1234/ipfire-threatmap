@@ -56,8 +56,12 @@
   // A fixed five-slot layout; node area above a legibility floor scales
   // with the count. Every displayed count is the actual retained group.
   function portNodes(groups){
-    const slots=[[120,32],[187,76],[162,150],[78,150],[53,76]],top=groups.slice(0,5),max=top[0]?.count||1;
+    const slots=[[120,32],[208,74],[182,154],[58,154],[32,74]],top=groups.slice(0,5),max=top[0]?.count||1;
     return top.map((g,i)=>({x:slots[i][0],y:slots[i][1],r:Math.sqrt(15*15+g.count/max*(30*30-15*15)),label:g.known?g.label:'No port',count:g.count,key:g.key}));
+  }
+  function countryNodes(groups,total){
+    const slots=[[170,30],[75,78],[265,78],[100,143],[240,143]],top=groups.slice(0,5),max=top[0]?.count||1;
+    return top.map((g,i)=>({x:slots[i][0],y:slots[i][1],r:Math.sqrt(12*12+g.count/max*(25*25-12*12)),code:g.known?g.key.slice(2):'',label:g.label,count:g.count,share:total>0?100*g.count/total:0}));
   }
   // Representative civil time per country from public-domain IANA tzdb zone.tab (2025b).
   // Multi-zone countries use a named representative city, not a country-wide time.
@@ -140,15 +144,12 @@
     if(activity){
       if(activity.write_error)add('Storage warning','Activity storage write error','Selected source · activity report');
       if(activity.lost_minutes_since_start>0)add('Storage gap',`${activity.lost_minutes_since_start} completed minutes not saved`,'Selected source · current session');
-      const buckets=activity.buckets||[],duration=activity.requested_seconds/buckets.length;
-      const prev=buckets.at(-2),last=buckets.at(-1),start=Date.parse(last?.start),before=Date.parse(prev?.start);
-      if(prev&&last&&Number.isFinite(duration)&&duration>0&&start-before===duration*1000){
-        for(const [field,label,coverage] of [['matched','Firewall','observed_seconds'],['ips','IPS','protection_observed_seconds'],['blocklists','Blocklists','protection_observed_seconds'],['dns','DNS Firewall','dns_observed_seconds']]){
-          if(prev[coverage]!==duration||last[coverage]!==duration)continue;
-          const a=prev[field],b=last[field];if(!Number.isSafeInteger(a)||!Number.isSafeInteger(b)||a<0||b<0)continue;
-          if(Math.abs(b-a)<5||Math.max(a,b)<2*Math.min(a,b))continue;
-          add(`${label} activity ${b>a?'rise':'fall'}`,`${a.toLocaleString()} → ${b.toLocaleString()} ${field==='ips'?'alerts':field==='dns'?'rule hits':'logged drops'}`,`Two fully observed ${duration/60}-min buckets · ${new Date(start).toISOString().slice(11,16)} UTC latest start`);
-        }
+      for(const [field,label] of [['matched','Firewall'],['ips','IPS'],['blocklists','Blocklists'],['dns','DNS Firewall']]){
+        const trend=metricTrend(activity,field);if(!trend)continue;
+        const {duration,previous:a,current:b}=trend;
+        if(Math.abs(b-a)<5||Math.max(a,b)<2*Math.min(a,b))continue;
+        const start=Date.parse(activity.buckets.at(-1).start);
+        add(`${label} activity ${b>a?'rise':'fall'}`,`${a.toLocaleString()} → ${b.toLocaleString()} ${field==='ips'?'alerts':field==='dns'?'rule hits':'logged drops'}`,`Two fully observed ${duration/60}-min buckets · ${new Date(start).toISOString().slice(11,16)} UTC latest start`);
       }
     }
     const count=d.events.length,scope=`Recent firewall · ${count} retained records`;
@@ -163,7 +164,12 @@
     if(hostile>=3)add('Hostile-rule matches',`${hostile} of ${count} retained drops`,scope+' · DROP_HOSTILE');
     const repeated=(events,key)=>{const counts=new Map();for(const e of events){const id=key(e);if(id!==null&&id!==undefined&&id!=='')counts.set(id,(counts.get(id)||0)+1);}return [...counts].sort((a,b)=>b[1]-a[1]||String(a[0]).localeCompare(String(b[0])))[0];};
     const ips=d.ips.events,signature=repeated(ips,e=>Number.isSafeInteger(e.sid)&&e.sid>0?e.sid:null);
-    if(signature&&signature[1]>=3){const blocked=ips.filter(e=>e.sid===signature[0]&&e.action==='blocked').length;add('Repeated IPS signature',`SID ${signature[0]} · ${signature[1]} alerts`,`Recent IPS · ${blocked} marked blocked action · ${ips.length} retained`);}
+    if(signature&&signature[1]>=3){
+      const matching=ips.filter(e=>e.sid===signature[0]),blocked=matching.filter(e=>e.action==='blocked').length;
+      // Events are newest first. Use the latest nonempty logged name, never an external lookup.
+      const name=matching.find(e=>typeof e.signature==='string'&&e.signature.trim())?.signature.trim();
+      add('Repeated IPS signature',`${name||'SID '+signature[0]} · ${signature[1]} alerts`,`Recent IPS · ${name?'SID '+signature[0]+' · ':''}${blocked} marked blocked action · ${ips.length} retained`);
+    }
     const bl=d.blocklists.events,list=repeated(bl,e=>typeof e.list==='string'&&/^[A-Z0-9_]{1,21}$/.test(e.list)?e.list:null);
     if(list&&list[1]>=3)add('Repeated blocklist matches',`${list[0]} · ${list[1]} logged drops`,`Recent blocklists · ${bl.length} retained records`);
     const outbound=ips.filter(e=>e.direction==='outbound').length,blOut=bl.filter(e=>e.direction==='outbound').length;
@@ -200,7 +206,28 @@
   }
   // The new presentation consumes the same bounded reports and snapshots.
   const familyLabels={matched:'Firewall',blocklists:'Blocklists',ips:'IPS',dns:'DNS Firewall'};
-  const coverageField=f=>f==='dns'?'dns_observed_seconds':f==='matched'?'observed_seconds':'protection_observed_seconds';
+  const coverageField=f=>f==='dns'?'dns_observed_seconds':f==='matched'||f==='received'?'observed_seconds':'protection_observed_seconds';
+  // Compare only the two latest adjacent, fully observed report buckets.
+  // Never interpret positive deltas of cumulative session counters as a trend.
+  function metricTrend(report,field,offset=0){
+    const buckets=report?.buckets||[],duration=report?.requested_seconds/buckets.length;
+    if(!fields.includes(field)||!Number.isSafeInteger(duration)||duration<=0||!Number.isSafeInteger(offset)||offset<0||buckets.length<offset+2)return null;
+    const a=buckets.at(-2-offset),b=buckets.at(-1-offset),start=Date.parse(b.start),end=Date.parse(report.to);
+    if(start-Date.parse(a.start)!==duration*1000||end-start!==duration*(offset+1)*1000)return null;
+    const coverage=coverageField(field);
+    if(a[coverage]!==duration||b[coverage]!==duration||![a[field],b[field]].every(n=>Number.isSafeInteger(n)&&n>=0))return null;
+    return {duration,previous:a[field],current:b[field],diff:b[field]-a[field]};
+  }
+  // Wallboard badges may show a recent earlier comparable pair, explicitly marked.
+  // Never skip a gap between the compared buckets; never search past the last four buckets.
+  // Briefing continues to use metricTrend's strict latest pair.
+  function displayMetricTrend(report,field){
+    for(let offset=0;offset<=2;offset++){
+      const trend=metricTrend(report,field,offset);
+      if(trend)return {...trend,offset,end:new Date(Date.parse(report.to)-offset*trend.duration*1000).toISOString()};
+    }
+    return null;
+  }
   // The local SVG sprite is the allowlist; unsupported codes stay text-only.
   const flagCodes=new Set('AC AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CP CR CU CV CW CX CY CZ DE DG DJ DK DM DO DZ EA EC EE EG EH ER ES ET EU FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU IC ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TA TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM UN US UY UZ VA VC VE VG VI VN VU WF WS XK YE YT ZA ZM ZW'.split(' '));
   function countryFlag(code){return flagCodes.has(code)?'/assets/country-flags.svg#'+code:'';}
@@ -229,12 +256,48 @@
     node.append(label);
     node.title=label;
   }
+  function sentinelMetricIcons(){
+    const icons={
+      received:'<path d="M3 5H21M3 12H21M3 19H21"/><path d="M6 8.5H8.5M6 15.5H8.5M15.5 8.5H18M12.5 15.5H18"/>',
+      matched:'<path d="M12 2L19 6V12Q19 18 12 22Q5 18 5 12V6Z"/><path d="M12 7V13M12 17V17.5"/>',
+      blocklists:'<path d="M4 7H20M4 12H20M4 17H16"/><path d="M17 15L20 18M20 15L17 18"/>',
+      ips:'<path d="M12 2V7M12 17V22M2 12H7M17 12H22"/><path d="M8 8H16V16H8Z"/><path d="M12 9.5V14.5M9.5 12H14.5"/>',
+      dns:'<path d="M5 7Q5 3 12 3Q19 3 19 7Q19 11 12 11Q5 11 5 7Z"/><path d="M5 7V17Q5 21 12 21Q19 21 19 17V7"/><path d="M9 15H15"/>'
+    };
+    Object.entries(icons).forEach(([key,markup])=>{const icon=el('metric-'+key)?.querySelector('.metric-icon');if(icon)icon.innerHTML=markup;});
+  }
+  function sentinelLegendGlyphs(){
+    const entries=[
+      ['DROP_INPUT','firewall'],
+      ['DROP_HOSTILE','hostile'],
+      ['DROP_FORWARD','forward'],
+      ['IPS alerts','ips'],
+      ['Blocklists','blocklists'],
+      ['DNS (local rule hit)','dns'],
+      ['Destination','destination']
+    ];
+    document.querySelectorAll('.map-legend span').forEach((node,index)=>{
+      const item=entries[index];if(!item)return;
+      node.innerHTML='';
+      const glyph=document.createElement('i');glyph.className='legend-glyph legend-'+item[1];glyph.setAttribute('aria-hidden','true');
+      if(item[1]==='destination')glyph.innerHTML='<svg viewBox="-12 -12 24 26" focusable="false"><path d="M0 -11L9 -6V1Q8 8 0 12Q-8 8 -9 1V-6Z M-3 1L-1 4 4 -2"/></svg>';
+      const label=document.createElement('span');label.textContent=item[0];
+      node.append(glyph,label);
+    });
+  }
   function activitySeries(report){
     const buckets=report?.buckets||[],duration=buckets.length?report.requested_seconds/buckets.length:0;
     return protectionFields.map(f=>({family:f,points:buckets.map(b=>{
       const observed=b[coverageField(f)],valid=Number.isSafeInteger(b[f])&&b[f]>=0&&observed>0&&observed<=duration;
       return {start:b.start,count:valid?b[f]:null,observed:valid?observed:0,full:valid&&observed===duration};
     })}));
+  }
+  // Coverage is observed receiver time, not link quality. Each cell represents
+  // one real completed UTC report bucket; missing time is never invented.
+  function receiverCoverage(report){
+    const buckets=report?.buckets||[],duration=buckets.length?report.requested_seconds/buckets.length:0;
+    if(!Number.isFinite(duration)||duration<=0)return [];
+    return buckets.map(b=>({start:b.start,observed:Number.isFinite(b.observed_seconds)&&b.observed_seconds>0&&b.observed_seconds<=duration?b.observed_seconds:0,duration}));
   }
   function mergedRows(d,minutes){
     const items=[];
@@ -244,29 +307,101 @@
       rows.forEach(([time,detail,signal,direction],i)=>{
         const stamp=Date.parse(time);if(!Number.isFinite(stamp))return;
         const location=aggregate?null:records[i]?.location;
-        items.push({family:f,time,stamp,aggregate,detail:direction?`${direction} · ${detail}`:detail,country:location?.country_name||location?.country||'—',code:location?.country||''});
+        const record=aggregate?null:records[i];
+        const compact=f==='matched'&&record?`${record.rule} · ${record.protocol}${record.port?' '+record.port:''}`:f==='blocklists'&&record?`${({inbound:'Inbound',outbound:'Outbound',internal:'Internal'})[record.direction]||'Unknown direction'} · ${record.list}`:direction?`${direction} · ${detail}`:detail;
+        items.push({family:f,time,stamp,aggregate,detail:direction?`${direction} · ${detail}`:detail,compact,country:location?.country_name||location?.country||'—',code:location?.country||''});
       });
     }
     return items.sort((a,b)=>b.stamp-a.stamp).slice(0,5);
   }
-  if(typeof module!=='undefined'&&module.exports){module.exports={densityTracker,recentRows,totals,protectionMix,newProtectionRecord,observationClock,observationAge,portNodes,briefingFacts,briefingRotation,destinationClock,countryFlag,activitySeries,mergedRows};return;}
+  if(typeof module!=='undefined'&&module.exports){module.exports={densityTracker,recentRows,totals,protectionMix,newProtectionRecord,observationClock,observationAge,portNodes,countryNodes,briefingFacts,briefingRotation,destinationClock,countryFlag,activitySeries,receiverCoverage,mergedRows,metricTrend,displayMetricTrend};return;}
   const el=id=>document.getElementById(id),source=document.documentElement.dataset.source;
   const observation=observationClock(),rotation=briefingRotation();let lastBriefing=-Infinity,headsupTimer=null;
   const tracker=densityTracker(),motion=window.matchMedia('(prefers-reduced-motion: reduce)');
-  let latest=null,minutes=[],activityAvailable=false,stop=null,clockTimer=null,stopped=false,baseline=true,lastRanks=0,rankDirty=false;
+  let latest=null,minutes=[],activityAvailable=false,stop=null,clockTimer=null,stopped=false,baseline=true,lastRanks=0,rankDirty=false,lastPortPulse=-Infinity;
   const lastPulse={},deltaTimers={},pendingDelta={},rendered=new Map();let previousActivity=null;
   const fmt=n=>n.toLocaleString(), clock=(d,utc=false)=>d.toLocaleTimeString(undefined,{hourCycle:'h23',...(utc?{timeZone:'UTC'}:{})});
   const write=(id,value)=>{const n=el(id);if(n.textContent!==String(value))n.textContent=value;};
   const prefs=window.threatMapPreferences(), room='room-'+source;
-  const feel=prefs.read(room,'feel','command-center'),ops=feel==='security-operations';
+  const feel=prefs.read(room,'feel','command-center'),sentinel=feel==='sentinel',ops=feel==='security-operations',instruments=ops||sentinel;
   document.documentElement.dataset.feel=feel;
-  if(ops){
+  if(instruments){
     document.querySelectorAll('.ops-only').forEach(n=>n.hidden=false);
     write('feel-title','SECURITY OPERATIONS');write('observation-title','Observation');write('ports-title','Top ports');write('port-key','Share of retained firewall records');
-    el('port-constellation').hidden=true;el('rank-port').classList.remove('visually-hidden');
+    if(ops)el('port-constellation').hidden=true;el('rank-port').classList.remove('visually-hidden');
     el('ops-feed-label').textContent=source==='demo'?'DEMO · Simulated observations':'LIVE · Logged observations';
   }
-  document.title=ops?'IPFire | Security Operations':'IPFire | Command Center';
+  if(sentinel){
+    write('feel-title','/ Sentinel');write('observation-title','Source status');write('ports-title','Top destination ports');
+    write('port-key','Node size: retained count · share of all retained firewall records');
+    const countryNote=document.createElement('p');countryNote.className='country-note';countryNote.textContent='Top five groups · share of retained records · ? = unknown';document.querySelector('.countries').append(countryNote);
+    sentinelMetricIcons();
+    sentinelLegendGlyphs();
+    document.querySelector('.map-short-note').firstChild.textContent='Country estimates, not routes · » Outbound · Shield: destination · Impact rings: logged drop / IPS blocked action · DNS: local symbol';
+    // Rearrange shared instruments, without duplicating any IDs, data or refresh work.
+    const main=document.querySelector('.wall-main');
+    const makeColumn=(name,nodes)=>{const column=document.createElement('div');column.className='sentinel-column '+name;column.append(...nodes);return column;};
+    const cards=document.querySelector('.activity-cards'),heading=document.createElement('h3');heading.textContent='Observation';heading.className='sentinel-observation-heading';cards.prepend(heading);
+    const status=document.querySelector('.source-status'),clock=status.querySelector('.observation-clock'),map=el('map-panel');
+    map.insertBefore(clock,map.querySelector('.map-key'));
+    // The Sentinel composition uses the same instruments, but the globe is a
+    // free-standing scene. Diagnostics stay accessible in Map details.
+    const tagline=document.createElement('span');tagline.className='sentinel-tagline';tagline.textContent='Network observation & protection';document.querySelector('.wall-header').append(tagline);
+    map.querySelector('.map-details > div').append(status);
+    status.append(el('sr-density')); // keep diagnostics, remove header crowding
+    const projector=document.createElement('div');projector.className='sentinel-projector';
+    const pedestal=document.createElementNS('http://www.w3.org/2000/svg','svg');pedestal.setAttribute('viewBox','0 0 480 116');pedestal.setAttribute('preserveAspectRatio','none');pedestal.setAttribute('aria-hidden','true');pedestal.setAttribute('class','sentinel-pedestal');
+    // Fixed decorative geometry, no additional animation or data.
+    pedestal.innerHTML=`<defs>
+      <linearGradient id="sentinel-base-metal" x2="0" y2="1"><stop stop-color="#185b8c"/><stop offset=".35" stop-color="#071b30"/><stop offset=".8" stop-color="#123957"/><stop offset="1" stop-color="#020916"/></linearGradient>
+      <radialGradient id="sentinel-base-lift"><stop stop-color="#ffffff"/><stop offset=".12" stop-color="#aaffff" stop-opacity=".96"/><stop offset=".35" stop-color="#25e7ff" stop-opacity=".65"/><stop offset=".7" stop-color="#167fff" stop-opacity=".24"/><stop offset="1" stop-color="#167fff" stop-opacity="0"/></radialGradient>
+      <linearGradient id="sentinel-beam" x1="0" y1="1" x2="0" y2="0"><stop stop-color="#2ff2ff" stop-opacity=".65"/><stop offset="1" stop-color="#26acff" stop-opacity="0"/></linearGradient>
+      </defs>
+      <ellipse cx="240" cy="95" rx="225" ry="18" fill="#020610"/>
+      <path d="M16 68A224 39 0 0 0 464 68V88A224 26 0 0 1 16 88Z" fill="url(#sentinel-base-metal)" stroke="#246baf"/>
+      <ellipse cx="240" cy="67" rx="224" ry="34" fill="#061629" stroke="#326ec4" stroke-width="2"/>
+      <ellipse cx="240" cy="63" rx="210" ry="29" fill="none" stroke="#b49aff" stroke-width="1.7" class="pedestal-violet"/>
+      <ellipse cx="240" cy="58" rx="187" ry="26" fill="#071b34" stroke="#3ceeff" stroke-width="2.5" class="pedestal-glow"/>
+      <ellipse cx="240" cy="52" rx="158" ry="22" fill="url(#sentinel-base-lift)" stroke="#70f7ff" stroke-width="1.4" class="pedestal-glow"/>
+      <ellipse cx="240" cy="46" rx="135" ry="19" fill="none" stroke="#2abfff" stroke-width="1.4" class="pedestal-glow"/>
+      <path d="M215 44L158 -18L182 -18L232 44Z M248 44L298 -18L322 -18L265 44Z M233 44L222 -18H258L247 44Z" fill="url(#sentinel-beam)" opacity=".55"/>
+      <ellipse cx="240" cy="33" rx="204" ry="25" fill="none" stroke="#b698ff" stroke-width="1.2" class="pedestal-violet"/>
+      <ellipse cx="240" cy="17" rx="183" ry="17" fill="none" stroke="#6cf8ff" stroke-width="1.3" class="pedestal-glow"/>
+      <ellipse cx="240" cy="35" rx="146" ry="38" fill="url(#sentinel-base-lift)"/>
+      <ellipse cx="240" cy="37" rx="88" ry="8" fill="url(#sentinel-base-lift)" class="pedestal-emitter"/>
+      <ellipse cx="240" cy="37" rx="28" ry="2.4" fill="#e6ffff" class="pedestal-emitter"/>
+      <path d="M37 78Q70 98 118 101 M362 101Q410 98 443 78" fill="none" stroke="#ffb34e" stroke-width="2.5" class="pedestal-violet"/>
+      <path d="M29 70Q50 84 78 90 M402 90Q430 84 451 70" fill="none" stroke="#9efcff" stroke-width="3" class="pedestal-glow"/>`;
+    projector.append(pedestal,clock);map.insertBefore(projector,map.querySelector('.map-key'));
+    const key=map.querySelector('.map-key');map.querySelector('.map-details > div').append(key.querySelector('.thermal-key'),key.querySelector('.marker-key'));const legend=document.createElement('section');legend.className='ocean sentinel-legend';const legendTitle=document.createElement('h3');legendTitle.textContent='Event color legend';legend.append(legendTitle,key);
+    // Fullscreen keeps the same legend, not a second copy of its data.
+    document.addEventListener('fullscreenchange',()=>{if(document.fullscreenElement===map)map.append(key);else legend.append(key);});
+    const left=makeColumn('sentinel-left',[cards,document.querySelector('.countries'),document.querySelector('.ops-coverage')]);
+    const center=makeColumn('sentinel-center',[map]);
+    const right=makeColumn('sentinel-right',[document.querySelector('.ops-trend'),document.querySelector('.ports'),document.querySelector('.ops-feed'),el('briefing-panel')]);
+    const bottom=makeColumn('sentinel-bottom',[document.querySelector('.ops-spectrum'),legend,document.querySelector('.activity-mix')]);
+    document.querySelectorAll('.wall-side').forEach(n=>n.remove());
+    document.querySelector('.ops-telemetry').hidden=true;
+    main.append(left,center,right,bottom);
+    el('ops-coverage-gauge').setAttribute('viewBox','0 0 120 120');
+    for(const path of el('ops-coverage-gauge').querySelectorAll('path'))path.setAttribute('d','M60 10 A50 50 0 1 1 59.99 10');
+    const coverage=el('ops-coverage-gauge'),coverageFace=document.createElement('div');coverageFace.className='sentinel-coverage-face';coverage.before(coverageFace);coverageFace.append(coverage,el('ops-coverage-value'));
+    const coverageStrip=document.createElement('div');coverageStrip.className='sentinel-coverage-strip';coverageStrip.setAttribute('role','img');coverageStrip.setAttribute('aria-label','Receiver observation timeline unavailable');el('ops-coverage-note').after(coverageStrip);
+    const coverageStatus=document.createElement('p');coverageStatus.className='sentinel-coverage-status';coverageStatus.id='ops-coverage-status';coverageStatus.textContent='Observation unavailable';coverageStrip.after(coverageStatus);
+    const telemetry=document.createElement('p');telemetry.id='sentinel-receiver-age';telemetry.className='sentinel-receiver-age';telemetry.textContent='Waiting for observations';coverageStatus.after(telemetry);
+    const ticks=document.createElementNS('http://www.w3.org/2000/svg','circle');ticks.setAttribute('cx','60');ticks.setAttribute('cy','60');ticks.setAttribute('r','57');ticks.setAttribute('class','sentinel-coverage-ticks');coverage.prepend(ticks);
+    for(const field of fields){
+      const badge=document.createElement('span');badge.className='metric-trend-badge';badge.id='trend-'+field;badge.textContent='—';badge.title='Waiting for comparable completed activity buckets';
+      el('metric-'+field).querySelector('.metric-values').append(badge);
+    }
+    const country=el('country-constellation');country.setAttribute('viewBox','-20 0 380 174');country.removeAttribute('hidden');
+    const trendNote=document.createElement('span');trendNote.className='sentinel-trend-note';trendNote.id='sentinel-trend-note';trendNote.textContent='Trend · latest two completed buckets';heading.append(trendNote);
+    const columns=document.createElement('colgroup');
+    for(let i=0;i<4;i++)columns.append(document.createElement('col'));
+    document.querySelector('.ops-feed table').prepend(columns);
+    const donut=el('ops-donut');for(const r of [30,47]){const ring=document.createElementNS('http://www.w3.org/2000/svg','circle');ring.setAttribute('cx','50');ring.setAttribute('cy','50');ring.setAttribute('r',r);ring.setAttribute('class','sentinel-mix-detail');donut.prepend(ring);}el('rank-country').classList.add('visually-hidden');
+  }
+  document.title=sentinel?'IPFire | Sentinel':ops?'IPFire | Security Operations':'IPFire | Command Center';
   if(prefs.read(room,'showLogo','false')==='true'){
     const logo=el('brand-logo'),text=el('brand-text'),brand=el('brand-name');
     logo.addEventListener('load',()=>{text.hidden=true;logo.hidden=false;brand.classList.add('with-logo');},{once:true});
@@ -274,7 +409,7 @@
   }
   const thermalDuration=Number(prefs.read(room,'thermalDuration','300'));
   const briefingInterval=1000*Number(prefs.read(room,'briefingInterval','10'));
-  const markerDuration=Number(prefs.read(room,'markerDuration','300'));
+  const markerDuration=Number(prefs.read(room,'markerDuration','15'));
   write('marker-description',`Inbound origin fade: ${markerDuration<60?markerDuration+' s':markerDuration/60+' min'} · new observations`);
   write('thermal-description',thermalDuration===0?'Thermal memory: Off':`Heat: ${thermalDuration/60} min · mapped inbound firewall, IPS & blocklists · recency, not risk`);
   if(thermalDuration===0)el('thermal-description').previousElementSibling.hidden=true;
@@ -282,21 +417,32 @@
   write('sr-period','Activity: '+({'1h':'Last hour','24h':'Last 24 hours','7d':'Last 7 days'})[period]);
   let destinationCode=null,destinationTime;
   function renderDestination(date){const code=el('map-destination').value;if(code!==destinationCode){destinationCode=code;destinationTime=destinationClock(code);write('destination-clock-zone',destinationTime.label);el('destination-required').hidden=Boolean(code);}write('destination-clock',destinationTime.format(date));}
-  function mode(now,count=0){const value=tracker.update(now,count);document.documentElement.dataset.density=value;write('sr-density',canPulse()?'Map animation: '+value+(value==='High Activity'?' · limited':'')+' · selected events':'Map animation: Off');}
+  function mode(now,count=0){const value=tracker.update(now,count);document.documentElement.dataset.density=value;if(sentinel)document.documentElement.dataset.sentinelMotion=canPulse()&&!document.documentElement.classList.contains('snapshot-stale')&&!(source==='demo'&&latest?.demo?.paused)?'on':'off';write('sr-density',canPulse()?'Map animation: '+value+(value==='High Activity'?' · limited':'')+' · selected events':'Map animation: Off');}
   function updateAge(){
     if(!latest)return;
     const d=latest,last=source==='demo'?[d.events[0]?.time,d.ips.last,d.blocklists.last,d.dns.last].filter(Boolean).map(Date.parse).filter(Number.isFinite).sort((a,b)=>b-a)[0]:Date.parse(d.last_received);
     const label=source==='demo'?'Last synthetic match':'Last accepted syslog';
-    if(!Number.isFinite(last)){writeStatusLines('sr-last',label,'Not observed');el('sr-last').removeAttribute('title');return;}
+    if(!Number.isFinite(last)){if(sentinel)write('sentinel-receiver-age',label+': not observed');writeStatusLines('sr-last',label,'Not observed');el('sr-last').removeAttribute('title');return;}
     const age=observationAge(Date.now(),last);
+    if(sentinel)write('sentinel-receiver-age',label+': '+age);
     writeStatusLines('sr-last',label,age);el('sr-last').title=new Date(last).toISOString()+' · server receipt time';
   }
   function renderObservation(now){const {value,note}=observation.read(now);write('observation-clock',value);el('observation-clock').dataset.state=value==='—'?'unknown':value==='00:00:00'?'hit':'elapsed';write('observation-clock-note',note);}
   function hideHeadsup(){clearTimeout(headsupTimer);el('briefing-headsup').hidden=true;}
+  function writeBriefingText(id,topic,text){
+    const node=el(id),match=topic==='Repeated IPS signature'&&text.match(/^(.*)( · \d+ alerts)$/s);
+    node.classList.toggle('briefing-signature',Boolean(match));
+    node.title=text;
+    if(!match){node.textContent=text;return;}
+    const name=document.createElement('span'),count=document.createElement('span');
+    name.className='briefing-signature-name';name.textContent=match[1];
+    count.className='briefing-signature-count';count.textContent=match[2];
+    node.replaceChildren(name,count);
+  }
   function displayBriefing(topic,text,scope,headsUp=false){
-    hideHeadsup();write('briefing-topic',topic);write('briefing-text',text);write('briefing-scope',scope);
+    hideHeadsup();write('briefing-topic',topic);writeBriefingText('briefing-text',topic,text);write('briefing-scope',scope);
     if(!headsUp||!canPulse()||el('map-panel').classList.contains('zoomed')||document.fullscreenElement)return;
-    write('headsup-topic',topic);write('headsup-text',text);write('headsup-scope',scope);
+    write('headsup-topic',topic);writeBriefingText('headsup-text',topic,text);write('headsup-scope',scope);
     const popup=el('briefing-headsup');popup.hidden=false;
     if(!popup.offsetWidth){popup.hidden=true;return;}
     // One geometry read per accepted message; CSS handles the entire flight.
@@ -323,8 +469,8 @@
     }
     displayBriefing(fact.topic,fact.text,fact.scope,!reset);
   }
-  function tick(){const d=new Date(),now=performance.now();window.threatMapSolarTick(d.getTime());renderDestination(d);write('utc-clock',clock(d,true));if(ops)write('ops-date',d.toISOString().slice(0,10)+' UTC');mode(now);renderObservation(now);if(!document.documentElement.classList.contains('snapshot-stale')){updateAge();renderBriefing(now);window.threatMapHeatTick(now);if(latest&&rankDirty)ranks(latest,false,now);for(const f of fields)flushPulse(f,now);}}
-  function clearEffects(){hideHeadsup();window.threatMapClearRoomEffects();for(const f of fields){clearTimeout(deltaTimers[f]);write('delta-'+f,'');el('metric-'+f).classList.remove('counter-pulse');delete lastPulse[f];delete pendingDelta[f];el('metric-'+f).classList.remove('period-change');}tracker.reset();previousActivity=null;}
+  function tick(){const d=new Date(),now=performance.now();window.threatMapSolarTick(d.getTime());renderDestination(d);write('utc-clock',clock(d,true));if(instruments)write('ops-date',d.toISOString().slice(0,10)+' UTC');mode(now);renderObservation(now);if(!document.documentElement.classList.contains('snapshot-stale')){updateAge();renderBriefing(now);window.threatMapHeatTick(now);if(latest&&rankDirty)ranks(latest,false,now);for(const f of fields)flushPulse(f,now);}}
+  function clearEffects(keepActivity=false){if(sentinel){document.documentElement.dataset.sentinelMotion='off';document.querySelectorAll('.sentinel-port-pulse').forEach(n=>n.remove());}hideHeadsup();window.threatMapClearRoomEffects();for(const f of fields){clearTimeout(deltaTimers[f]);write('delta-'+f,'');el('metric-'+f).classList.remove('counter-pulse');delete lastPulse[f];delete pendingDelta[f];el('metric-'+f).classList.remove('period-change');}tracker.reset();if(!keepActivity){previousActivity=null;updateMetricTrends(null);}}
   function canPulse(){return !motion.matches&&!document.hidden&&el('map-animate').checked;}
   function flushPulse(f,now){
     const delta=pendingDelta[f]||0;if(!canPulse()){delete pendingDelta[f];return;}
@@ -333,6 +479,19 @@
     lastPulse[f]=now;const card=el('metric-'+f);card.classList.remove('counter-pulse');void card.offsetWidth;card.classList.add('counter-pulse');write('delta-'+f,'+'+fmt(delta));
     clearTimeout(deltaTimers[f]);deltaTimers[f]=setTimeout(()=>{card.classList.remove('counter-pulse');write('delta-'+f,'');},1250);
   }
+  function updateMetricTrends(report){
+    if(!sentinel)return;
+    const count=report?.buckets?.length||0,duration=count?report.requested_seconds/count/60:0;
+    write('sentinel-trend-note',duration>0?`Trend · ${duration}-min · * earlier pair`:'Trend · completed buckets');
+    for(const field of fields){
+      const badge=el('trend-'+field),result=displayMetricTrend(report,field),diff=result?.diff;
+      const trend=!result?'unavailable':diff>0?'up':diff<0?'down':'steady';
+      badge.dataset.trend=trend;
+      badge.textContent=(trend==='up'?`↑ ${fmt(diff)}`:trend==='down'?`↓ ${fmt(Math.abs(diff))}`:trend==='steady'?'→ steady':'—')+(result?.offset?'*':'');
+      badge.title=result?`${fmt(result.previous)} → ${fmt(result.current)} records; two fully observed ${result.duration/60}-min UTC buckets ending ${result.end}${result.offset?' (earlier comparable pair)':''}`:'No comparable fully observed adjacent pair in the last four completed buckets';
+      badge.setAttribute('aria-label',badge.title);
+    }
+  }
   function rows(f){
     if(!latest)return;
     const data=recentRows(f,latest,minutes),key=JSON.stringify([data,activityAvailable]);if(rendered.get(f)===key)return;rendered.set(f,key);
@@ -340,53 +499,129 @@
     if(!nodes.length){const li=document.createElement('li');li.textContent=f==='dns'&&!latest.dns.domain_details&&!latest.dns.client_details?(activityAvailable?'No completed DNS observations':'DNS activity unavailable or loading'):'No matching events this session';nodes.push(li);}
     el('flow-'+f+'-rows').replaceChildren(...nodes);
   }
+  function renderCountries(groups,total){
+    const svg=el('country-constellation'),nodes=countryNodes(groups,total),children=[],defs=svgNode('defs',{});
+    svg.removeAttribute('hidden');
+    svg.setAttribute('aria-label',nodes.length?nodes.map(p=>`${p.label}: ${fmt(p.count)} records, ${p.share.toFixed(1)}%`).join('; '):'No recent firewall records');
+    if(!nodes.length){const empty=svgNode('text',{x:170,y:87,class:'country-node-label'});empty.textContent='No recent firewall records';svg.replaceChildren(empty);return;}
+    const coreFill=svgNode('radialGradient',{id:'sentinel-country-core-fill',cx:'44%',cy:'34%',r:'72%'});
+    coreFill.append(svgNode('stop',{'stop-color':'#7df6ff'}),svgNode('stop',{offset:'.42','stop-color':'#1b6ca0'}),svgNode('stop',{offset:'1','stop-color':'#061220'}));
+    const coreGlow=svgNode('radialGradient',{id:'sentinel-country-core-glow',cx:'50%',cy:'49%',r:'58%'});
+    coreGlow.append(svgNode('stop',{offset:'0','stop-color':'#6ee8ff','stop-opacity':'.42'}),svgNode('stop',{offset:'.58','stop-color':'#2b7ec9','stop-opacity':'.18'}),svgNode('stop',{offset:'1','stop-color':'#09121d','stop-opacity':'0'}));
+    const nebula=svgNode('radialGradient',{id:'sentinel-country-nebula',cx:'50%',cy:'45%',r:'70%'});
+    nebula.append(svgNode('stop',{offset:'0','stop-color':'#3bcfff','stop-opacity':'.18'}),svgNode('stop',{offset:'.48','stop-color':'#18477a','stop-opacity':'.1'}),svgNode('stop',{offset:'1','stop-color':'#04101d','stop-opacity':'0'}));
+    defs.append(coreFill,coreGlow,nebula);
+    children.push(svgNode('ellipse',{cx:170,cy:93,rx:160,ry:84,class:'country-nebula'}));
+    for(const [sx,sy,r] of [[16,16,.8],[27,39,.65],[33,121,.7],[48,78,.8],[59,19,.7],[76,31,.9],[94,146,.65],[102,58,.85],[112,72,1.3],[125,105,1],[143,59,.9],[171,70,1.1],[184,93,1.4],[164,115,1],[135,119,.85],[198,28,.85],[215,118,.75],[224,55,.7],[242,37,.9],[259,102,.7],[276,145,.85],[287,26,.75],[292,114,.82]])children.push(svgNode('circle',{cx:sx+20,cy:sy,r,class:'country-core-star'}));
+    for(const [rx,ry,angle] of [[60,26,-12],[108,36,9],[149,48,-10]])children.push(svgNode('ellipse',{cx:170,cy:95,rx,ry,transform:`rotate(${angle} 170 95)`,class:'country-orbit'}));
+    for(const p of nodes)children.push(svgNode('line',{x1:170,y1:95,x2:p.x,y2:p.y,class:'port-link country-link'}));
+    const core=svgNode('g',{transform:'translate(170 95) scale(1.13) translate(-150 -88)'});
+    core.append(
+      svgNode('circle',{cx:150,cy:88,r:47,class:'country-core-aura'}),
+      svgNode('ellipse',{cx:150,cy:93,rx:34,ry:15,class:'country-core-shadow'}),
+      svgNode('circle',{cx:150,cy:88,r:31,class:'country-core-space'}),
+      svgNode('circle',{cx:150,cy:88,r:27,class:'country-core-halo'}),
+      svgNode('circle',{cx:150,cy:88,r:20,class:'country-core-shell'}),
+      svgNode('path',{d:'M145 74C149 72 154 73 156 76C154 80 149 82 145 83C142 81 142 77 145 74Z M139 84C144 81 149 81 152 83C152 87 149 91 145 93C141 91 139 88 139 84Z M153 86C158 85 161 88 161 92C157 95 152 95 149 92C149 89 150 87 153 86Z',class:'country-core-land'}),
+      svgNode('path',{d:'M145 97C149 95 152 96 154 99C152 102 148 104 145 104C143 101 143 99 145 97Z',class:'country-core-land faint'}),
+      svgNode('ellipse',{cx:150,cy:88,rx:11.5,ry:19,class:'country-core-grid'}),
+      svgNode('path',{d:'M131 88H169 M136 80H164 M136 96H164',class:'country-core-grid'}),
+      svgNode('path',{d:'M137 74C145 69 158 70 164 79',class:'country-core-highlight'})
+    );
+    children.push(core);
+    nodes.forEach((p,i)=>{
+      const g=svgNode('g',{}),clip=svgNode('clipPath',{id:'sentinel-flag-'+i}),flag=countryFlag(p.code),r=p.r;
+      clip.append(svgNode('circle',{cx:p.x,cy:p.y,r:r-2.5}));defs.append(clip);
+      g.append(
+        svgNode('circle',{cx:p.x,cy:p.y,r:r+4.5,class:'country-node-halo'}),
+        svgNode('circle',{cx:p.x,cy:p.y,r,class:'country-node'}),
+        svgNode('circle',{cx:p.x,cy:p.y,r:r-1.2,class:'country-flag-ring'})
+      );
+      if(flag){const clipped=svgNode('g',{'clip-path':`url(#sentinel-flag-${i})`});clipped.append(svgNode('use',{href:flag,x:p.x-r*1.35,y:p.y-r*1.35,width:r*2.7,height:r*2.7}));g.append(clipped);}
+      else{const label=svgNode('text',{x:p.x,y:p.y+4,class:'country-node-label'});label.textContent=p.code||'?';g.append(label);}
+      const textNode=svgNode('text',{x:p.x+(i===1||i===3?-1:1)*(r+6),y:p.y+4,class:'country-node-share','text-anchor':i===1||i===3?'end':'start'});textNode.textContent=(p.code||'?')+' '+p.share.toLocaleString(undefined,{maximumFractionDigits:1})+'%';
+      const title=svgNode('title',{});title.textContent=`${p.label}: ${fmt(p.count)} of ${fmt(total)} retained records`;g.append(textNode,title);children.push(g);
+    });
+    svg.replaceChildren(defs,...children);
+  }
   function renderPorts(groups){
     const svg=el('port-constellation'),ns='http://www.w3.org/2000/svg';
     const node=(tag,attrs,text)=>{const n=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);if(text!==undefined)n.textContent=text;return n;};
+    const palette=['#63f4ff','#ffe05e','#b892ff','#57ffc2','#ff8cbb'];
     const nodes=portNodes(groups),children=[];
     svg.hidden=!nodes.length;el('port-empty').hidden=Boolean(nodes.length);
     if(nodes.length){
-      for(const p of nodes)children.push(node('line',{x1:120,y1:94,x2:p.x,y2:p.y,class:'port-link'}));
-      children.push(node('circle',{cx:120,cy:94,r:17,class:'port-hub'}),node('path',{d:'M110 88H130 M110 94H130 M110 100H130',class:'port-hub-mark'}));
-      for(const p of nodes){
-        const g=node('g',{});g.append(node('circle',{cx:p.x,cy:p.y,r:p.r,class:'port-node'}),node('text',{x:p.x,y:p.y-2,class:'port-label','font-size':Math.min(p.label.length>5?11:15,9+(p.r-15)*.4)+'px'},p.label),node('text',{x:p.x,y:p.y+Math.min(14,p.r*.48),class:'port-count','font-size':(9+(p.r-15)*.33)+'px'},fmt(p.count)));children.push(g);
+      for(const [i,p] of nodes.entries())children.push(node('line',{x1:120,y1:94,x2:p.x,y2:p.y,class:'port-link',style:`--port-accent:${palette[i%palette.length]}`}));
+      if(sentinel){
+        const defs=node('defs',{}),glow=node('radialGradient',{id:'sentinel-port-hub-glow'});
+        glow.append(node('stop',{'stop-color':'#75eaff','stop-opacity':'.32'}),node('stop',{offset:'1','stop-color':'#75eaff','stop-opacity':'0'}));defs.append(glow);
+        children.unshift(defs,node('circle',{cx:120,cy:94,r:47,fill:'url(#sentinel-port-hub-glow)'}));
+        children.push(node('circle',{cx:120,cy:94,r:25,class:'country-node-halo'}),node('circle',{cx:120,cy:94,r:21,class:'sentinel-port-orbit'}));
+      }
+      children.push(node('circle',{cx:120,cy:94,r:17,class:'port-hub'}),node('path',{d:sentinel?'M108 90L120 84 132 90 120 96Z M108 96L120 102 132 96':'M110 88H130 M110 94H130 M110 100H130',class:'port-hub-mark'}));
+      for(const [i,p] of nodes.entries()){
+        const accent=palette[i%palette.length],g=node('g',{style:`--port-accent:${accent}`});if(sentinel)g.append(node('circle',{cx:p.x,cy:p.y,r:p.r+3,class:'sentinel-port-orbit'}));g.append(
+          node('circle',{cx:p.x,cy:p.y,r:p.r,class:'port-node'}),
+          node('text',{x:p.x,y:p.y-2,class:'port-label','font-size':Math.min(p.label.length>5?11:15,9+(p.r-15)*.4)+'px'},p.label),
+          node('text',{x:p.x,y:p.y+Math.min(14,p.r*.48),class:'port-count','font-size':(9+(p.r-15)*.33)+'px'},fmt(p.count))
+        );if(sentinel){g.dataset.portKey=p.key;g.append(node('title',{},`${p.label}: ${fmt(p.count)} retained firewall records`));}children.push(g);
       }
     }
     svg.replaceChildren(...children);
+  }
+  function pulsePorts(fresh,now){
+    if(!sentinel||!canPulse()||document.documentElement.dataset.sentinelMotion!=='on'||(source==='demo'&&latest?.demo?.paused)||now-lastPortPulse<1000||!fresh?.length)return;
+    const keys=new Set(window.threatMapStats.groups(fresh,'port').filter(g=>g.known).map(g=>g.key));
+    const nodes=[...el('port-constellation').querySelectorAll('[data-port-key]')].filter(n=>keys.has(n.dataset.portKey));
+    if(!nodes.length)return;
+    lastPortPulse=now;
+    for(const n of nodes){
+      const old=n.querySelector('.sentinel-port-pulse');old?.remove();
+      const ring=n.querySelector('.port-node'),pulse=ring.cloneNode(false);pulse.setAttribute('class','sentinel-port-pulse');pulse.addEventListener('animationend',()=>pulse.remove(),{once:true});n.append(pulse);
+    }
   }
   function ranks(d,reset,now){
     if(!reset&&now-lastRanks<1000)return;
     lastRanks=now;rankDirty=false;
     for(const f of ['country','port']){
-      const allGroups=window.threatMapStats.groups(d.events,f);if(ops&&f==='country')write('ops-countries',fmt(allGroups.filter(g=>g.known).length));const groups=allGroups.slice(0,5),key=JSON.stringify([d.events.length,groups]);if(rendered.get('rank-'+f)===key)continue;
+      const allGroups=window.threatMapStats.groups(d.events,f);if(instruments&&f==='country')write('ops-countries',fmt(allGroups.filter(g=>g.known).length));const groups=allGroups.slice(0,5),key=JSON.stringify([d.events.length,groups]);if(rendered.get('rank-'+f)===key)continue;
       const list=el('rank-'+f),prior=new Map([...list.children].map((n,i)=>[n.dataset.key,i]));rendered.set('rank-'+f,key);
-      const items=groups.map((g,i)=>{const li=document.createElement('li'),label=document.createElement('span'),count=document.createElement('b'),bar=document.createElement('i');li.dataset.key=g.key;if(f==='country'&&g.known)setCountryLabel(label,g.key.slice(2),g.label);else{label.textContent=g.label;label.title=g.label;}const share=100*g.count/d.events.length;count.textContent=fmt(g.count)+(ops?' · '+share.toLocaleString(undefined,{maximumFractionDigits:1})+'%':'');bar.style.width=(ops?share:100*g.count/groups[0].count)+'%';li.append(label,count,bar);if(!reset&&canPulse()&&prior.get(g.key)!==i)li.className='rank-change';return li;});
+      const items=groups.map((g,i)=>{const li=document.createElement('li'),label=document.createElement('span'),count=document.createElement('b'),bar=document.createElement('i');li.dataset.key=g.key;if(sentinel&&f==='port')li.style.setProperty('--port-accent',['#63f4ff','#ffe05e','#b892ff','#57ffc2','#ff8cbb'][i%5]);if(f==='country'&&g.known)setCountryLabel(label,g.key.slice(2),g.label);else{label.textContent=g.label;label.title=g.label;}const share=100*g.count/d.events.length;count.textContent=fmt(g.count)+(instruments?' · '+share.toLocaleString(undefined,{maximumFractionDigits:1})+'%':'');bar.style.width=(instruments?share:100*g.count/groups[0].count)+'%';li.append(label,count,bar);if(!reset&&canPulse()&&prior.get(g.key)!==i)li.className='rank-change';return li;});
       if(!items.length){const li=document.createElement('li');li.textContent='No recent packets';items.push(li);}list.replaceChildren(...items);
       list.parentElement.querySelector('.rank-scope').textContent=`Recent firewall · ${d.events.length}/100 retained${f==='port'?' · TCP/UDP':''}`;
+      if(f==='country'&&sentinel)renderCountries(groups,d.events.length);
       if(f==='port'){if(ops){el('port-empty').hidden=Boolean(groups.length);}else renderPorts(groups);}
     }
   }
   function apply(d,delta){
     const reset=delta.reset||baseline,now=performance.now(),next=totals(d),old=latest?totals(latest):next;
-    if(reset){clearEffects();rendered.clear();}baseline=false;
-    for(const f of fields){write('session-'+f,fmt(next[f]));if(!reset&&next[f]>old[f]){pendingDelta[f]=(pendingDelta[f]||0)+next[f]-old[f];flushPulse(f,now);}}
+    // Period reports are source-local, not session counters; a fresh report may arrive before the baseline snapshot.
+    if(reset){clearEffects(true);rendered.clear();}baseline=false;
+    for(const f of fields){
+      write('session-'+f,fmt(next[f]));
+      const diff=reset?0:next[f]-old[f];
+      if(!reset&&next[f]>old[f]){pendingDelta[f]=(pendingDelta[f]||0)+diff;flushPulse(f,now);}
+    }
     mode(now,reset?0:fields.slice(1).reduce((n,f)=>n+Math.max(0,next[f]-old[f]),0));
     latest=d;
-    renderMix(next);if(ops)renderOpsSnapshot(d);
+    renderMix(next);if(instruments)renderOpsSnapshot(d);
     observation.update(now,{reset,paused:source==='demo'&&d.demo.paused,fresh:newProtectionRecord(next,old)});renderObservation(now);
     if(reset){lastBriefing=-Infinity;rotation.clear();}
     renderBriefing(now,reset);
     if(reset||delta.changed||delta.ipsChanged||delta.blocklistsChanged){window.threatMapUpdate(d.events,delta.fresh,reset,d.ips.events,delta.freshIPS,d.blocklists.events,delta.freshBlocklists);}
     if(!reset&&delta.freshDNS)window.threatMapDNSHit(true);
-    if(!ops)for(const f of fields.slice(1))rows(f);
+    if(!instruments)for(const f of fields.slice(1))rows(f);
     if(reset||delta.changed){rankDirty=true;ranks(d,reset,now);}
+    if(!reset&&delta.changed)pulsePorts(delta.fresh,now);
     write('sr-receiver',source==='demo'?(d.demo.paused?'Demo generator: Paused':'Demo generator: Running'):'UDP listener: Active · '+(d.last_received?'Logs observed':'Waiting for logs'));
     updateAge();
     write('sr-geo',source==='demo'?'GeoIP: Fictional associations':'GeoIP: '+(d.geoip.enabled?(d.geoip.verified?'Verified':'Unverified'):'Unavailable'));
     write('sr-privacy',window.threatMapOverviewHelpers.privacyLabel(d.dns,source==='demo')+' · details hidden');
+    const wasStale=document.documentElement.classList.contains('snapshot-stale');
     document.documentElement.classList.remove('snapshot-stale');
+    if(sentinel&&(reset||wasStale))updateMetricTrends(previousActivity);
   }
-  function status(s){write('sr-transport',s);const stale=/unreachable|reconnecting|invalid|unavailable|retrying|hidden/i.test(s);document.documentElement.classList.toggle('snapshot-stale',stale);if(stale){clearEffects();baseline=true;observation.clear('Observation unavailable');renderObservation(performance.now());displayBriefing('Observation interrupted','Last snapshot retained','Waiting for transport');}}
+  function status(s){write('sr-transport',s);const stale=/unreachable|reconnecting|invalid|unavailable|retrying|hidden/i.test(s);document.documentElement.classList.toggle('snapshot-stale',stale);if(stale){if(sentinel)write('sentinel-receiver-age','Last receipt unavailable · stale');clearEffects();baseline=true;observation.clear('Observation unavailable');renderObservation(performance.now());displayBriefing('Observation interrupted','Last snapshot retained','Waiting for transport');}}
   const svgNode=(tag,attrs)=>{const n=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);return n;};
   function renderOpsSnapshot(d){
     write('ops-geo',source==='demo'?'Fictional associations':d.geoip.enabled?`${d.geoip.created||'Date unavailable'} · ${d.geoip.verified?'Verified':'Unverified'}`:'Unavailable');
@@ -397,7 +632,13 @@
     const rows=mergedRows(latest,minutes),key=JSON.stringify(rows);if(rendered.get('ops-feed')===key)return;rendered.set('ops-feed',key);
     const nodes=rows.map(r=>{const tr=document.createElement('tr');tr.className='source-'+r.family;
       const values=[clock(new Date(r.stamp),r.aggregate)+(r.aggregate?' UTC':''),familyLabels[r.family]+(r.aggregate?' · minute':''),r.country,r.detail];
-      values.forEach((value,i)=>{const td=document.createElement('td');if(i===2&&r.code&&r.country)setCountryLabel(td,r.code,r.country);else td.textContent=value;td.title=i===0?new Date(r.stamp).toISOString():(value||'');tr.append(td);});return tr;});
+      values.forEach((value,i)=>{const td=document.createElement('td');
+        if(i===2&&r.code&&r.country)setCountryLabel(td,r.code,sentinel?r.code:r.country);
+        else if(sentinel&&i===1){const glyph=document.createElement('span');glyph.className='sentinel-feed-glyph';glyph.setAttribute('aria-hidden','true');td.append(glyph,r.family==='dns'?(r.aggregate?'DNS · min':'DNS'):familyLabels[r.family]);}
+        else td.textContent=sentinel&&i===3?r.compact:value;
+        td.title=i===0?new Date(r.stamp).toISOString():(value||'');
+        if(sentinel&&(i===1||i===2||i===3))td.setAttribute('aria-label',value);
+        tr.append(td);});return tr;});
     if(!nodes.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=4;td.textContent='No recent observations';tr.append(td);nodes.push(tr);}
     el('ops-feed-rows').replaceChildren(...nodes);
   }
@@ -406,6 +647,19 @@
     const percent=d?.observed_seconds?100*d.observed_seconds/d.requested_seconds:null;
     write('ops-coverage-value',percent===null?'—':coverage('observed_seconds'));el('ops-coverage-gauge').setAttribute('aria-label',percent===null?'Receiver observation coverage unavailable':coverage('observed_seconds')+' receiver observation coverage');
     el('ops-coverage-arc').setAttribute('stroke-dasharray',`${percent??0} 100`);
+    if(sentinel){
+      const strip=document.querySelector('.sentinel-coverage-strip'),cells=receiverCoverage(d),key=JSON.stringify(cells);
+      if(rendered.get('receiver-coverage')!==key){
+        rendered.set('receiver-coverage',key);strip.classList.toggle('unavailable',!cells.length);
+        strip.replaceChildren(...cells.map(({start,observed,duration})=>{
+          const cell=document.createElement('i');cell.style.setProperty('--observed',`${100*observed/duration}%`);
+          cell.className=observed===0?'missing':observed===duration?'full':'partial';
+          cell.title=`${start} · ${fmt(observed/60)} / ${fmt(duration/60)} min observed`;return cell;
+        }));
+        strip.setAttribute('aria-label',cells.length?`Receiver observation · ${cells[0].duration/60}-min UTC buckets, oldest to newest; ${cells.filter(c=>c.observed===0).length} missing, ${cells.filter(c=>c.observed>0&&c.observed<c.duration).length} partial`:'Receiver observation timeline unavailable');
+      }
+      write('ops-coverage-status',cells.length?`${cells[0].duration/60}-min UTC · oldest → newest · dashed: missing, partial fill`:'Observation unavailable');
+    }
     write('ops-coverage-note',d?`${fmt(d.observed_seconds/60)} / ${fmt(d.requested_seconds/60)} min observed · receiver`:'Activity unavailable');
     write('ops-rate',d?el('activity-received-rate').textContent:'—');
     write('ops-storage',!d?'Unavailable':d.write_error?'Write error':d.lost_minutes_since_start?'Storage gap':d.persistent?'Persistent':'Memory only');
@@ -436,7 +690,7 @@
   function renderMix(counts){
     const key=JSON.stringify(protectionFields.map(f=>counts[f]));if(rendered.get('mix')===key)return;rendered.set('mix',key);
     const mix=protectionMix(counts);
-    if(ops){const donut=el('ops-donut'),segments=[];let offset=0;
+    if(instruments){const donut=el('ops-donut'),segments=[];let offset=0;
       for(const {family,percent} of mix){if(percent>0){segments.push(svgNode('circle',{cx:50,cy:50,r:39,pathLength:100,'stroke-dasharray':`${percent} ${100-percent}`,'stroke-dashoffset':-offset,transform:'rotate(-90 50 50)',class:'source-'+family+' ops-donut-segment'}));offset+=percent;}}
       donut.querySelectorAll('.ops-donut-segment').forEach(n=>n.remove());donut.append(...segments);
       write('ops-mix-total',mix.every(m=>m.count!==null)?fmt(mix.reduce((n,m)=>n+m.count,0)):'—');
@@ -453,13 +707,14 @@
   window.threatMapOverview={activity(d){
     if(!d&&(/ activity (rise|fall)$/.test(el('briefing-topic').textContent)||['Storage warning','Storage gap'].includes(el('briefing-topic').textContent)))displayBriefing('Activity unavailable','Waiting for a fresh activity report','Selected source');
     if(d&&previousActivity&&canPulse())for(const f of fields){const coverage=f==='dns'?'dns_observed_seconds':f==='ips'||f==='blocklists'?'protection_observed_seconds':'observed_seconds';if(d[coverage]&&previousActivity[coverage]&&d[f]!==previousActivity[f]){const card=el('metric-'+f);card.classList.remove('period-change');void card.offsetWidth;card.classList.add('period-change');}}
-    previousActivity=d;minutes=d?.dns_recent||[];activityAvailable=Boolean(d);if(ops)renderOpsActivity(d);else rows('dns');write('sr-storage','Activity storage: '+(!d?'Unavailable':d.write_error?'Write error':d.lost_minutes_since_start?'Minutes not saved':d.persistent?'Persistent':'Memory only'));}};
+    previousActivity=d;updateMetricTrends(document.documentElement.classList.contains('snapshot-stale')?null:d);minutes=d?.dns_recent||[];activityAvailable=Boolean(d);if(instruments)renderOpsActivity(d);else rows('dns');write('sr-storage','Activity storage: '+(!d?'Unavailable':d.write_error?'Write error':d.lost_minutes_since_start?'Minutes not saved':d.persistent?'Persistent':'Memory only'));}};
   function start(){if(stopped||document.hidden||stop)return;baseline=true;tick();clockTimer=setInterval(tick,1000);stop=window.threatMapLive({EventSource:window.EventSource,fetch:window.fetch.bind(window),schedule:setTimeout,cancel:clearTimeout,apply,status,sourceName:source});}
   function pause(){stop?.();stop=null;clearInterval(clockTimer);clearEffects();status('Paused while hidden');}
   document.addEventListener('visibilitychange',()=>document.hidden?pause():start());
   window.addEventListener('pagehide',()=>{stopped=true;pause();});
   window.addEventListener('pageshow',e=>{if(e.persisted)location.reload();});
-  motion.addEventListener?.('change',clearEffects);
+  motion.addEventListener?.('change',()=>{clearEffects(true);if(sentinel&&!document.hidden)mode(performance.now());});
+  if(sentinel)el('map-animate').addEventListener('change',()=>{document.querySelectorAll('.sentinel-port-pulse').forEach(n=>n.remove());mode(performance.now());});
   document.addEventListener('fullscreenchange',hideHeadsup);
   window.addEventListener('resize',hideHeadsup);
   for(const id of ['map-zoom-in','map-zoom-out','map-reset','map-animate'])el(id).addEventListener('click',hideHeadsup);
