@@ -1,5 +1,40 @@
 # Changelog
 
+## Patch 010d.1.6-fix21.2 — Sentinel halo and day-night contrast
+
+- Strengthen the Sentinel globe halo with a softer outer veil, brighter layered limb lighting and slightly deeper static sphere shading, without changing projection, zoom behavior or event geometry.
+- Increase day/night separation by brightening the daytime Earth texture, darkening the night-side shade and softening the twilight mask, while preserving the existing local satellite assets and cloud intensity from fix21.1.
+
+## Patch 010d.1.6-fix21.1 — Sentinel Satellite Earth cinematic finish
+
+- Reduce decorative cloud opacity from 0.57 to 0.41, enrich the existing historical night lights and daytime color grade, and refine static atmospheric and sphere lighting.
+- Accentuate HUD corners and replace 60 ticks with a closer 24-tick decorative dial labeled every 30 degrees. Hide the dial during map zoom. Preserve all bundled satellite assets, projection, data scopes and other Feel.
+
+## Patch 010d.1.6-fix21 — Sentinel Satellite Earth
+
+- Replace illustrative terrain and simulated globe city clusters with preprojected historical NASA surface and night-light rasters and static Solar System Scope cloud art, preserving the approved full-world coordinates.
+- Retain vector event overlays and zoom; use transparent globe heat and a softened calculated terminator. All textures are local, with source credits and reproducible offline generation; no runtime dependencies or external imagery requests.
+
+## Patch 010d.1.6-fix20.1 — Sentinel earth surface emphasis
+
+- Strengthen the Sentinel globe with more visible local surface art: layered biome tinting, contour-style relief lines, clipped terrain color masses and denser deterministic city-light clusters, while keeping all data local, illustrative and static.
+- Make the decorative cloud haze intentionally visible and soften event-heat dominance so the surface treatment can still be perceived under active countries. No new requests, dependencies or animation loops.
+
+## Patch 010d.1.6-fix20 — Sentinel globe texture and zoom correction
+
+- Use the available center-stage width when zooming Sentinel, with synchronized SVG layers and a separate observation clock. Hide the decorative projector during zoom and restore it on reset; cropping at the actual stage boundary remains intentional. Preserve the flat World map behavior.
+- Add local decorative surface overlays (not measured terrain), subtle mist-like cloud haze, denser simulated urban-light clusters, a softer atmosphere falloff, more concentrated panel edge lighting and a more compact futuristic header, without new requests, data collection or animation loops.
+
+## Patch 010d.1.6-fix19 — Sentinel optical refinement
+
+- Replace the broad atmosphere band with narrow layered perimeter lighting, refine directional sphere shading and sharpen the existing simulated night-city anchors.
+- Concentrate HUD light at corners and edges, refine the header and slim event beams while keeping the fix18 layout, projection, projector and event semantics. No new moving effects or data paths.
+
+## Patch 010d.1.6-fix18 — Sentinel cinematic refinement
+
+- Give Sentinel a wider center stage, closer globe/projector composition, static atmosphere and spherical shading on the existing full-world outline.
+- Refine glass panels, header, text hierarchy and existing origin/impact rings without new animation or data paths. Preserve the approved projection, contour and other Feel.
+
 ## Patch 010d.1.6-fix17.3 — Sentinel balanced contour light
 
 - Narrow all four static silhouette strokes and reduce their intensity, especially on the sides; retain a subtle brighter polar edge and the approved projected contour.

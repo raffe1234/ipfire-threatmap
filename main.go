@@ -6,7 +6,7 @@ package main
 import (
 	"context"
 	"crypto/rand"
-	_ "embed"
+	"embed"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -83,6 +83,22 @@ var settingsScript []byte
 
 //go:embed web/theme.css
 var themeCSS []byte
+
+//go:embed web/satellite/manifest.json web/satellite/atlantic-day.webp web/satellite/atlantic-night.webp web/satellite/atlantic-cloud.webp web/satellite/americas-day.webp web/satellite/americas-night.webp web/satellite/americas-cloud.webp web/satellite/asia-pacific-day.webp web/satellite/asia-pacific-night.webp web/satellite/asia-pacific-cloud.webp
+var satelliteAssets embed.FS
+
+func registerSatelliteAssets(mux *http.ServeMux) {
+	for _, region := range []string{"atlantic", "americas", "asia-pacific"} {
+		for _, layer := range []string{"day", "night", "cloud"} {
+			name := region + "-" + layer + ".webp"
+			mux.HandleFunc("GET /assets/satellite/"+name, func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "image/webp")
+				w.Header().Set("Cache-Control", "no-cache")
+				http.ServeFileFS(w, r, satelliteAssets, "web/satellite/"+name)
+			})
+		}
+	}
+}
 
 const capacity = 100
 
@@ -490,6 +506,7 @@ func run() error {
 	}
 	mux := http.NewServeMux()
 	applicationRoutes(mux, live, demo, liveHub, demoHub)
+	registerSatelliteAssets(mux)
 	mux.Handle("GET /source", sourceHandler("/usr/share/threatmap/source.tar.gz"))
 	for path, asset := range map[string][]byte{"/assets/situationroom.js": situationRoomScript, "/assets/world-data.js": worldData, "/assets/map.js": mapScript, "/assets/live.js": liveScript, "/assets/stats.js": statsScript, "/assets/ips.js": ipsScript, "/assets/blocklists.js": blocklistScript, "/assets/dns.js": dnsScript, "/assets/history.js": historyScript, "/assets/activity.js": activityScript, "/assets/overview.js": overviewScript, "/assets/preferences.js": preferencesScript, "/assets/settings.js": settingsScript} {
 		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) {

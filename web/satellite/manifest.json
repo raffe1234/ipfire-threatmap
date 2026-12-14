@@ -1,0 +1,20 @@
+{
+  "sources": {
+    "https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/bmng-topography/december/world.topo.200412.3x5400x2700.jpg": "cbdcb991150b9609652e42bd6a0ceb85c0d738491f1f6c88be825da9c534ba59",
+    "https://assets.science.nasa.gov/content/dam/science/esd/eo/images/imagerecords/144000/144897/BlackMarble_2016_01deg_gray.jpg": "4d2158f59123dadf0696a1cf8909c45018a1de8d0daab40da04122a5aa7f27c6",
+    "https://upload.wikimedia.org/wikipedia/commons/e/ed/Solarsystemscope_texture_2k_earth_clouds.jpg": "fffd7f68d41b37274822150e54a6ef605af1d3ec35624d9f628c3b896bfa42ed"
+  },
+  "files": {
+    "americas-cloud.webp": "e79f5123328666c833ec7a36522e3de78b40786fc42ac9c66574bf8c88f016c2",
+    "americas-day.webp": "ef79d0c952701dda75628ffcfaa00ad3083b45b554314299f6f8e4068fe3eaf7",
+    "americas-night.webp": "ddd21229048f445eea65cfeb2cf7885b05911cb8f47940c501d3be8e46268ce8",
+    "asia-pacific-cloud.webp": "20e7106389994d0a09d466a1d7c3d74d8d6e8c1a4ca06db42d8a7435b0c62b11",
+    "asia-pacific-day.webp": "ea2a637d39847e12f4acac6b96897b0f694decbca663d50a06a8d2d00ea2ae8b",
+    "asia-pacific-night.webp": "9e33edb80acd0ff84e61902c563812aabf86d8fc753e71849868a3965d5e28ef",
+    "atlantic-cloud.webp": "d01323d71f176068f6c028409053308eac7dd3c82da8f6acd899d406e223ddcc",
+    "atlantic-day.webp": "ddfcab72cf203179fb8b3fcd0667643d582b0fa6796ef9ff92655ea90089bacb",
+    "atlantic-night.webp": "258baa13789b7839413bd927ed9fd863a67e090a1d78434f190c7d1733054687"
+  },
+  "size": 1024,
+  "clouds": "Solar System Scope, CC BY 4.0; reprojected and recolored; decorative, not current weather"
+}

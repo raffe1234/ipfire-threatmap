@@ -20,3 +20,12 @@ Docker builds package a snapshot of the project's source files, tests, build fil
 - Debian runtime and other packaged components retain their own licenses.
 
 The included archive covers ThreatMap's project source, not the complete corresponding source of all third-party packages. Before public image distribution (GHCR or otherwise), review AGPL/LGPL and other package-specific obligations, provide the exact necessary dependency source and build information, and preserve notices and replacement/relinking rights as applicable. This is a development preview, not a complete distribution-compliance audit.
+
+## Sentinel satellite imagery (fix21)
+
+- Day surface: NASA Earth Observatory, Blue Marble: Next Generation with Topography, December 2004; Reto Stöckli, NASA Goddard Space Flight Center; https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography/ — https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/bmng-topography/december/world.topo.200412.3x5400x2700.jpg
+- Night lights: NASA Earth Observatory, Black Marble 2016 grayscale, Suomi NPP VIIRS, Miguel Román/NASA GSFC and Joshua Stevens; https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps/ — https://assets.science.nasa.gov/content/dam/science/esd/eo/images/imagerecords/144000/144897/BlackMarble_2016_01deg_gray.jpg
+- NASA imagery reuse and attribution: https://science.nasa.gov/earth/faq/ and https://www.nasa.gov/nasa-brand-center/images-and-media/. NASA imagery remains subject to its original rights and notices; no endorsement is implied.
+- Cloud art: Solar System Scope, sample atmosphere (NASA-derived and artistically modified), https://solarsystemscope.com/textures/; source record https://commons.wikimedia.org/wiki/File:Solarsystemscope_texture_2k_earth_clouds.jpg, original https://upload.wikimedia.org/wikipedia/commons/e/ed/Solarsystemscope_texture_2k_earth_clouds.jpg. Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/. The three cloud layers retain CC BY 4.0. No claim of current cloud observations.
+
+All layers have been resized, reprojected and color/alpha-adjusted for display. The source archive includes the generated layers, SHA-256 manifest and offline preparation code. Asset generation is a maintainer task; installed users do not download imagery from external sites. No NASA or Solar System Scope endorsement is implied.

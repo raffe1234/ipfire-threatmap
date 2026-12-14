@@ -848,3 +848,84 @@
 .intelligence-briefing #briefing-text.briefing-signature,.briefing-headsup p.briefing-signature{display:flex;align-items:flex-start;gap:.2em;min-width:0}
 .briefing-signature-name{display:-webkit-box;min-width:0;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
 .briefing-signature-count{flex:none;white-space:nowrap}
+
+/* 010d.1.6-fix19 — optical refinement of the fix18 cinematic layout.
+   Keep the approved world footprint, contour geometry and data semantics.
+   No new animation, filter, timer or layout work on each event. */
+[data-feel=sentinel] .sentinel-column>.ocean,
+[data-feel=sentinel] .activity-cards,
+[data-feel=sentinel] .sentinel-bottom{
+ --hud-light:radial-gradient(ellipse at 5% 0%,#f4ffff 0%,#a5f5ff 6%,#36caff 15%,transparent 34%),radial-gradient(ellipse at 96% 100%,#eaffff 0%,#69e7ff 8%,#2496db 18%,transparent 37%),linear-gradient(135deg,#62c8eb,#28536b 37%,#244b63 64%,#66d8ff);
+ --hud-surface:radial-gradient(ellipse at 5% 0%,#7edfff38,transparent 22%),radial-gradient(ellipse at 96% 100%,#24c8ff33,transparent 22%),linear-gradient(155deg,#102b3de8,#06121eea 32%,#030b15ef 72%,#0a1e2de8);
+}
+[data-feel=sentinel] .sentinel-column>.ocean::after,
+[data-feel=sentinel] .activity-cards::after,
+[data-feel=sentinel] .sentinel-bottom::after{box-shadow:inset 0 1px 3px #a0f4ff4d,inset 0 -1px 3px #38baff40}
+[data-feel=sentinel] .wall-header::before{background:radial-gradient(ellipse at 22% 96%,#38c8ff50,transparent 18%),radial-gradient(ellipse at 72% 100%,#51dfff42,transparent 16%),linear-gradient(105deg,#092333e8,transparent 42%,#092334a0 68%,#07111d)}
+[data-feel=sentinel] .wall-header::after{background:linear-gradient(90deg,#244c64 0%,#4bb9e7 10%,#e2ffff 16%,#34caff 22%,#26536d 38%,#367b9b 62%,#5fe9ff 71%,#e7ffff 73%,#2a9ecc 77%,#244c64 100%)}
+[data-feel=sentinel] .wall-brand h1{color:#8df7ff;text-shadow:0 0 12px #45cfff40}
+[data-feel=sentinel] .sentinel-tagline{color:#d2eef9;letter-spacing:.18em}
+[data-feel=sentinel] .ocean h3,[data-feel=sentinel] .sentinel-observation-heading{font-size:1.08rem;font-weight:650;letter-spacing:.065em;color:#eafbff;text-shadow:0 0 8px #51cfff30}
+[data-feel=sentinel] .metric h2{font-size:.96rem;font-weight:650}
+[data-feel=sentinel] .metric-values strong{font-size:1.68rem;font-weight:700;color:#fff;text-shadow:0 0 8px #a0ecff32}
+[data-feel=sentinel] .rank-scope,[data-feel=sentinel] .port-key,[data-feel=sentinel] .country-note{color:#c3dfeb}
+[data-feel=sentinel] .globe-mode #world-map .country-shape:not([data-heat]){stroke:#7ca7b7;stroke-width:.33}
+[data-feel=sentinel] .sentinel-grid{opacity:.23}
+[data-feel=sentinel] .globe-mode #map-night-shade{fill:#010510;fill-opacity:.66}
+[data-feel=sentinel] #map-motion-layer .sentinel-emitter-core{opacity:.83}
+[data-feel=sentinel] #map-motion-layer .sentinel-emitter-ring{opacity:.82;stroke-width:1.65}
+[data-feel=sentinel] #map-motion-layer .sentinel-emitter-ring.mid{opacity:.65}
+[data-feel=sentinel] #map-motion-layer .sentinel-emitter-ring.outer{opacity:.47}
+[data-feel=sentinel] #map-motion-layer .event-glow{stroke-width:4.4;opacity:.17}
+[data-feel=sentinel] #map-motion-layer .event-arc{stroke-width:1.35;opacity:.98}
+[data-feel=sentinel] #map-motion-layer .travel-dot{stroke:#e6ffff;stroke-width:.75}
+[data-feel=sentinel] .wall-header .sentinel-tagline{text-shadow:0 0 8px #6ddfff45}
+[data-feel=sentinel] .sentinel-pedestal{width:min(100%,46rem)}
+@media (min-width:1251px) and (min-aspect-ratio:4/3){
+ [data-feel=sentinel] .wall-main{grid-template-columns:minmax(0,28fr) minmax(0,44fr) minmax(0,28fr)}
+ [data-feel=sentinel] .map-panel.globe-mode:not(:fullscreen) .map-stage{margin-bottom:-1.6rem;place-items:end center}
+ [data-feel=sentinel] .map-panel.globe-mode:not(:fullscreen) .map-stage .map-canvas,[data-feel=sentinel] .wall-header:has(.with-logo)~.wall-main .map-panel.globe-mode:not(:fullscreen) .map-stage .map-canvas{width:min(100%,100cqh)}
+ [data-feel=sentinel] .map-panel.globe-mode:not(:fullscreen) .sentinel-projector{height:6rem;margin-top:-.6rem}
+}
+@media(max-width:600px){[data-feel=sentinel] .metric-values strong{font-size:1.3rem}}
+
+/* fix20.1: stronger local surface art and clearer cloud haze. */
+[data-feel=sentinel] .sentinel-column>.ocean,[data-feel=sentinel] .activity-cards,[data-feel=sentinel] .sentinel-bottom{
+ --hud-light:radial-gradient(ellipse at 4% 0%,#f1ffff 0%,#a5efff 4%,#239cdb 9%,transparent 23%),radial-gradient(ellipse at 97% 100%,#eaffff 0%,#69e7ff 5%,#2496db 11%,transparent 25%),linear-gradient(135deg,#62c8eb,#28536b 37%,#244b63 64%,#66d8ff);
+}
+[data-feel=sentinel] .wall-header{padding:.10rem .55rem .32rem;gap:.65rem}
+[data-feel=sentinel] .wall-header::after{background:linear-gradient(90deg,#244c64,#54d8ff 12%,#f4ffff 16%,#258dd0 20%,#26536d 38%,#367b9b 62%,#7aeaff 72%,#efffff 74%,#2a9ecc 77%,#244c64)}
+/* Satellite Earth: geographic texture under transparent vector heat and
+   borders. Clouds are static decorative art, not weather. */
+[data-feel=sentinel] .globe-mode #world-map .country-shape:not([data-heat]){fill-opacity:.08;stroke:#9bd3e5;stroke-opacity:.43;stroke-width:.35}
+[data-feel=sentinel] .globe-mode #world-map .country-shape[data-heat="1"]{fill-opacity:.48}
+[data-feel=sentinel] .globe-mode #world-map .country-shape[data-heat="2"]{fill-opacity:.57}
+[data-feel=sentinel] .globe-mode #world-map .country-shape[data-heat="3"]{fill-opacity:.67}
+[data-feel=sentinel] .globe-mode #map-night-shade{fill-opacity:.68}
+[data-feel=sentinel] .globe-mode #map-terminator{stroke-opacity:.34;filter:none}
+[data-feel=sentinel] .globe-mode #ops-night-lights{opacity:1;filter:none}
+[data-feel=sentinel] .sentinel-satellite-cloud{opacity:.41}
+[data-feel=sentinel] .map-panel:not(.globe-mode) #world-map .country-shape[data-heat="1"]{fill-opacity:.85}
+[data-feel=sentinel] .map-panel:not(.globe-mode) #world-map .country-shape[data-heat="2"]{fill-opacity:.90}
+[data-feel=sentinel] .map-panel:not(.globe-mode) #world-map .country-shape[data-heat="3"]{fill-opacity:.94}
+[data-feel=sentinel] .sentinel-satellite-day{opacity:1;filter:saturate(1.18) brightness(1.10) contrast(1.06)}
+[data-feel=sentinel] .sentinel-satellite-night{opacity:1;filter:url(#sentinel-night-gold)}
+/* The same square viewBox is used by both layers; a wider physical viewport
+   exposes the previously unused side space without distorting coordinates.
+   At high magnification cropping at the actual stage boundary is intentional. */
+@media (min-width:1251px) and (min-aspect-ratio:4/3){
+ [data-feel=sentinel] .map-panel.globe-mode.zoomed:not(:fullscreen) .map-stage{margin-bottom:0;overflow:hidden;place-items:center}
+ [data-feel=sentinel] .map-panel.globe-mode.zoomed:not(:fullscreen) .map-stage .map-canvas,[data-feel=sentinel] .wall-header:has(.with-logo)~.wall-main .map-panel.globe-mode.zoomed:not(:fullscreen) .map-stage .map-canvas{width:100%;height:100%;aspect-ratio:auto;overflow:hidden}
+ [data-feel=sentinel] .map-panel.globe-mode.zoomed:not(:fullscreen) .map-stage :is(#world-map,#map-motion-layer){width:100%;height:100%;aspect-ratio:auto;overflow:hidden}
+}
+[data-feel=sentinel] .map-panel.globe-mode.zoomed .sentinel-pedestal{visibility:hidden}
+[data-feel=sentinel] .map-panel.globe-mode.zoomed .sentinel-projector{margin-top:0}
+
+/* fix21.1: static cinematic finish; no additional moving layers. */
+[data-feel=sentinel] .sentinel-column>.ocean,[data-feel=sentinel] .activity-cards,[data-feel=sentinel] .sentinel-bottom{
+ --hud-light:radial-gradient(ellipse at 2% 0%,#f0ffff 0%,#b4f8ff 3%,#36caff 8%,transparent 18%),radial-gradient(ellipse at 98% 0%,#e0ffff 0%,#6be4ff 4%,transparent 16%),radial-gradient(ellipse at 98% 100%,#efffff 0%,#91edff 4%,#239cdb 9%,transparent 20%),radial-gradient(ellipse at 2% 100%,#b9f4ff 0%,#49cfff 4%,transparent 16%),linear-gradient(135deg,#62c8eb,#28536b 37%,#244b63 64%,#66d8ff);
+}
+[data-feel=sentinel] .sentinel-dial-label{fill:#b7dced;font-size:8.5px;font-weight:500;letter-spacing:.15px;opacity:.9}
+[data-feel=sentinel] .sentinel-minor-ticks{opacity:.42;stroke-width:.7}
+/* A zoomed map is a geographic detail view, not a magnified instrument dial. */
+[data-feel=sentinel] .zoomed .sentinel-dial{visibility:hidden}

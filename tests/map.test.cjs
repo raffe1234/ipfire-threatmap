@@ -542,3 +542,18 @@ test('Sentinel samples arc geometry once, preserves endpoints and outbound stop'
   frame(11000);assert.match(dot.attrs.transform,/translate\(100(?:\.0+)? 50(?:\.0+)?\)/);
   assert.equal(arrived,1);assert.equal(calls,setupCalls);assert.equal(path.attrs['stroke-dashoffset'],'300');
 });
+
+
+test('Sentinel decorative dial is sparse, clockwise and inside the default view',()=>{
+ const {globeDial}=require('../web/map.js'),dial=globeDial();
+ assert.equal(dial.length,24);
+ assert.deepEqual(dial.filter(t=>t.major).map(t=>t.angle),Array.from({length:12},(_,i)=>i*30));
+ assert.deepEqual(dial[0].label,[500,10]);
+ for(const t of dial){
+  for(const p of [t.start,t.end,...(t.label?[t.label]:[])]){
+   assert.ok(p[0]>=250&&p[0]<=750&&p[1]>=0&&p[1]<=500);
+   assert.ok(Math.hypot(p[0]-500,p[1]-250)>213);
+  }
+  assert.equal(!!t.label,t.major);
+ }
+});
