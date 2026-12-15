@@ -344,3 +344,11 @@ Retain the nine fix21 WebP assets and their manifest byte for byte; no texture r
 ### Sentinel halo and day-night contrast (010d.1.6-fix21.2)
 
 Keep the fix21.1 satellite assets and instrument ring, but push the globe finish one step further. The Earth now has a stronger yet still soft halo through an outer veil and brighter layered limb strokes, plus slightly deeper static sphere shading. Day/night separation is more cinematic by brightening the daytime texture grade, increasing the night-side shade opacity and using a slightly softer twilight blur. No new assets, no texture regeneration, no new timers, and no data or projection changes. Validate the effect on desktop and TV in Live and Demo, especially around the limb, terminator legibility and the balance between dark night oceans and visible historical city lights.
+
+### 010d.1.7-fix1 — shared layout performance
+
+Sentinel now always uses the accepted satellite globe; earlier descriptions of its optional flat-map switch are historical. The broad outer halo veil is removed, with the perimeter light retained. Situation Room isolates local layout using layout-only containment, retains identical marker nodes and avoids redundant status and chart DOM writes. Briefing flight uses asynchronous IntersectionObserver rectangles (no synchronous geometry query); the panel remains available when flight measurement is unsupported or suppressed. No transport or storage changes.
+
+### 010d.1.7-fix2 — retained wallboard DOM
+
+The fix1 TV traces still show document-wide layout cost (about 5.70 s for the main frame in SOC Burst and 2.82 s in Sentinel Normal). These are separate workloads, not a controlled comparison. Reconcile only the currently visible bounded rank, constellation and feed nodes. Matching display keys consume one node per occurrence; they are not record IDs or deduplication. No detached-node cache, new polling, or new containment rule. Measure equivalent workloads again before selecting additional layout changes.

@@ -5,7 +5,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const {freshEvents,curve,project,validLocation,startArcMotion} = require('../web/map.js');
+const {freshEvents,curve,project,validLocation,arcGeometry,startArcMotion} = require('../web/map.js');
 const event = n => ({time:String(n),source:'192.0.2.1',rule:'DROP_INPUT',protocol:'TCP',port:'443'});
 test('new events only, oldest first; unchanged snapshot does not replay',()=>{
   assert.deepEqual(freshEvents([event(2),event(1)],[event(4),event(3),event(2)]),[event(3),event(4)]);
@@ -34,7 +34,7 @@ test('row options remain available in Settings including compact view',()=>{
 
 test('arc starts at source even late in document life and travels to destination',()=>{
   const element=()=>({attrs:{},setAttribute(k,v){this.attrs[k]=v;}});
-  const path=Object.assign(element(),{getTotalLength:()=>100,getPointAtLength:d=>({x:10+d,y:20})});
+  const path=Object.assign(element(),{getAttribute:()=>'M10,20Q60,20 110,20'});
   const glow=element(),dot=element();let pending,id=0,arrivals=0;
   const stop=startArcMotion(path,glow,dot,fn=>{pending=fn;return ++id;},()=>{pending=null;},()=>{arrivals++;});
   assert.equal(dot.attrs.cx,'10');assert.equal(path.attrs['stroke-dashoffset'],'100');
@@ -47,7 +47,7 @@ test('arc starts at source even late in document life and travels to destination
 });
 test('removing an arc cancels its pending animation frame',()=>{
   const element={setAttribute(){}};let cancelled,pending,arrivals=0;
-  const path={...element,getTotalLength:()=>5,getPointAtLength:()=>({x:0,y:0})};
+  const path={...element,getAttribute:()=>'M0,0Q0,0 5,0'};
   const stop=startArcMotion(path,element,element,fn=>{pending=fn;return 42;},id=>{cancelled=id;},()=>{arrivals++;});
   stop();stop();assert.equal(cancelled,42);pending(10000);assert.equal(arrivals,0);
 });
@@ -106,12 +106,14 @@ function mapHarness(room=false,thermalDuration='60',markerDuration='300',dayNigh
     return {children:[],attrs:{},dataset:{},style:{setProperty(){}},value:'',checked:true,
       classList:{contains(c){return classes.has(c);},add(c){classes.add(c);},toggle(c,on){if(on)classes.add(c);else classes.delete(c);}},
       setAttribute(k,v){this.attrs[k]=v;},getAttribute(k){return this.attrs[k]??null;},removeAttribute(k){delete this.attrs[k];},
-      append(...nodes){for(const node of nodes){node.parent=this;this.children.push(node);}},
-      replaceChildren(...nodes){this.children=[];this.append(...nodes);},
-      remove(){this.parent.children=this.parent.children.filter(x=>x!==this);},
+      get firstChild(){return this.children[0]||null;},get nextSibling(){return this.parent?.children[this.parent.children.indexOf(this)+1]||null;},
+      insertBefore(node,before){node.remove();const i=before===null?this.children.length:this.children.indexOf(before);assert.ok(i>=0);node.parent=this;this.children.splice(i,0,node);},
+      append(...nodes){for(const node of nodes)this.insertBefore(node,null);},
+      replaceChildren(...nodes){for(const node of this.children)node.parent=null;this.children=[];this.append(...nodes);},
+      remove(){if(this.parent){this.parent.children=this.parent.children.filter(x=>x!==this);this.parent=null;}},
       addEventListener(name,fn){handlers.set(name,fn);},fire(name,event){handlers.get(name)?.(event);},
       setPointerCapture(){},getBoundingClientRect(){return {width:1000,height:500};},
-      getTotalLength(){return 100;},getPointAtLength(d){return {x:d,y:10};}};
+      getTotalLength(){throw Error('live SVG length read');},getPointAtLength(){throw Error('live SVG point read');}};
   }
   const nodes=new Map(), frames=new Map(), timers=new Map();let id=0;
   const el=name=>{if(!nodes.has(name))nodes.set(name,element());return nodes.get(name);};
@@ -358,7 +360,7 @@ test('mapped peers require a classified direction, external peer and country; in
 });
 
 test('outbound arrow follows the tangent and stops at the requested fraction, without revealing the rest of the trace',()=>{
- const node=()=>({attrs:{},setAttribute(k,v){this.attrs[k]=v;}}),path=Object.assign(node(),{getTotalLength:()=>100,getPointAtLength:d=>({x:100-d,y:20})}),glow=node(),dot=node();
+ const node=()=>({attrs:{},setAttribute(k,v){this.attrs[k]=v;}}),path=Object.assign(node(),{getAttribute:()=>'M100,20Q50,20 0,20'}),glow=node(),dot=node();
  let frame,arrivals=0;
  startArcMotion(path,glow,dot,fn=>{frame=fn;return 1;},()=>{},()=>arrivals++,1000,undefined,true,.25);
  assert.equal(dot.attrs.transform,'translate(100 20) rotate(180)');frame(0);frame(500);
@@ -379,12 +381,12 @@ test('both map views show outbound direction and correct stop or detection, with
    assert.match(find('event-arc').attrs.d,/^M530,110.*550,110$/);
    assert.ok(find('outbound-arrow'));assert.equal(Boolean(find('outbound-guide')),g.children[0].textContent.includes('drop')||g.children[0].textContent.includes('blocked action'));
    const arrival=find('room-intercept'),blocked=Boolean(find('outbound-guide'));
-   assert.equal(arrival.attrs.color,blocked?'#86dcb0':'#51d6ff');assert.equal(arrival.attrs.transform,`translate(${blocked?25:100} 10)`);
+   assert.equal(arrival.attrs.color,blocked?'#86dcb0':'#51d6ff');const geo=arcGeometry(find('event-arc').attrs.d),stop=geo.at(blocked?Math.min(geo.length*.25,45):geo.length);assert.equal(arrival.attrs.transform,`translate(${stop.x} ${stop.y})`);
   }
   // Run the frame scheduler at start and arrival, then verify the solid trace.
   for(const [id,fn] of [...h.frames]){h.frames.delete(id);fn(0);}
   for(const [id,fn] of [...h.frames]){h.frames.delete(id);fn(2500);}
-  for(const g of h.arcs.children){const path=g.children.find(n=>n.attrs.class==='event-arc');assert.equal(path.attrs['stroke-dashoffset'],g.children.some(n=>n.attrs.class==='outbound-guide')?'75':'0');assert.ok(g.classList.contains('outbound-arrived'));assert.ok(g.children.at(-1).classList.contains('arrived'));}
+  for(const g of h.arcs.children){const path=g.children.find(n=>n.attrs.class==='event-arc');const len=arcGeometry(path.attrs.d).length,travel=g.children.some(n=>n.attrs.class==='outbound-guide')?Math.min(len*.25,45):len;assert.ok(Math.abs(Number(path.attrs['stroke-dashoffset'])-(len-travel))<1e-8);assert.ok(g.classList.contains('outbound-arrived'));assert.ok(g.children.at(-1).classList.contains('arrived'));}
   h.window.threatMapUpdate([],[],true,[a],[a]);assert.equal(h.arcs.children.length,0);assert.equal(h.timers.size,0);
  }
 });
@@ -531,16 +533,16 @@ test('Sentinel curves remain inside the projected disk, including same-country l
  }
 });
 
-test('Sentinel samples arc geometry once, preserves endpoints and outbound stop',()=>{
+test('all motion uses bounded geometry without SVG reads, preserving outbound stop and arrival',()=>{
   const element=()=>({attrs:{},setAttribute(k,v){this.attrs[k]=v;}});
-  let calls=0,frame,arrived=0;
-  const path=Object.assign(element(),{getTotalLength:()=>400,getPointAtLength:d=>{calls++;return {x:d,y:d/2};}});
-  const glow=element(),dot=element();
-  startArcMotion(path,glow,dot,fn=>{frame=fn;return 1;},()=>{},()=>arrived++,1000,undefined,true,.25,true);
-  const setupCalls=calls;assert.ok(setupCalls>=17&&setupCalls<=65);
-  frame(10000);frame(10500);assert.match(dot.attrs.transform,/translate\(50(?:\.0+)? 25(?:\.0+)?\)/);
-  frame(11000);assert.match(dot.attrs.transform,/translate\(100(?:\.0+)? 50(?:\.0+)?\)/);
-  assert.equal(arrived,1);assert.equal(calls,setupCalls);assert.equal(path.attrs['stroke-dashoffset'],'300');
+  let frame,arrived=0;
+  const path=Object.assign(element(),{getAttribute:()=>{throw Error('geometry must be reused');},getTotalLength:()=>{throw Error('SVG read');},getPointAtLength:()=>{throw Error('SVG read');}});
+  const glow=element(),dot=element(),geo=arcGeometry('M0,0Q200,100 400,200');
+  startArcMotion(path,glow,dot,fn=>{frame=fn;return 1;},()=>{},()=>arrived++,1000,undefined,true,.25,geo);
+  frame(10000);frame(10500);assert.ok(Math.abs(+dot.attrs.transform.match(/translate\(([^ ]+)/)[1]-50)<1e-8);
+  frame(11000);assert.ok(Math.abs(+dot.attrs.transform.match(/translate\(([^ ]+)/)[1]-100)<1e-8);
+  assert.equal(arrived,1);assert.ok(Math.abs(+path.attrs['stroke-dashoffset']-geo.length*.75)<1e-8);
+  assert.equal(path.attrs.pathLength,String(geo.length));
 });
 
 
@@ -556,4 +558,42 @@ test('Sentinel decorative dial is sparse, clockwise and inside the default view'
   }
   assert.equal(!!t.label,t.major);
  }
+});
+
+test('numerical arc-length tables match high-resolution reference for flat and globe paths',()=>{
+  const {dnsGeometry,globeCurve,globeDNS}=require('../web/map.js');
+  const paths=[curve([500,250],[505,250]),curve([999,150],[1,160]),curve([0,0],[0,0]),curve([500,250],[500.5,250]),curve([0,0],[1000,500]),dnsGeometry([0,0]).d,globeCurve([500,250],[500,250]),globeCurve([300,250],[700,250]),globeDNS([500,250]).d];
+  for(const d of paths){
+    const n=d.match(/-?\d+(?:\.\d+)?(?:e[+-]?\d+)?/gi).map(Number),cubic=d.includes('C');
+    const count=16384,positions=[],lengths=[0];
+    for(let i=0;i<=count;i++){
+      const t=i/count,u=1-t;
+      // Independent de Casteljau evaluation.
+      let p=[];for(let j=0;j<n.length;j+=2)p.push([n[j],n[j+1]]);
+      while(p.length>1)p=p.slice(1).map((b,j)=>[u*p[j][0]+t*b[0],u*p[j][1]+t*b[1]]);
+      positions.push(p[0]);if(i)lengths.push(lengths[i-1]+Math.hypot(p[0][0]-positions[i-1][0],p[0][1]-positions[i-1][1]));
+    }
+    assert.equal(n.length,cubic?8:6);
+    const g=arcGeometry(d),ref=lengths[count];
+    assert.ok(Math.abs(g.length-ref)<.03,`${d}: ${g.length-ref}`);
+    assert.deepEqual(g.at(0),{x:n[0],y:n[1]});assert.deepEqual(g.at(g.length),{x:n.at(-2),y:n.at(-1)});
+    for(let i=1;i<100;i++){
+      const target=ref*i/100,j=lengths.findIndex(l=>l>=target),f=(target-lengths[j-1])/(lengths[j]-lengths[j-1]);
+      const [x,y]=positions[j-1].map((v,k)=>v+f*(positions[j][k]-v)),p=g.at(g.length*i/100);
+      assert.ok(Math.hypot(p.x-x,p.y-y)<.04,`${d}: ${i}%`);
+    }
+  }
+  const zero=arcGeometry('M0,0Q0,0 0,0');assert.equal(zero.length,0);assert.deepEqual(zero.at(1),{x:0,y:0});
+});
+
+
+test('marker reconciliation preserves unchanged nodes, order and bounded current membership',()=>{
+ const {reconcileMarkers}=require('../web/map.js');const children=[];let created=0,moves=0;
+ const parent={get firstChild(){return children[0]||null;},insertBefore(node,before){moves++;node.remove();const index=before===null?children.length:children.indexOf(before);assert.ok(index>=0);children.splice(index,0,node);}};
+ const item=(key,signature)=>({key,signature,create(){created++;return {key,signature,get nextSibling(){return children[children.indexOf(this)+1]||null;},remove(){const i=children.indexOf(this);if(i>=0)children.splice(i,1);}};}});
+ let state=reconcileMarkers(parent,new Map(),[item('fw:SE','1'),item('ips:US','1')]);const first=children[0],second=children[1];assert.equal(created,2);assert.equal(moves,2);
+ state=reconcileMarkers(parent,state,[item('fw:SE','1'),item('ips:US','1')]);assert.equal(created,2);assert.equal(moves,2);assert.equal(children[0],first);assert.equal(children[1],second);
+ state=reconcileMarkers(parent,state,[item('ips:US','1'),item('fw:SE','2')]);assert.equal(children[0],second);assert.notEqual(children[1],first);assert.equal(created,3);
+ state=reconcileMarkers(parent,state,[item('ips:US','1')]);assert.deepEqual(children,[second]);assert.equal(state.size,1);
+ state=reconcileMarkers(parent,state,[]);assert.equal(state.size,0);assert.equal(children.length,0);
 });

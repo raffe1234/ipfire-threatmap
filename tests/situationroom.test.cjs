@@ -184,3 +184,53 @@ test('shared IPS briefing prefers newest available logged signature name and pre
  d.ips.events[1].signature='';d.ips.events[2].signature='';
  assert.equal(repeated().text,'SID 2402000 · 3 alerts');
 });
+
+test('pulse restart alternates keyframe classes and cleanup removes both without layout reads',()=>{
+ const {restartPulse,clearPulse}=require('../web/situationroom.js');
+ const classes=new Set(),node={classList:{contains:n=>classes.has(n),add:(...ns)=>ns.forEach(n=>classes.add(n)),remove:(...ns)=>ns.forEach(n=>classes.delete(n))},get offsetWidth(){throw Error('forced layout');}};
+ for(const name of ['counter-pulse','period-change']){
+  restartPulse(node,name);assert.deepEqual([...classes],[name]);
+  restartPulse(node,name);assert.deepEqual([...classes],[name+'-alt']);
+  restartPulse(node,name);assert.deepEqual([...classes],[name]);
+  restartPulse(node,name);clearPulse(node,name);assert.equal(classes.size,0);
+ }
+});
+
+test('briefing uses delivered post-layout rectangles and disconnects on completion or cancellation',()=>{
+ const {observeBriefingFlight}=require('../web/situationroom.js');
+ let instance;class Observer{constructor(cb){this.cb=cb;this.targets=[];this.disconnected=false;instance=this;}observe(n){this.targets.push(n);}disconnect(){this.disconnected=true;}}
+ const popup={},target={},results=[];
+ const entry=(target,boundingClientRect)=>({target,boundingClientRect});
+ const a=entry(popup,{left:150,top:220,width:200,height:100}),b=entry(target,{left:500,top:320,width:150,height:40});
+ let stop=observeBriefingFlight(Observer,popup,target,x=>results.push(x));assert.deepEqual(instance.targets,[popup,target]);
+ instance.cb([a]);assert.equal(results.length,0);instance.cb([b]);assert.deepEqual(results,[{dx:350,dy:100,scale:.4}]);assert.equal(instance.disconnected,true);
+ instance.cb([a,b]);stop();assert.equal(results.length,1);
+ stop=observeBriefingFlight(Observer,popup,target,x=>results.push(x));stop();instance.cb([a,b]);assert.equal(results.length,1);assert.equal(instance.disconnected,true);
+});
+
+test('briefing flight rejects non-rendered rectangles and preserves fit',()=>{
+ const {briefingFlightGeometry}=require('../web/situationroom.js');
+ assert.deepEqual(briefingFlightGeometry({left:150,top:220,width:200,height:100},{left:500,top:320,width:150,height:40}),{dx:350,dy:100,scale:.4});
+ assert.equal(briefingFlightGeometry({width:0,height:0},null),null);
+ assert.equal(briefingFlightGeometry({width:10,height:20},{width:0,height:20}),null);
+});
+
+test('bounded reconciliation reuses matching rows without reattaching a shifted feed',()=>{
+ const {reconcileChildren}=require('../web/situationroom.js');
+ const parent={children:[],moves:0,get firstElementChild(){return this.children[0]||null;},insertBefore(node,before){this.moves++;node.remove();const i=before===null?this.children.length:this.children.indexOf(before);assert.ok(i>=0);this.children.splice(i,0,node);}};
+ const create=item=>({value:item,remove(){const i=parent.children.indexOf(this);if(i>=0)parent.children.splice(i,1);},get nextElementSibling(){return parent.children[parent.children.indexOf(this)+1]||null;}});
+ const render=items=>reconcileChildren(parent,items,item=>item.key,create,(node,item)=>{node.value=item;});
+ render([{key:'a',n:1},{key:'b',n:2},{key:'b',n:2}]);const [a,b,c]=parent.children;assert.notEqual(b,c);
+ parent.moves=0;render([{key:'x',n:3},{key:'a',n:4},{key:'b',n:2}]);assert.equal(parent.moves,1);assert.equal(parent.children[1],a);assert.equal(parent.children[2],b);assert.equal(a.value.n,4);assert.ok(!parent.children.includes(c));
+ parent.moves=0;render([{key:'x',n:3},{key:'a',n:4},{key:'b',n:2}]);assert.equal(parent.moves,0);
+ render([{key:'b',n:9},{key:'a',n:1}]);assert.deepEqual(parent.children,[b,a]);assert.equal(b.value.n,9);
+ render([]);assert.equal(parent.children.length,0);
+});
+
+test('text and attribute updates retain existing text nodes and skip identical writes',()=>{
+ const {setText,setAttr}=require('../web/situationroom.js');
+ let writes=0,attrs=new Map();const text={nodeType:3,data:'old'};
+ const n={childNodes:[text],firstChild:text,get textContent(){return text.data;},set textContent(v){throw Error('replaced existing text node');},getAttribute(k){return attrs.get(k)??null;},setAttribute(k,v){writes++;attrs.set(k,v);}};
+ setText(n,'old');setText(n,123);assert.equal(text.data,'123');assert.equal(n.firstChild,text);
+ setAttr(n,'width',10);setAttr(n,'width',10);setAttr(n,'width',20);assert.equal(writes,2);assert.equal(attrs.get('width'),'20');
+});

@@ -1,5 +1,23 @@
 # Changelog
 
+## Patch 010d.1.7-fix2 — Retained wallboard instruments and feeds
+
+- Retain bounded ranking rows, country flag nodes, constellation geometry and protection-mix segments; update changed text, attributes and bar widths in place. Preserve rank-change pulses.
+- Retain matching visible feed rows, including duplicate observations, without retaining removed records or changing masking, ordering or empty states.
+- Preserve existing layout isolation; avoid speculative size containment or visual changes while profiling remaining document-wide layout work.
+
+## Patch 010d.1.7-fix1 — Shared layout performance and Sentinel cleanup
+
+- Isolate map and instrument layout without paint clipping or fixed size containment. Retain unchanged origin marker nodes, status lines and activity charts; avoid redundant global motion-state writes.
+- Use post-layout IntersectionObserver rectangles for briefing flight instead of synchronous geometry reads. Keep the briefing panel available if the optional flight cannot be measured.
+- Keep Sentinel on its approved circular full-world satellite projection; remove the flat-map switch and broad outer halo veil, retaining the luminous perimeter, dial and projector. Other maps and data contracts are unchanged.
+
+## Patch 010d.1.7 — Shared animation performance
+
+- Precompute bounded numerical arc-length tables for the existing quadratic and cubic map paths across all Feel and ordinary maps. Reuse geometry for travel, tangent and outbound interception without live SVG geometry reads.
+- Restart instrument pulses with alternating equivalent CSS keyframes rather than synchronous layout reads. Preserve pulse timing, reduced motion and Sentinel styling.
+- Measure briefing flight geometry together after a rendering opportunity; cancel pending work on hide and retain the existing flight animation. No data, transport, storage, projection or visual-design changes.
+
 ## Patch 010d.1.6-fix21.2 — Sentinel halo and day-night contrast
 
 - Strengthen the Sentinel globe halo with a softer outer veil, brighter layered limb lighting and slightly deeper static sphere shading, without changing projection, zoom behavior or event geometry.

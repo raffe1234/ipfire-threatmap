@@ -314,20 +314,42 @@
     if(e.rule==='BLOCKLIST'||['DROP_INPUT','DROP_HOSTILE','DROP_FORWARD'].includes(e.rule))return 'shield';
     return 'detection';
   }
-  // Start each event on its own clock, independent of the SVG document timeline.
-  function startArcMotion(path,glow,dot,schedule,cancel,onArrival=()=>{},duration=1800,onProgress, outbound=false, endFraction=1, sampled=false) {
-    const length=path.getTotalLength();
-    // Sentinel: sample the short, bounded SVG curve once instead of measuring
-    // its geometry (up to three times) on every animation frame.
-    const steps=sampled&&length>0?Math.min(64,Math.max(16,Math.ceil(length/7))):0;
-    const samples=steps?Array.from({length:steps+1},(_,i)=>path.getPointAtLength(length*i/steps)):null;
-    function at(distance){
-      if(!samples)return path.getPointAtLength(distance);
-      const pos=Math.max(0,Math.min(steps,distance/length*steps)),i=Math.min(steps-1,Math.floor(pos)),t=pos-i;
-      return {x:samples[i].x+(samples[i+1].x-samples[i].x)*t,y:samples[i].y+(samples[i+1].y-samples[i].y)*t};
+  // All event paths are generated locally as one quadratic or cubic Bezier.
+  // Build a bounded arc-length table from that same path, without consulting
+  // the SVG layout engine. No cache survives the active event's lifetime.
+  function arcGeometry(d){
+    const n=d.match(/-?\d+(?:\.\d+)?(?:e[+-]?\d+)?/gi).map(Number);
+    const cubic=d.includes('C'),steps=cubic?256:128;
+    const x=new Float64Array(steps+1),y=new Float64Array(steps+1),dist=new Float64Array(steps+1);
+    x[0]=n[0];y[0]=n[1];
+    for(let i=1;i<=steps;i++){
+      const t=i/steps,u=1-t;
+      for(let j=0;j<2;j++){
+        const v=cubic?u*u*u*n[j]+3*u*u*t*n[j+2]+3*u*t*t*n[j+4]+t*t*t*n[j+6]:u*u*n[j]+2*u*t*n[j+2]+t*t*n[j+4];
+        (j?y:x)[i]=v;
+      }
+      dist[i]=dist[i-1]+Math.hypot(x[i]-x[i-1],y[i]-y[i-1]);
     }
+    const length=dist[steps];
+    function at(distance){
+      if(distance<=0||!length)return {x:x[0],y:y[0]};
+      if(distance>=length)return {x:x[steps],y:y[steps]};
+      let lo=0,hi=steps;
+      while(hi-lo>1){const mid=(lo+hi)>>1;if(dist[mid]<=distance)lo=mid;else hi=mid;}
+      const span=dist[hi]-dist[lo],t=span?(distance-dist[lo])/span:0;
+      return {x:x[lo]+(x[hi]-x[lo])*t,y:y[lo]+(y[hi]-y[lo])*t};
+    }
+    return {length,at};
+  }
+  // Start each event on its own clock, independent of the SVG document timeline.
+  function startArcMotion(path,glow,dot,schedule,cancel,onArrival=()=>{},duration=1800,onProgress,outbound=false,endFraction=1,geometry=arcGeometry(path.getAttribute('d'))) {
+    const {length,at}=geometry;
     let frame=null,start=null,stopped=false;
-    for(const line of [path,glow])line.setAttribute('stroke-dasharray',`${length} ${length}`);
+    for(const line of [path,glow]){
+      // Normalize SVG dash distances to the numerical length table.
+      if(length>0)line.setAttribute('pathLength',String(length));
+      line.setAttribute('stroke-dasharray',`${length} ${length}`);
+    }
     function draw(progress){
       const distance=length*progress*endFraction,point=at(distance);
       for(const line of [path,glow])line.setAttribute('stroke-dashoffset',String(length-distance));
@@ -351,7 +373,24 @@
     draw(0);frame=schedule(tick);
     return ()=>{stopped=true;if(frame!==null){cancel(frame);frame=null;}};
   }
-  if(typeof module!=='undefined' && module.exports) {module.exports={freshEvents,curve,project,validLocation,startArcMotion,mapPeers,mapInboundPeers,dnsGeometry,thermalMemory,thermalEvents,arrivalKind,markerMemory,solarPosition,solarPaths,solarRenderer,globeRegion,globeProjection,globeSilhouette,globeDial,globeLand,globePolarIce,globeSolar,globeCurve,globeDNS};return;}
+  // Retain identical marker nodes, including their current recency opacity.
+  // The cache contains only the currently rendered markers, never history.
+  function reconcileMarkers(parent,previous,items){
+    const next=new Map();
+    for(const {key,signature,create} of items){
+      const old=previous.get(key);
+      if(old&&old.signature===signature)next.set(key,old);
+      else next.set(key,{signature,node:create()});
+    }
+    for(const [key,old] of previous)if(next.get(key)!==old)old.node.remove();
+    let cursor=parent.firstChild;
+    for(const {node} of next.values()){
+      if(node===cursor)cursor=cursor.nextSibling;
+      else parent.insertBefore(node,cursor);
+    }
+    return next;
+  }
+  if(typeof module!=='undefined' && module.exports) {module.exports={freshEvents,curve,project,validLocation,arcGeometry,startArcMotion,mapPeers,mapInboundPeers,dnsGeometry,thermalMemory,thermalEvents,arrivalKind,markerMemory,reconcileMarkers,solarPosition,solarPaths,solarRenderer,globeRegion,globeProjection,globeSilhouette,globeDial,globeLand,globePolarIce,globeSolar,globeCurve,globeDNS};return;}
   const el=id=>document.getElementById(id);
   const ns='http://www.w3.org/2000/svg';
   const svg=(tag,attrs={})=>{const node=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,String(v));return node;};
@@ -417,29 +456,33 @@
     else if(sentinel)target.append(roomGlyph(p,'#93ffb0','shield','sentinel-target'));else target.append(svg('circle',{cx:p[0],cy:p[1],r:12,class:'target-ring'}),svg('circle',{cx:p[0],cy:p[1],r:4,class:'target-dot'}));
     const t=svg('title');t.textContent='Selected destination: '+countries.get(select.value).name;target.append(t);
   }
+  let renderedMarkers=new Map();
   function renderMarkers(events,ips,blocklists){
     const counts=new Map();let unmapped=0;
     for(const e of events){const c=e.location?.country;if(!validLocation(c)||!countries.has(c)){unmapped++;continue}const item=counts.get(c)||{count:0,rule:e.rule};item.count++;counts.set(c,item);}
-    for(const [code,shape] of shapes){shape.classList.toggle('country-active',!roomView&&counts.has(code));}
-    markers.replaceChildren();
-    for(const [code,item] of counts){const c=countries.get(code),p=displayPoint(code);if(!p)continue;const [x,y]=p;const dot=ops?roomGlyph([x,y],eventColors[item.rule]||'#ff365c','firewall','ops-marker',Math.min(.78,.48+Math.sqrt(item.count)*.04)):svg('circle',{cx:x,cy:y,r:Math.min(7,2.2+Math.sqrt(item.count)),fill:colors[item.rule]||'#ff4569',class:'source-dot'});const title=svg('title');title.textContent=`${c.name}: ${item.count} recent blocked packets`;dot.append(title);tagMarker(dot,'firewall',code);markers.append(dot);}
+    if(!roomView)for(const [code,shape] of shapes)shape.classList.toggle('country-active',counts.has(code));
+    const items=[];
+    const keep=(family,code,signature,create)=>items.push({key:family+':'+code,signature:JSON.stringify(signature),create});
+    for(const [code,item] of counts){const c=countries.get(code),p=displayPoint(code);if(!p)continue;const [x,y]=p;keep('firewall',code,[x,y,item.count,item.rule],()=>{const dot=ops?roomGlyph([x,y],eventColors[item.rule]||'#ff365c','firewall','ops-marker',Math.min(.78,.48+Math.sqrt(item.count)*.04)):svg('circle',{cx:x,cy:y,r:Math.min(7,2.2+Math.sqrt(item.count)),fill:colors[item.rule]||'#ff4569',class:'source-dot'});const title=svg('title');title.textContent=`${c.name}: ${item.count} recent blocked packets`;dot.append(title);tagMarker(dot,'firewall',code);return dot;});}
     const ipsCounts=new Map();let mappedIPS=0;
     for(const e of mapInboundPeers(ips)){const c=e.location.country;if(!countries.has(c))continue;ipsCounts.set(c,(ipsCounts.get(c)||0)+1);mappedIPS++;}
-    for(const [code,n] of ipsCounts){const c=countries.get(code),p=displayPoint(code);if(!p)continue;const [x,y]=p;const offset=counts.has(code)?7:0;const side=Math.min(9,4+Math.sqrt(n));const dot=ops?roomGlyph([Math.min(992,Math.max(8,x+offset)),Math.min(492,Math.max(8,y))],eventColors.IPS,'ips','ops-marker',Math.min(.78,.48+Math.sqrt(n)*.04)):svg('rect',{x:Math.min(1000-side,Math.max(0,x+offset-side/2)),y:Math.min(500-side,Math.max(0,y-side/2)),width:side,height:side,fill:colors.IPS,stroke:'#fff','stroke-width':.5});const title=svg('title');title.textContent=`${c.name}: ${n} recent inbound IPS alerts`;dot.append(title);tagMarker(dot,'ips',code);markers.append(dot);}
+    for(const [code,n] of ipsCounts){const c=countries.get(code),p=displayPoint(code);if(!p)continue;const [x,y]=p;const offset=counts.has(code)?7:0;const side=Math.min(9,4+Math.sqrt(n));keep('ips',code,[x,y,offset,n],()=>{const dot=ops?roomGlyph([Math.min(992,Math.max(8,x+offset)),Math.min(492,Math.max(8,y))],eventColors.IPS,'ips','ops-marker',Math.min(.78,.48+Math.sqrt(n)*.04)):svg('rect',{x:Math.min(1000-side,Math.max(0,x+offset-side/2)),y:Math.min(500-side,Math.max(0,y-side/2)),width:side,height:side,fill:colors.IPS,stroke:'#fff','stroke-width':.5});const title=svg('title');title.textContent=`${c.name}: ${n} recent inbound IPS alerts`;dot.append(title);tagMarker(dot,'ips',code);return dot;});}
     const blocklistCounts=new Map();let mappedBlocklists=0;
     for(const e of mapInboundPeers(blocklists)){const c=e.location.country;if(!countries.has(c))continue;blocklistCounts.set(c,(blocklistCounts.get(c)||0)+1);mappedBlocklists++;}
-    for(const [code,n] of blocklistCounts){const c=countries.get(code),p=displayPoint(code);if(!p)continue;const [x,y]=p;const offset=counts.has(code)||ipsCounts.has(code)?-9:0;const side=Math.min(7,3+Math.sqrt(n)),cx=Math.min(1000-side,Math.max(side,x+offset)),cy=Math.min(500-side,Math.max(side,y));const dot=ops?roomGlyph([cx,cy],eventColors.BLOCKLIST,'blocklists','ops-marker',Math.min(.78,.48+Math.sqrt(n)*.04)):svg('path',{d:`M${cx} ${cy-side}L${cx+side} ${cy} ${cx} ${cy+side} ${cx-side} ${cy}Z`,fill:colors.BLOCKLIST,stroke:'#fff','stroke-width':.5});const title=svg('title');title.textContent=`${c.name}: ${n} recent inbound blocklist drops`;dot.append(title);tagMarker(dot,'blocklists',code);markers.append(dot);}
+    for(const [code,n] of blocklistCounts){const c=countries.get(code),p=displayPoint(code);if(!p)continue;const [x,y]=p;const offset=counts.has(code)||ipsCounts.has(code)?-9:0;const side=Math.min(7,3+Math.sqrt(n)),cx=Math.min(1000-side,Math.max(side,x+offset)),cy=Math.min(500-side,Math.max(side,y));keep('blocklists',code,[cx,cy,n],()=>{const dot=ops?roomGlyph([cx,cy],eventColors.BLOCKLIST,'blocklists','ops-marker',Math.min(.78,.48+Math.sqrt(n)*.04)):svg('path',{d:`M${cx} ${cy-side}L${cx+side} ${cy} ${cx} ${cy+side} ${cx-side} ${cy}Z`,fill:colors.BLOCKLIST,stroke:'#fff','stroke-width':.5});const title=svg('title');title.textContent=`${c.name}: ${n} recent inbound blocklist drops`;dot.append(title);tagMarker(dot,'blocklists',code);return dot;});}
+    renderedMarkers=reconcileMarkers(markers,renderedMarkers,items);
     if(roomView)renderMarkerOpacity(performance.now());
     const outboundCount=records=>mapPeers(records,'outbound').filter(e=>countries.has(e.location.country)).length;
-    note.textContent=(globe?'Stylized circular full-world projection (distorted geography; illustrative Arctic ice). All mapped peers are included. ':'')+(destination()?(roomView?'Arcs: newly observed mapped records; fading origin markers: inbound only. ':'Geographic arcs show new mapped events; markers show the inbound recent snapshot. '):(roomView?'Choose a destination country in Settings → Situation Room to enable arcs. ':'Choose a destination country to enable arcs. '))+`${counts.size} mapped countries · ${unmapped} of ${events.length} recent packets not mapped. IPS: ${mappedIPS} inbound / ${outboundCount(ips)} outbound mapped of ${ips.length} recent alerts. Blocklists: ${mappedBlocklists} inbound / ${outboundCount(blocklists)} outbound mapped of ${blocklists.length} recent drops.`;
+    const description=(globe?'Stylized circular full-world projection (distorted geography; illustrative Arctic ice). All mapped peers are included. ':'')+(destination()?(roomView?'Arcs: newly observed mapped records; fading origin markers: inbound only. ':'Geographic arcs show new mapped events; markers show the inbound recent snapshot. '):(roomView?'Choose a destination country in Settings → Situation Room to enable arcs. ':'Choose a destination country to enable arcs. '))+`${counts.size} mapped countries · ${unmapped} of ${events.length} recent packets not mapped. IPS: ${mappedIPS} inbound / ${outboundCount(ips)} outbound mapped of ${ips.length} recent alerts. Blocklists: ${mappedBlocklists} inbound / ${outboundCount(blocklists)} outbound mapped of ${blocklists.length} recent drops.`;
+    if(note.textContent!==description)note.textContent=description;
   }
   function trackArc(group,path,glow,dot,arrival,duration=1800,lifetime=LIFETIME,dnsWall=null,outbound=false,endFraction=1){
-    arcs.append(group);
+    const geometry=arcGeometry(path.getAttribute('d'));
     if(outbound){
-      const length=path.getTotalLength();
+      const {length,at}=geometry;
       // Keep a blocked event close to the anchor even on a long map chord.
       if(endFraction<1&&length>0)endFraction=Math.min(endFraction,45/length);
-      const stop=path.getPointAtLength(length*endFraction);
+      const stop=at(length*endFraction);
       arrival.setAttribute('transform',`translate(${stop.x} ${stop.y})`);
     }
     const stopMotion=startArcMotion(path,glow,dot,requestAnimationFrame.bind(window),cancelAnimationFrame.bind(window),()=>{
@@ -448,7 +491,8 @@
       if(sentinel&&arrival.classList.contains('glyph-shield'))group.classList.add('sentinel-blocked');
       if(dnsWall)group.classList.add('dns-arrived');
       else if(roomView){group.style.setProperty('--arc-fade',Math.max(0,lifetime-duration)+'ms');group.classList.add('room-arrived');}
-    },duration,dnsWall?progress=>{if(progress>=.8)dnsWall.classList.add('dns-barrier-visible');}:undefined,outbound,endFraction,sentinel);
+    },duration,dnsWall?progress=>{if(progress>=.8)dnsWall.classList.add('dns-barrier-visible');}:undefined,outbound,endFraction,geometry);
+    arcs.append(group);
     const item={node:group,stopMotion,dns:Boolean(dnsWall),family:group.dataset.family,timer:setTimeout(()=>{removeArc(item);active=active.filter(x=>x!==item);},lifetime)};active.push(item);
   }
   // A small local glyph, with a different shape for each observed family.
@@ -571,7 +615,7 @@
     }
     previous=current.slice();
   }
-  select.addEventListener('change',()=>{save('destination',select.value);if(globe&&globe.region!==globeRegion(countries.get(select.value)?.point)){setProjection(true);return;}clearArcs();renderTarget();renderMarkers(current,currentIPS,currentBlocklists);});
+  select.addEventListener('change',()=>{save('destination',select.value);if(globe&&globe.region!==globeRegion(countries.get(select.value)?.point)){setGlobeProjection();return;}clearArcs();renderTarget();renderMarkers(current,currentIPS,currentBlocklists);});
   animate.addEventListener('change',()=>{save('animate',String(animate.checked));clearArcs();renderTarget();});
   motion.addEventListener?.('change',()=>{clearArcs();renderTarget();});
   function renderUrbanLights(){
@@ -579,10 +623,8 @@
     if(!nightClip)return;
     if(sentinel&&globe){group.append(satelliteImage(globe.region,'night','sentinel-satellite-night'));return;}
     for(const [lon,lat] of urbanAnchors){
-      const p=project(lon,lat),point=globe?globe.point(...p):p;if(!point)continue;
-      const [cx,cy]=point;
-      if(sentinel)group.append(svg('circle',{cx,cy,r:4.7,fill:'url(#sentinel-city-glow)'}),svg('circle',{cx,cy,r:.78,fill:'#fff3d2'}));
-      else group.append(svg('circle',{cx,cy,r:5,fill:'url(#ops-city-glow)'}),svg('circle',{cx,cy,r:.85,fill:'#ffe7a2'}));
+      const [cx,cy]=project(lon,lat);
+      group.append(svg('circle',{cx,cy,r:5,fill:'url(#ops-city-glow)'}),svg('circle',{cx,cy,r:.85,fill:'#ffe7a2'}));
     }
   }
   function satelliteImage(region, layer, className){
@@ -607,16 +649,14 @@
     if(nightClip)nightClip.setAttribute('d',paths.shade);
     el('sentinel-night-mask-shape').setAttribute('d',paths.shade);
   }
-  function setProjection(enabled){
+  function setGlobeProjection(){
     clearArcs();globeMinute=null;
     const region=globeRegion(countries.get(select.value)?.point);
-    globe=enabled?globeProjection(region):null;
-    baseView=globe?[250,0,500,500]:[0,0,1000,500];
-    el('map-panel').classList.toggle('globe-mode',enabled);
-    document.querySelector('.satellite-credit').hidden=!enabled;
-    el('map-projection').textContent=enabled?'World map':'Globe';
-    el('map-projection-note').textContent=enabled?'Full-world map · '+({'atlantic':'Atlantic','asia-pacific':'Asia-Pacific','americas':'Americas'}[region])+' · NASA 2004/2016 · Solar System Scope clouds (CC BY 4.0)':'World map · all mapped peers';
-    el('map-projection').setAttribute('aria-pressed',String(enabled));
+    globe=globeProjection(region);
+    baseView=[250,0,500,500];
+    el('map-panel').classList.add('globe-mode');
+    document.querySelector('.satellite-credit').hidden=false;
+    el('map-projection-note').textContent='Full-world map · '+({'atlantic':'Atlantic','asia-pacific':'Asia-Pacific','americas':'Americas'}[region])+' · NASA 2004/2016 · Solar System Scope clouds (CC BY 4.0)';
     let background=el('sentinel-globe-background');
     if(!background){
       background=svg('g',{id:'sentinel-globe-background','aria-hidden':'true'});
@@ -625,7 +665,6 @@
       const clip=svg('clipPath',{id:'sentinel-globe-clip'});clip.append(svg('circle',{cx:500,cy:250,r:globeRadius}));defs.append(clip);
       const gradient=(id,attrs,stops)=>{const g=svg('radialGradient',{id,...attrs});for(const [offset,color,opacity] of stops)g.append(svg('stop',{offset,'stop-color':color,'stop-opacity':opacity}));defs.append(g);};
       gradient('sentinel-sea',{gradientUnits:'userSpaceOnUse',cx:500,cy:250,r:226,fx:448,fy:166},[[0,'#21597f',1],[.24,'#123d60',1],[.56,'#091f36',1],[.83,'#030e20',1],[1,'#020916',1]]);
-      gradient('sentinel-halo-veil',{gradientUnits:'userSpaceOnUse',cx:500,cy:250,r:258},[[0,'#84e9ff',0],[.78,'#84e9ff',0],[.90,'#3cb6ff',.12],[.97,'#79ebff',.20],[1,'#d8ffff',.28]]);
       const limbAura=svg('linearGradient',{id:'sentinel-limb-aura',gradientUnits:'userSpaceOnUse',x1:'500',y1:'18',x2:'500',y2:'482'});
       for(const [offset,color,opacity] of [[0,'#dcffff',.98],[.16,'#84ecff',.84],[.38,'#2ec3ff',.62],[.62,'#1fa6ff',.54],[.86,'#78e5ff',.86],[1,'#f3ffff',.98]])limbAura.append(svg('stop',{offset,'stop-color':color,'stop-opacity':opacity}));defs.append(limbAura);
       const limbGlow=svg('linearGradient',{id:'sentinel-limb-glow',gradientUnits:'userSpaceOnUse',x1:'500',y1:'18',x2:'500',y2:'482'});
@@ -634,7 +673,6 @@
       for(const [offset,color,opacity] of [[0,'#efffff',1],[.18,'#baf5ff',.96],[.38,'#66d6ff',.82],[.62,'#4ac7ff',.74],[.82,'#b5f4ff',.96],[1,'#f7ffff',1]])limb.append(svg('stop',{offset,'stop-color':color,'stop-opacity':opacity}));defs.append(limb);
       gradient('sentinel-land',{gradientUnits:'userSpaceOnUse',cx:472,cy:188,r:280,fx:421,fy:128},[[0,'#9cbac1',1],[.19,'#638e9b',1],[.42,'#37657a',1],[.68,'#214359',1],[.88,'#102b40',1],[1,'#081a2b',1]]);
       gradient('sentinel-sphere-depth',{gradientUnits:'userSpaceOnUse',cx:500,cy:250,r:224,fx:454,fy:179},[[0,'#e8fbff',.20],[.20,'#abddff',.10],[.42,'#001026',0],[.66,'#001026',.18],[.85,'#001026',.44],[1,'#001026',.72]]);
-      gradient('sentinel-city-glow',{cx:'.5',cy:'.5',r:'.5'},[[0,'#fff5dc',.95],[.20,'#ffcf78',.72],[.46,'#ffab3d',.25],[1,'#ffab3d',0]]);
       gradient('sentinel-ice',{gradientUnits:'userSpaceOnUse',cx:500,cy:250,r:235},[[0,'#669fbc',1],[.65,'#76afcd',1],[1,'#a8d7e9',1]]);
       gradient('sentinel-lift-flare',{cx:'.5',cy:'.5',r:'.5'},[[0,'#ffffff',1],[.12,'#c7ffff',.96],[.32,'#25e6ff',.65],[.63,'#0e86ff',.28],[1,'#0e86ff',0]]);
       const beam=svg('linearGradient',{id:'sentinel-lift-beam',x1:'0',y1:'1',x2:'0',y2:'0'});
@@ -675,8 +713,7 @@
     }
     background.replaceChildren();
     const contour=el('sentinel-globe-contour');contour.replaceChildren();
-    el('sentinel-globe-lift').setAttribute('visibility',globe?'visible':'hidden');
-    if(globe){
+    {
       const stars=svg('g',{class:'sentinel-stars'});
       for(let i=0;i<84;i++){
         const a=i*2.399963229728653,r=252+((i*53)%155),x=500+Math.cos(a)*r*1.05,y=250+Math.sin(a)*r*.8;
@@ -689,7 +726,6 @@
       // A faint, narrow outer falloff follows the actual world perimeter.
       // Do not use a wide radial-gradient stroke: it reads as a solid frame.
       background.append(stars,
-        svg('ellipse',{cx:500,cy:250,rx:246,ry:236,fill:'url(#sentinel-halo-veil)',opacity:'.68',class:'sentinel-halo-veil'}),
         svg('path',{d:silhouette,fill:'none',stroke:'url(#sentinel-limb-glow)','stroke-width':22,opacity:'.055',class:'sentinel-limb-aura'}),
         svg('path',{d:silhouette,fill:'none',stroke:'url(#sentinel-limb-glow)','stroke-width':15,opacity:'.13',class:'sentinel-limb-aura'}),
         svg('path',{d:silhouette,fill:'url(#sentinel-sea)',class:'sentinel-earth'}));
@@ -721,23 +757,20 @@
       background.append(grid);
     }
     const paths=threatMapWorld.filter(row=>row[4]);
-    [...land.children].forEach((shape,i)=>shape.setAttribute('d',globe?globeLand(paths[i][4],globe):paths[i][4]));
+    [...land.children].forEach((shape,i)=>shape.setAttribute('d',globeLand(paths[i][4],globe)));
     renderGlobeDecor();
-    for(const group of [land,markers,target,arcs,el('map-night-shade').parentElement]){if(globe)group.setAttribute('clip-path','url(#sentinel-globe-clip)');else group.removeAttribute('clip-path');}
+    for(const group of [land,markers,target,arcs,el('map-night-shade').parentElement])group.setAttribute('clip-path','url(#sentinel-globe-clip)');
     el('map-night-shade').setAttribute('d','');el('map-terminator').setAttribute('d','');
     const shade=el('map-night-shade'), night=el('ops-night-lights');
-    if(globe){
+    {
       shade.parentElement.setAttribute('clip-path','url(#sentinel-decor-clip)');
       shade.setAttribute('filter','url(#sentinel-twilight)');
       night.setAttribute('clip-path','url(#sentinel-decor-clip)');
       night.setAttribute('mask','url(#sentinel-night-mask)');
-    }else{
-      shade.removeAttribute('filter');night.removeAttribute('mask');
-      if(nightClip)night.setAttribute('clip-path','url(#ops-night-clip)');
     }
-    el('ops-night-key').textContent=globe?' · Historical night lights':' · Simulated urban lights';
+    el('ops-night-key').textContent=' · Historical night lights';
     renderUrbanLights();
-    if(globe)renderGlobeSolar(Date.now());else{solar=solarRenderer(read('dayNight')||'shade',el('map-night-shade'),el('map-terminator'),nightClip);solar(Date.now());}
+    renderGlobeSolar(Date.now());
     setView(...baseView);renderTarget();renderMarkers(current,currentIPS,currentBlocklists);
   }
   function setView(x,y,w,h){const [bx,by,bw,bh]=baseView;el('map-reset').disabled=w===bw;view=[Math.max(bx,Math.min(bx+bw-w,x)),Math.max(by,Math.min(by+bh-h,y)),w,h];map.setAttribute('viewBox',view.join(' '));if(roomView){el('map-panel').classList.toggle('zoomed',w!==bw);el('map-motion-layer').setAttribute('viewBox',view.join(' '));}}
@@ -763,12 +796,12 @@
       const defs=el('ops-night-defs'),clip=svg('clipPath',{id:'ops-night-clip'});
       nightClip=svg('path',{d:''});clip.append(nightClip);defs.append(clip);
       const group=el('ops-night-lights');group.setAttribute('clip-path','url(#ops-night-clip)');
-      renderUrbanLights();
+      if(ops)renderUrbanLights();
     }
     solar=solarRenderer(solarMode,el('map-night-shade'),el('map-terminator'),nightClip);
-    el('solar-description').textContent=solarMode==='off'?'Day & Night Earth: Off':'Day & Night Earth: '+(solarMode==='line'?'Terminator only':'Subtle shading')+' · calculated solar horizon from display UTC, not weather or threat activity.'+(sentinel?' Sentinel globe: historical NASA Black Marble 2016 night-light texture; flat map: simulated urban lights. Not current illumination.':ops?' Decorative simulated urban lights, not measured illumination.':'');
+    el('solar-description').textContent=solarMode==='off'?'Day & Night Earth: Off':'Day & Night Earth: '+(solarMode==='line'?'Terminator only':'Subtle shading')+' · calculated solar horizon from display UTC, not weather or threat activity.'+(sentinel?' Sentinel globe: historical NASA Black Marble 2016 night-light texture. Not current illumination.':ops?' Decorative simulated urban lights, not measured illumination.':'');
     window.threatMapSolarTick=time=>{if(!document.hidden){if(globe)renderGlobeSolar(time);else solar(time);}};
-    if(sentinel){el('map-projection-note').hidden=false;el('map-projection').hidden=false;el('map-projection').addEventListener('click',()=>setProjection(!globe));setProjection(true);}
+    if(sentinel){el('map-projection-note').hidden=false;setGlobeProjection();}
     window.threatMapHeatTick=renderHeat;window.threatMapClearRoomEffects=()=>{clearArcs();clearHeat();};}
   window.threatMapUpdate=update;
   window.threatMapDNSHit=showDNSHit;
