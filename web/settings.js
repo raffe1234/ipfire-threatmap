@@ -51,7 +51,7 @@
     if(stopped||controller)return;
     const c=controller=new AbortController();const timeout=setTimeout(()=>c.abort(),8000);
     el('refresh-status').disabled=true;el('status-message').textContent='Loading…';
-    try{const response=await fetch('/api/settings',{cache:'no-store',signal:c.signal});if(!response.ok)throw Error('Status unavailable');const d=await response.json();if(!stopped){render(d);el('status-message').textContent='Snapshot received '+new Date().toLocaleString();}}
+    try{const response=await fetch('/api/settings',{cache:'no-store',signal:c.signal});if(response.status===401){location.replace('/admin/login?next=settings');return;}if(!response.ok)throw Error('Status unavailable');const d=await response.json();if(!stopped){render(d);el('status-message').textContent='Snapshot received '+new Date().toLocaleString();}}
     catch{if(!stopped){for(const id of ['build-status','live-status','protected-status','relay-status','demo-status','geo-status','live-storage','demo-storage'])list(id,[['Status','Unavailable']]);el('status-message').textContent='Status unavailable. Use Refresh status to retry.';}}
     finally{clearTimeout(timeout);controller=null;el('refresh-status').disabled=false;}
   }

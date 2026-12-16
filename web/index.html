@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- SPDX-FileCopyrightText: 2026 raffe1234
      SPDX-License-Identifier: AGPL-3.0-or-later -->
-<html lang="en" data-source="live"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>IPFire ThreatMap</title>
+<html lang="en" data-source="live" data-admin="false"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>IPFire ThreatMap</title>
 <link rel="stylesheet" href="/assets/theme.css"><script src="/assets/preferences.js"></script><style>
 body{max-width:1200px;margin:2rem auto;padding:0 1rem}h1{font-size:1.75rem;color:var(--accent)}p{color:var(--muted)}section{display:flex;flex-wrap:wrap;gap:1rem;margin:1.5rem 0}article{background:var(--panel);padding:1rem;border-radius:.6rem;flex:1;min-width:12rem}strong{display:block;font-size:2rem}table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:.65rem;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted)}th,td:not(:nth-child(3)):not(:nth-child(4)){white-space:nowrap}td:nth-child(3),td:nth-child(4){min-width:8rem;overflow-wrap:break-word}#status{color:var(--accent)}.table{overflow-x:auto}small{color:var(--muted)}.table-heading{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}.table-heading h2{margin-bottom:0}select{font:inherit;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:.35rem;padding:.3rem .5rem}
 
@@ -29,7 +29,7 @@ section[aria-labelledby="ips-heading"],section[aria-labelledby="ips-history-head
 <!-- navigation -->
 <p id="status" role="status">Browser transport: Connecting…</p>
 <p id="receiver-status" role="status"></p>
-<div class="demo-panel" id="demo-panel" hidden><b>DEMO MODE — Simulated traffic only</b><p>No real firewall data. IPs, ASNs, organizations, flags and country associations are fictional. Controls apply to all viewers of this demo instance. Reset clears demo session counters and the recent buffer, not optional stored history.</p><fieldset class="demo-controls" id="demo-controls" disabled><button type="button" id="demo-pause">Pause demo</button><label>Speed <select id="demo-speed"><option value="slow">Slow</option><option value="normal" selected>Normal</option><option value="fast">Fast</option><option value="burst">Burst</option></select></label><label>Source country <select id="demo-country"><option value="">Mixed countries</option><option value="US">United States</option><option value="DE">Germany</option><option value="BR">Brazil</option><option value="JP">Japan</option><option value="AU">Australia</option><option value="ZA">South Africa</option><option value="FR">France</option><option value="PL">Poland</option></select></label><button type="button" id="demo-reset">Reset demo session</button></fieldset><p id="demo-message" role="status"></p></div>
+<div class="demo-panel" id="demo-panel" hidden><b>DEMO MODE — Simulated traffic only</b><p>No real firewall data. IPs, ASNs, organizations, flags and country associations are fictional. Controls apply to all viewers of this demo instance. Reset clears demo session counters and the recent buffer, not optional stored history.</p><p id="demo-access"><a href="/admin/login?next=demo">Admin login to control the shared Demo</a></p><fieldset class="demo-controls" id="demo-controls" disabled><button type="button" id="demo-pause">Pause demo</button><label>Speed <select id="demo-speed"><option value="slow">Slow</option><option value="normal" selected>Normal</option><option value="fast">Fast</option><option value="burst">Burst</option></select></label><label>Source country <select id="demo-country"><option value="">Mixed countries</option><option value="US">United States</option><option value="DE">Germany</option><option value="BR">Brazil</option><option value="JP">Japan</option><option value="AU">Australia</option><option value="ZA">South Africa</option><option value="FR">France</option><option value="PL">Poland</option></select></label><button type="button" id="demo-reset">Reset demo session</button></fieldset><p id="demo-message" role="status"></p></div>
 <div class="activity-heading"><h2>Security Overview</h2></div>
 <section aria-label="Security activity" class="activity-cards">
 <article class="source-received"><h3 id="received-label">Received syslog messages</h3><small>Accepted messages</small><strong id="activity-received-rate">—</strong><small>Average over observed time</small><p>Observed total: <b id="activity-received-total">—</b><br/>Last completed minute: <b id="activity-received-minute">—</b><br/>Session total: <b id="received">—</b></p><div aria-label="Activity not loaded" class="activity-trend" id="activity-received-trend" role="img"></div><small id="activity-received-coverage">Waiting for activity…</small><small class="card-note">Transport · not a protection count</small></article>
@@ -104,6 +104,8 @@ for(const field of stats.filterFields)el('filter-'+field).addEventListener('chan
 el('clear-filters').addEventListener('click',()=>{for(const field of stats.filterFields)filters[field]='';renderStatistics();renderEvents();});
 window.threatMapOverview.onOpen('matched',()=>{renderStatistics();renderEvents();});
 let demoState=null, demoPending=false, demoController=null;
+let demoAdmin=document.documentElement.dataset.admin==='true';
+el('demo-access').hidden=demoAdmin;
 function renderDemo(state){
   demoState=state||null;
   el('demo-panel').hidden=!demoState;
@@ -112,16 +114,17 @@ function renderDemo(state){
   el('total-label').textContent=demoState?'Simulated inbound drops':'Matched inbound drops';
   el('geoip-attribution').textContent=demoState?'Demo locations are fictional; no IPFire Location database is used.':'Geolocation data: IPFire Project · CC BY-SA 4.0 · location.ipfire.org. Approximate network location, not the physical location of an attacker.';
   if(!demoState)return;
-  el('demo-controls').disabled=demoPending;
+  el('demo-controls').disabled=demoPending||!demoAdmin;
   el('demo-pause').textContent=demoState.paused?'Resume demo':'Pause demo';
   if(!demoPending){el('demo-speed').value=demoState.speed;el('demo-country').value=demoState.country;}
 }
 async function demoCommand(action,value=''){
-  if(!demoState||demoPending)return;
+  if(!demoState||demoPending||!demoAdmin)return;
   demoPending=true;el('demo-controls').disabled=true;el('demo-message').textContent='';
   const controller=demoController=new AbortController(),timeout=setTimeout(()=>controller.abort(),5000);
   try{
     const response=await fetch('/api/demo/control',{method:'POST',headers:{'Content-Type':'application/json','X-ThreatMap-Demo':'1'},body:JSON.stringify({action,value}),signal:controller.signal});
+    if(response.status===401){demoAdmin=false;el('demo-access').hidden=false;el('demo-message').textContent='Admin session expired. Sign in again.';return;}
     if(!response.ok)throw Error('HTTP '+response.status);
   }catch{el('demo-message').textContent='Demo control request failed. Check the connection and try again.';}
   finally{clearTimeout(timeout);demoController=null;demoPending=false;renderDemo(demoState);}

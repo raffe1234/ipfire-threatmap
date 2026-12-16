@@ -70,7 +70,8 @@ func (s *store) status() sourceStatus {
 
 // Bind each route permanently to one source. The semaphore limits both hubs
 // together, including compatibility routes, without changing their fan-out.
-func applicationRoutes(mux *http.ServeMux, live, demo *store, liveHub, demoHub *streamHub) {
+func applicationRoutes(mux *http.ServeMux, live, demo *store, liveHub, demoHub *streamHub, admin *adminAuth) {
+	admin.routes(mux)
 	budget := make(chan struct{}, streamMaxClients)
 	unavailable := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -106,11 +107,11 @@ func applicationRoutes(mux *http.ServeMux, live, demo *store, liveHub, demoHub *
 		register("/api/", demo, demoHub)
 	}
 	if demo != nil {
-		mux.Handle("POST /api/demo/control", demo.demoHandler())
+		mux.Handle("POST /api/demo/control", admin.require(demo.demoHandler()))
 	} else {
-		mux.Handle("POST /api/demo/control", unavailable)
+		mux.Handle("POST /api/demo/control", admin.require(unavailable))
 	}
-	mux.HandleFunc("GET /api/settings", settingsHandler(live, demo))
+	mux.Handle("GET /api/settings", admin.require(settingsHandler(live, demo)))
 	mux.HandleFunc("GET /api/status", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]sourceStatus{"live": live.status(), "demo": demo.status()})
 	})
@@ -134,7 +135,15 @@ func applicationRoutes(mux *http.ServeMux, live, demo *store, liveHub, demoHub *
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
 		if view == "settings" {
-			fmt.Fprint(w, strings.Replace(string(settingsPage), "<!-- navigation -->", nav, 1))
+			if !admin.allowed(r) {
+				http.Redirect(w, r, "/admin/login?next=settings", http.StatusSeeOther)
+				return
+			}
+			html := strings.Replace(string(settingsPage), "<!-- navigation -->", nav, 1)
+			if !admin.enabled {
+				html = strings.Replace(html, `<form method="post" action="/admin/logout"><button type="submit">Sign out of Admin</button></form>`, `<p role="alert"><strong>Warning:</strong> No Admin password is configured. Settings and shared Demo controls are available to everyone who can reach this instance.</p>`, 1)
+			}
+			fmt.Fprint(w, html)
 			return
 		}
 		message := "This source is disabled. Choose another view."
@@ -174,6 +183,9 @@ func applicationRoutes(mux *http.ServeMux, live, demo *store, liveHub, demoHub *
 		html := strings.Replace(string(page), `data-source="live"`, `data-source="`+view+`"`, 1)
 		html = strings.Replace(html, "<!-- navigation -->", nav, 1)
 		if view == "demo" {
+			if admin.allowed(r) {
+				html = strings.Replace(html, `data-admin="false"`, `data-admin="true"`, 1)
+			}
 			html = strings.Replace(html, `<div class="demo-panel" id="demo-panel" hidden>`, `<div class="demo-panel" id="demo-panel">`, 1)
 			html = strings.Replace(html, `id="demo-map-mark" class="demo-mark" hidden`, `id="demo-map-mark" class="demo-mark"`, 1)
 			html = strings.Replace(html, `Received syslog messages`, `Simulated messages`, 1)

@@ -49,7 +49,7 @@ jobs:
       - name: Verify isolated demo startup and controls
         run: |
           id=$(docker run -d --read-only --cap-drop ALL --security-opt no-new-privileges:true \
-            -e DEMO_MODE=true -e GEOIP_FILE=/nonexistent -e GEOIP_AUTO_UPDATE=true \
+            -e ADMIN_PASSWORD=synthetic-ci-password -e DEMO_MODE=true -e GEOIP_FILE=/nonexistent -e GEOIP_AUTO_UPDATE=true \
             -e IPFIRE_IP=invalid -e SYSLOG_PORT=invalid -e SYSLOG_RELAY_ENABLED=invalid -e SYSLOG_RELAY_TARGETS=invalid -e DNS_DOMAIN_DETAILS=invalid -e DNS_CLIENT_DETAILS=invalid \
             -p 127.0.0.1::8098 ipfire-threatmap:ci)
           trap 'docker logs "$id"; docker rm -f "$id"' EXIT
@@ -57,7 +57,10 @@ jobs:
           # Docker may publish the port before the HTTP listener is ready.
           curl -fsS --retry 20 --retry-all-errors --retry-delay 1 --retry-max-time 30 \
             --connect-timeout 2 --max-time 3 "$base/healthz"
-          control() { curl -fsS -X POST -H 'X-ThreatMap-Demo: 1' -H 'Content-Type: application/json' -d "$1" "$base/api/demo/control"; }
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$base/api/settings")" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'X-ThreatMap-Demo: 1' -d '{"action":"pause"}' "$base/api/demo/control")" = 401
+          curl -fsS -c /tmp/threatmap-ci-cookies -H "Origin: $base" --data-urlencode "password=synthetic-ci-password" "$base/admin/login" >/dev/null
+          control() { curl -fsS -b /tmp/threatmap-ci-cookies -X POST -H 'X-ThreatMap-Demo: 1' -H 'Content-Type: application/json' -d "$1" "$base/api/demo/control"; }
           control '{"action":"speed","value":"burst"}'
           for i in $(seq 1 10); do
             if curl -fsS "$base/api/events" | jq -e '.demo.speed == "burst" and (.geoip.enabled | not) and .total > 0'; then break; fi
@@ -74,15 +77,16 @@ jobs:
           trap 'if [ -n "$id" ]; then docker logs "$id"; docker rm -f "$id"; fi; docker volume rm "$volume"' EXIT
           start() {
             id=$(docker run -d --read-only --cap-drop ALL --security-opt no-new-privileges:true \
-              -e DEMO_MODE=true -e HISTORY_ENABLED=true -v "$volume:/history" \
+              -e ADMIN_PASSWORD=synthetic-ci-password -e DEMO_MODE=true -e HISTORY_ENABLED=true -v "$volume:/history" \
               -p 127.0.0.1::8098 ipfire-threatmap:ci)
             base="http://$(docker port "$id" 8098/tcp)"
             # SQLite initialization can precede HTTP readiness.
             curl -fsS --retry 20 --retry-all-errors --retry-delay 1 --retry-max-time 30 \
               --connect-timeout 2 --max-time 3 "$base/healthz"
+            curl -fsS -c /tmp/threatmap-ci-cookies -H "Origin: $base" --data-urlencode "password=synthetic-ci-password" "$base/admin/login" >/dev/null
           }
           start
-          curl -fsS -X POST -H 'X-ThreatMap-Demo: 1' -H 'Content-Type: application/json' -d '{"action":"speed","value":"burst"}' "$base/api/demo/control"
+          curl -fsS -b /tmp/threatmap-ci-cookies -X POST -H 'X-ThreatMap-Demo: 1' -H 'Content-Type: application/json' -d '{"action":"speed","value":"burst"}' "$base/api/demo/control"
           for i in $(seq 1 30); do
             if curl -fsS "$base/api/history?period=1h" | jq -e '.enabled and .mode == "demo" and .stored > 0'; then break; fi
             sleep 1
@@ -103,19 +107,20 @@ jobs:
           trap 'if [ -n "$id" ]; then docker logs "$id"; docker rm -f "$id"; fi; docker volume rm "$live" "$demo"' EXIT
           start() {
             id=$(docker run -d --network host --read-only --cap-drop ALL --security-opt no-new-privileges:true \
-              -e IPFIRE_IP=127.0.0.1 -e SYSLOG_PORT=15149 -e HISTORY_ENABLED=true -e DEMO_HISTORY_ENABLED=true \
+              -e ADMIN_PASSWORD=synthetic-ci-password -e IPFIRE_IP=127.0.0.1 -e SYSLOG_PORT=15149 -e HISTORY_ENABLED=true -e DEMO_HISTORY_ENABLED=true \
               -v "$live:/history" -v "$demo:/demo-history" ipfire-threatmap:ci)
             base=http://127.0.0.1:8098
             # SQLite initialization can precede HTTP readiness.
             curl -fsS --retry 20 --retry-all-errors --retry-delay 1 --retry-max-time 30 \
               --connect-timeout 2 --max-time 3 "$base/healthz"
+            curl -fsS -c /tmp/threatmap-ci-cookies -H "Origin: $base" --data-urlencode "password=synthetic-ci-password" "$base/admin/login" >/dev/null
           }
-          control() { curl -fsS -X POST -H 'X-ThreatMap-Demo: 1' -H 'Content-Type: application/json' -d "$1" "$base/api/demo/control"; }
+          control() { curl -fsS -b /tmp/threatmap-ci-cookies -X POST -H 'X-ThreatMap-Demo: 1' -H 'Content-Type: application/json' -d "$1" "$base/api/demo/control"; }
           start
           curl -fsS "$base/api/status" | jq -e '.live.udp_listening and .demo.paused and (.demo.udp_listening | not)'
-          curl -fsS "$base/?view=settings" | grep 'Settings &amp; onboarding' >/dev/null
+          curl -fsS -b /tmp/threatmap-ci-cookies "$base/?view=settings" | grep 'Settings &amp; onboarding' >/dev/null
           curl -fsS "$base/assets/theme.css" | grep 'data-theme=light' >/dev/null
-          curl -fsS "$base/api/settings" | jq -e '.patch == "010d.1.7-fix2" and (.live.dns.domain_details | not) and (.live.dns.client_details | not) and .demo.dns.domain_details and .demo.dns.client_details and (.live.relay.enabled | not) and (.demo | has("relay") | not) and .live.receiver.port == 15149 and .demo.status.paused and .live.history.enabled and .demo.history.enabled and (.demo | has("receiver") | not)'
+          curl -fsS -b /tmp/threatmap-ci-cookies "$base/api/settings" | jq -e '.patch == "012a-fix1" and (.live.dns.domain_details | not) and (.live.dns.client_details | not) and .demo.dns.domain_details and .demo.dns.client_details and (.live.relay.enabled | not) and (.demo | has("relay") | not) and .live.receiver.port == 15149 and .demo.status.paused and .live.history.enabled and .demo.history.enabled and (.demo | has("receiver") | not)'
           curl -fsS "$base/api/live/activity?period=1h" | jq -e '.mode == "live" and .persistent and .requested_seconds == 3600 and .dns_observed_seconds == 0 and (.buckets | length == 12)'
           curl -fsS "$base/api/demo/activity?period=7d" | jq -e '.mode == "demo" and .persistent and .requested_seconds == 604800 and (.buckets | length == 28)'
           curl -fsS "$base/?view=demo" | grep 'data-source="demo"' >/dev/null

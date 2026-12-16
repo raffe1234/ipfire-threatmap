@@ -110,7 +110,7 @@ func TestPeriodStatisticsRoutes(t *testing.T) {
 	demo := newDemoStore()
 	demo.history = &history{cfg: demoCfg, db: demoDB, gate: make(chan struct{}, 1)}
 	mux := http.NewServeMux()
-	applicationRoutes(mux, live, demo, nil, nil)
+	applicationRoutes(mux, live, demo, nil, nil, unprotectedAdmin(t))
 	get := func(path string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, httptest.NewRequest("GET", path, nil))

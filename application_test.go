@@ -49,15 +49,19 @@ func TestApplicationRouteIsolation(t *testing.T) {
 	demo.demo.Paused = true
 	live.add(testDrop, "red0")
 	mux := http.NewServeMux()
-	applicationRoutes(mux, live, demo, newStreamHub(live, time.Second), newStreamHub(demo, time.Second))
+	admin, cookie := testAdmin(t)
+	applicationRoutes(mux, live, demo, newStreamHub(live, time.Second), newStreamHub(demo, time.Second), admin)
 	get := func(path string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
-		mux.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		r := httptest.NewRequest("GET", path, nil)
+		r.AddCookie(cookie)
+		mux.ServeHTTP(w, r)
 		return w
 	}
 	command := func(action string) {
 		r := httptest.NewRequest("POST", "/api/demo/control", strings.NewReader(`{"action":"`+action+`"}`))
 		r.Header.Set("X-ThreatMap-Demo", "1")
+		r.AddCookie(cookie)
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, r)
 		if w.Code != 204 {
@@ -133,7 +137,7 @@ func TestApplicationDisabledSources(t *testing.T) {
 			lh = newStreamHub(live, time.Second)
 		}
 		mux := http.NewServeMux()
-		applicationRoutes(mux, live, demo, lh, dh)
+		applicationRoutes(mux, live, demo, lh, dh, unprotectedAdmin(t))
 		for _, p := range []string{"events", "stream", "history?period=1h", "statistics?period=1h"} {
 			w := httptest.NewRecorder()
 			mux.ServeHTTP(w, httptest.NewRequest("GET", "/api/"+disabled+"/"+p, nil))
@@ -154,7 +158,7 @@ func TestApplicationSharedStreamBudget(t *testing.T) {
 	live, demo := &store{}, newDemoStore()
 	lh, dh := newStreamHub(live, time.Second), newStreamHub(demo, time.Second)
 	mux := http.NewServeMux()
-	applicationRoutes(mux, live, demo, lh, dh)
+	applicationRoutes(mux, live, demo, lh, dh, unprotectedAdmin(t))
 	server := httptest.NewServer(mux)
 	defer server.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -203,7 +207,7 @@ func TestSituationRoomSources(t *testing.T) {
 		demo.demo.Paused = !only
 		initiallyPaused := demo.snapshot().Demo.Paused
 		mux := http.NewServeMux()
-		applicationRoutes(mux, live, demo, lh, newStreamHub(demo, time.Second))
+		applicationRoutes(mux, live, demo, lh, newStreamHub(demo, time.Second), unprotectedAdmin(t))
 		for _, tc := range []struct {
 			query, source string
 			code          int
@@ -239,7 +243,7 @@ func TestSituationRoomSources(t *testing.T) {
 func TestSituationRoomLiveOnly(t *testing.T) {
 	live := &store{}
 	mux := http.NewServeMux()
-	applicationRoutes(mux, live, nil, newStreamHub(live, time.Second), nil)
+	applicationRoutes(mux, live, nil, newStreamHub(live, time.Second), nil, unprotectedAdmin(t))
 	w := httptest.NewRecorder()
 	mux.ServeHTTP(w, httptest.NewRequest("GET", "/?view=situationroom&source=demo", nil))
 	if !strings.Contains(w.Body.String(), "Source unavailable") || strings.Contains(w.Body.String(), "/assets/live.js") {

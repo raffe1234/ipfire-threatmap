@@ -316,6 +316,13 @@ func run() error {
 	if !liveEnabled && len(os.Args) > 1 {
 		return fmt.Errorf("DEMO_MODE cannot be combined with diagnostic arguments")
 	}
+	admin, err := readAdminAuth(os.Getenv)
+	if err != nil {
+		return err
+	}
+	if !admin.enabled {
+		log.Print("WARNING: No Admin password configured; Settings and shared Demo controls are open to everyone who can reach this instance. Trusted LAN only.")
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	var producers sync.WaitGroup
@@ -505,7 +512,7 @@ func run() error {
 		}
 	}
 	mux := http.NewServeMux()
-	applicationRoutes(mux, live, demo, liveHub, demoHub)
+	applicationRoutes(mux, live, demo, liveHub, demoHub, admin)
 	registerSatelliteAssets(mux)
 	mux.Handle("GET /source", sourceHandler("/usr/share/threatmap/source.tar.gz"))
 	for path, asset := range map[string][]byte{"/assets/situationroom.js": situationRoomScript, "/assets/world-data.js": worldData, "/assets/map.js": mapScript, "/assets/live.js": liveScript, "/assets/stats.js": statsScript, "/assets/ips.js": ipsScript, "/assets/blocklists.js": blocklistScript, "/assets/dns.js": dnsScript, "/assets/history.js": historyScript, "/assets/activity.js": activityScript, "/assets/overview.js": overviewScript, "/assets/preferences.js": preferencesScript, "/assets/settings.js": settingsScript} {
@@ -539,7 +546,7 @@ func run() error {
 	server := &http.Server{BaseContext: func(net.Listener) context.Context { return streamCtx }, Addr: ":8098", Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("X-Frame-Options", "DENY")
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
 		mux.ServeHTTP(w, r)
 	}), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8192}
 	sig, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

@@ -1,5 +1,16 @@
 # Changelog
 
+## Patch 012a-fix1 — Optional Admin password policy
+
+- Remove application password length and complexity requirements; bound login requests relative to the configured password rather than a fixed credential length.
+- With no password, allow Settings and shared Demo controls without login and show explicit startup and Settings warnings. Preserve configured-password sessions, throttling, same-origin checks, Viewer links and read-only server configuration.
+
+## Patch 012a — Admin authentication and anonymous Viewer access
+
+- Keep Live, Demo, Situation Room, viewer data APIs, health and corresponding source accessible on a trusted LAN without login. Require Admin for Settings, its API and shared Demo commands.
+- Configure a unique Admin password through environment or a read-only password file; missing credentials originally disabled Admin (superseded by 012a-fix1). Add bounded in-memory sessions, login throttling, same-origin form checks and logout. No new dependencies, storage schema or firewall changes.
+- Preserve direct links and browser-local preferences; display a login link and disable Demo controls for anonymous viewers. Document the unencrypted HTTP LAN boundary; optional HTTPS is deferred to the next patch.
+
 ## Patch 010d.1.7-fix2 — Retained wallboard instruments and feeds
 
 - Retain bounded ranking rows, country flag nodes, constellation geometry and protection-mix segments; update changed text, attributes and bar widths in place. Preserve rank-change pulses.

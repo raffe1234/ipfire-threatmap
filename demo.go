@@ -275,7 +275,7 @@ func (s *store) demoHandler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		// Non-simple custom header prevents cross-origin browser form submissions;
-		// no CORS headers are sent. Controls are shared on the trusted LAN.
+		// no CORS headers are sent. Application routes additionally require Admin.
 		if r.Header.Get("X-ThreatMap-Demo") != "1" {
 			http.Error(w, "Demo control header required", http.StatusForbidden)
 			return

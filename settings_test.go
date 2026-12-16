@@ -17,9 +17,12 @@ func TestSettingsReadOnlyAndIsolation(t *testing.T) {
 	demo.demo.Paused = true
 	live.add(testDrop, "red0")
 	mux := http.NewServeMux()
-	applicationRoutes(mux, live, demo, nil, nil)
+	admin, cookie := testAdmin(t)
+	applicationRoutes(mux, live, demo, nil, nil, admin)
 	w := httptest.NewRecorder()
-	mux.ServeHTTP(w, httptest.NewRequest("GET", "/api/settings", nil))
+	r := httptest.NewRequest("GET", "/api/settings", nil)
+	r.AddCookie(cookie)
+	mux.ServeHTTP(w, r)
 	var d struct {
 		Patch      string
 		Live, Demo settingsSource
