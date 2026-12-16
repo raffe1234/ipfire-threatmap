@@ -439,7 +439,7 @@ func (h *history) close() {
 func (h *history) handler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
-		p, ok := historyPeriods[r.URL.Query().Get("period")]
+		p, ok := requestPeriod(r)
 		if !ok {
 			http.Error(w, "Invalid period", http.StatusBadRequest)
 			return

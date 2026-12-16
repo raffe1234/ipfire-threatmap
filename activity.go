@@ -328,7 +328,7 @@ func (a *activityTracker) report(now time.Time, p historyPeriod) activityReport 
 
 func activityHandler(s *store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		p, ok := historyPeriods[r.URL.Query().Get("period")]
+		p, ok := requestPeriod(r)
 		if !ok || p.name == "30d" {
 			http.Error(w, "Invalid activity period", http.StatusBadRequest)
 			return

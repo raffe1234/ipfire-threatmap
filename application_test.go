@@ -250,3 +250,95 @@ func TestSituationRoomLiveOnly(t *testing.T) {
 		t.Fatal("disabled demo opened a source")
 	}
 }
+
+type heldEventResponse struct {
+	*httptest.ResponseRecorder
+	entered chan<- struct{}
+	release <-chan struct{}
+}
+
+func (w *heldEventResponse) Write(p []byte) (int, error) {
+	if w.entered != nil {
+		w.entered <- struct{}{}
+		w.entered = nil
+		<-w.release
+	}
+	return w.ResponseRecorder.Write(p)
+}
+
+func TestEventResponseBudget(t *testing.T) {
+	for _, only := range []bool{false, true} {
+		live, demo := &store{}, newDemoStore()
+		source := "live"
+		if only {
+			live = nil
+			source = "demo"
+		}
+		mux := http.NewServeMux()
+		admin, _ := testAdmin(t)
+		applicationRoutes(mux, live, demo, nil, nil, admin)
+		path := "/api/" + source + "/events"
+		entered := make(chan struct{}, maxEventResponses)
+		release := make(chan struct{})
+		done := make(chan int, maxEventResponses)
+		for i := 0; i < maxEventResponses; i++ {
+			go func() {
+				w := &heldEventResponse{httptest.NewRecorder(), entered, release}
+				mux.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+				done <- w.Code
+			}()
+		}
+		for i := 0; i < maxEventResponses; i++ {
+			select {
+			case <-entered:
+			case <-time.After(3 * time.Second):
+				close(release)
+				t.Fatal("snapshot write did not start")
+			}
+		}
+		check := func(url string, code int) {
+			t.Helper()
+			w := httptest.NewRecorder()
+			mux.ServeHTTP(w, httptest.NewRequest("GET", url, nil))
+			if w.Code != code {
+				t.Errorf("%s got %d, want %d", url, w.Code, code)
+			}
+			if code == 503 && (w.Header().Get("Retry-After") != "1" || w.Header().Get("Cache-Control") != "no-store") {
+				t.Error(w.Header())
+			}
+		}
+		check(path, 503)
+		check("/api/events", 503)
+		check("/api/status", 200)
+		if !only {
+			check("/api/demo/events", 200)
+		}
+		close(release)
+		for i := 0; i < maxEventResponses; i++ {
+			if code := <-done; code != 200 {
+				t.Error(code)
+			}
+		}
+		check("/api/events", 200)
+	}
+}
+
+func TestReportQueryValidation(t *testing.T) {
+	s := &store{}
+	s.activity, _ = newActivity(time.Now(), nil, "live")
+	mux := http.NewServeMux()
+	admin, _ := testAdmin(t)
+	applicationRoutes(mux, s, nil, nil, nil, admin)
+	for _, name := range []string{"activity", "history", "statistics"} {
+		for query, want := range map[string]int{"period=1h": 200, "period=24h": 200, "period=7d": 200, "period=30d": 200, "": 400, "period=": 400, "period=1h&period=7d": 400, "period=1h&%70eriod=1h": 400, "period=1h&other=%ZZ": 400, "period=1h;": 400} {
+			if name == "activity" && query == "period=30d" {
+				want = 400
+			}
+			w := httptest.NewRecorder()
+			mux.ServeHTTP(w, httptest.NewRequest("GET", "/api/live/"+name+"?"+query, nil))
+			if w.Code != want {
+				t.Errorf("%s %q got %d, want %d", name, query, w.Code, want)
+			}
+		}
+	}
+}

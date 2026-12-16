@@ -1,5 +1,11 @@
 # Changelog
 
+## Patch 012c — Bound event responses and validate request periods
+
+- Limit concurrent event snapshot responses per source, including short URLs. Return HTTP 503 with a retry hint when busy.
+- Reject malformed queries and duplicate period values in activity, history and statistics.
+- Bound the firewall drop parser to the receiver size limit and retain only the first values of the four relevant fields.
+
 ## Patch 012b-fix1 — Native Admin form compatibility
 
 - Use `Referrer-Policy: same-origin` so native same-origin login/logout form submissions retain their Origin header; keep rejecting absent, null and mismatched origins. Cross-origin referrers remain suppressed.

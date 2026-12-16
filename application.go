@@ -68,6 +68,34 @@ func (s *store) status() sourceStatus {
 	return status
 }
 
+const maxEventResponses = 4
+
+// Share a source's slots with its short URL. Hold the slot through encoding
+// and writing so slow readers cannot accumulate pending snapshots.
+func eventHandler(s *store) http.HandlerFunc {
+	slots := make(chan struct{}, maxEventResponses)
+	return func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case slots <- struct{}{}:
+			defer func() { <-slots }()
+			writeJSON(w, s.snapshot())
+		default:
+			w.Header().Set("Cache-Control", "no-store")
+			w.Header().Set("Retry-After", "1")
+			http.Error(w, "Events busy", http.StatusServiceUnavailable)
+		}
+	}
+}
+
+func requestPeriod(r *http.Request) (historyPeriod, bool) {
+	query, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil || len(query["period"]) != 1 {
+		return historyPeriod{}, false
+	}
+	p, ok := historyPeriods[query.Get("period")]
+	return p, ok
+}
+
 // Bind each route permanently to one source. The semaphore limits both hubs
 // together, including compatibility routes, without changing their fan-out.
 func applicationRoutes(mux *http.ServeMux, live, demo *store, liveHub, demoHub *streamHub, admin *adminAuth) {
@@ -77,14 +105,14 @@ func applicationRoutes(mux *http.ServeMux, live, demo *store, liveHub, demoHub *
 		w.Header().Set("Cache-Control", "no-store")
 		http.Error(w, "Source unavailable", http.StatusServiceUnavailable)
 	})
-	register := func(prefix string, s *store, hub *streamHub) {
+	register := func(prefix string, s *store, hub *streamHub, events http.HandlerFunc) {
 		if s == nil {
 			for _, name := range []string{"events", "stream", "history", "activity", "statistics"} {
 				mux.Handle("GET "+prefix+name, unavailable)
 			}
 			return
 		}
-		mux.HandleFunc("GET "+prefix+"events", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, s.snapshot()) })
+		mux.HandleFunc("GET "+prefix+"events", events)
 		mux.Handle("GET "+prefix+"history", s.history.handler())
 		mux.Handle("GET "+prefix+"statistics", s.history.statisticsHandler())
 		mux.HandleFunc("GET "+prefix+"activity", activityHandler(s))
@@ -99,12 +127,13 @@ func applicationRoutes(mux *http.ServeMux, live, demo *store, liveHub, demoHub *
 			hub.ServeHTTP(w, r)
 		})
 	}
-	register("/api/live/", live, liveHub)
-	register("/api/demo/", demo, demoHub)
+	liveEvents, demoEvents := eventHandler(live), eventHandler(demo)
+	register("/api/live/", live, liveHub, liveEvents)
+	register("/api/demo/", demo, demoHub, demoEvents)
 	if live != nil {
-		register("/api/", live, liveHub)
+		register("/api/", live, liveHub, liveEvents)
 	} else {
-		register("/api/", demo, demoHub)
+		register("/api/", demo, demoHub, demoEvents)
 	}
 	if demo != nil {
 		mux.Handle("POST /api/demo/control", admin.require(demo.demoHandler()))

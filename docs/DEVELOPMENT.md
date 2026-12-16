@@ -2,6 +2,12 @@
 
 This is a development-preview receiver and geographic threat map. It has no external Go module dependencies, optional local persistence, and retains the last 100 matching packets in the recent-event ring. Its counters reset on restart. It accepts UDP syslog only from the configured firewall LAN IP (source address filtering is not authentication). It currently matches kernel/klogd DROP_INPUT, DROP_FORWARD and DROP_HOSTILE records on the configured WAN interface (default red0). Both timestamped legacy syslog and compact forwarded messages such as `<4>kernel: DROP_INPUT ...` are accepted. Full RFC5424 parsing, other block types and Suricata alerts are not yet supported. Private/local IPs are filtered, but not every special-purpose IP range is excluded yet.
 
+## Viewer request limits
+
+Each source serves up to four concurrent event snapshot responses. The short URL `/api/events` shares the Live slots or the Demo slots in demo-only mode. Busy requests receive HTTP 503 with `Retry-After: 1`. Retry after at least one second. This limit does not apply to the separate SSE stream or status endpoint.
+
+Activity, history and statistics require one `period` parameter per request. Use `1h`, `24h` or `7d`. History and statistics also accept `30d`. Malformed queries and repeated periods return HTTP 400.
+
 ## Run on a trusted LAN
 
 Install Docker with Compose. In the repository directory, set the actual addresses:

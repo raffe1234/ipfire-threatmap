@@ -116,6 +116,9 @@ type event struct {
 
 // parse accepts a deliberately narrow set of IPFire inbound DROP records.
 func parse(line, wan string) (event, bool) {
+	if len(line) > maxSyslogBytes {
+		return event{}, false
+	}
 	// Forwarded BSD syslog can start with "<4>kernel:" rather than
 	// a timestamp and hostname. Remove only a valid leading PRI field.
 	if strings.HasPrefix(line, "<") {
@@ -140,10 +143,18 @@ func parse(line, wan string) (event, bool) {
 		kv := map[string]string{}
 		for _, f := range fields[i+1:] {
 			k, v, ok := strings.Cut(f, "=")
-			if ok {
+			if !ok {
+				continue
+			}
+			// Keep only the first value of each field used below, even if empty.
+			switch k {
+			case "IN", "SRC", "PROTO", "DPT":
 				if _, exists := kv[k]; !exists {
 					kv[k] = v
 				}
+			}
+			if len(kv) == 4 {
+				break
 			}
 		}
 		if kv["IN"] != wan {
