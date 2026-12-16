@@ -49,7 +49,7 @@ test('dashboard uses Settings row count independently for both sources and close
  assert.doesNotMatch(html,/id="row-limit"|class="row-control"/);
  assert.match(html,/id="recent-events-heading" tabindex="-1"/);
  const ids=new Set([...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]));
- const script=html.match(/<script>\s*\n([\s\S]*?)<\/script>/)[1];
+ const script=fs.readFileSync('web/dashboard.js','utf8');
  const {p}=fixture();p.write('live','rows','1');p.write('demo','rows','5');
  for(const source of ['live','demo']){
   const elements=new Map();let document,apply,connects=0,stops=0;const dnsSignals=[];

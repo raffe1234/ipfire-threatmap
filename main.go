@@ -42,6 +42,9 @@ var situationRoomCSS []byte
 //go:embed web/index.html
 var page []byte
 
+//go:embed web/dashboard.js
+var dashboardScript []byte
+
 //go:embed web/world-data.js
 var worldData []byte
 
@@ -323,6 +326,20 @@ func run() error {
 	if !admin.enabled {
 		log.Print("WARNING: No Admin password configured; Settings and shared Demo controls are open to everyone who can reach this instance. Trusted LAN only.")
 	}
+	security, err := readHTTPSecurity(os.Getenv)
+	if err != nil {
+		return err
+	}
+	admin.publicOrigin = security.publicOrigin
+	if len(security.networks) > 0 {
+		log.Print("HTTP peer network restriction enabled")
+	}
+	if len(security.hosts) > 0 {
+		log.Print("HTTP Host restriction enabled")
+	}
+	if security.publicOrigin != "" {
+		log.Print("HTTPS reverse proxy origin configured; restrict backend access to the proxy")
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	var producers sync.WaitGroup
@@ -479,7 +496,7 @@ func run() error {
 				acceptSyslog(s, allowed, from.Addr(), buf[:n], wan)
 			}
 		}()
-		log.Printf("ThreatMap listening on UDP %d and HTTP 8098", syslogPort)
+		log.Printf("ThreatMap listening on UDP %d", syslogPort)
 	}
 	if demo != nil {
 		demo.activity.begin(time.Now())
@@ -515,7 +532,7 @@ func run() error {
 	applicationRoutes(mux, live, demo, liveHub, demoHub, admin)
 	registerSatelliteAssets(mux)
 	mux.Handle("GET /source", sourceHandler("/usr/share/threatmap/source.tar.gz"))
-	for path, asset := range map[string][]byte{"/assets/situationroom.js": situationRoomScript, "/assets/world-data.js": worldData, "/assets/map.js": mapScript, "/assets/live.js": liveScript, "/assets/stats.js": statsScript, "/assets/ips.js": ipsScript, "/assets/blocklists.js": blocklistScript, "/assets/dns.js": dnsScript, "/assets/history.js": historyScript, "/assets/activity.js": activityScript, "/assets/overview.js": overviewScript, "/assets/preferences.js": preferencesScript, "/assets/settings.js": settingsScript} {
+	for path, asset := range map[string][]byte{"/assets/dashboard.js": dashboardScript, "/assets/situationroom.js": situationRoomScript, "/assets/world-data.js": worldData, "/assets/map.js": mapScript, "/assets/live.js": liveScript, "/assets/stats.js": statsScript, "/assets/ips.js": ipsScript, "/assets/blocklists.js": blocklistScript, "/assets/dns.js": dnsScript, "/assets/history.js": historyScript, "/assets/activity.js": activityScript, "/assets/overview.js": overviewScript, "/assets/preferences.js": preferencesScript, "/assets/settings.js": settingsScript} {
 		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 			w.Header().Set("Cache-Control", "no-cache")
@@ -543,16 +560,18 @@ func run() error {
 		w.Write(themeCSS)
 	})
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok\n")) })
-	server := &http.Server{BaseContext: func(net.Listener) context.Context { return streamCtx }, Addr: ":8098", Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("X-Frame-Options", "DENY")
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
-		mux.ServeHTTP(w, r)
-	}), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8192}
+	server := &http.Server{BaseContext: func(net.Listener) context.Context { return streamCtx }, Addr: ":8098", Handler: security.wrap(mux), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8192}
 	sig, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	serveErr := make(chan error, 1)
-	go func() { serveErr <- server.ListenAndServe() }()
+	go func() {
+		if security.certificate != nil {
+			log.Print("ThreatMap starting HTTPS on 8098")
+		} else {
+			log.Print("ThreatMap starting HTTP on 8098")
+		}
+		serveErr <- security.serve(server)
+	}()
 	var runErr error
 	select {
 	case <-sig.Done():

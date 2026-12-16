@@ -28,6 +28,7 @@ const (
 // openly available on the trusted LAN. Viewer access is always anonymous.
 type adminAuth struct {
 	enabled        bool
+	publicOrigin   string
 	loginBodyLimit int64
 	password       [32]byte
 	mu             sync.Mutex
@@ -104,7 +105,7 @@ func (a *adminAuth) require(next http.Handler) http.Handler {
 			http.Error(w, "Admin login required", http.StatusUnauthorized)
 			return
 		}
-		if r.Method == http.MethodPost && !adminSameOrigin(r, false) {
+		if r.Method == http.MethodPost && !a.sameOrigin(r, false) {
 			http.Error(w, "Invalid origin", http.StatusForbidden)
 			return
 		}
@@ -114,11 +115,15 @@ func (a *adminAuth) require(next http.Handler) http.Handler {
 
 // Browser form submissions must have an exact same-origin Origin header.
 // Non-browser Demo API clients may omit it but still need the session and custom header.
-// Forwarded headers are deliberately not trusted; TLS/proxy policy follows in 012b.
-func adminSameOrigin(r *http.Request, required bool) bool {
+// Forwarded headers are deliberately not trusted. An explicit public origin
+// supports a TLS-terminating reverse proxy.
+func (a *adminAuth) sameOrigin(r *http.Request, required bool) bool {
 	origins := r.Header.Values("Origin")
 	if len(origins) == 0 {
 		return !required
+	}
+	if a.publicOrigin != "" {
+		return len(origins) == 1 && origins[0] == a.publicOrigin
 	}
 	scheme := "http://"
 	if r.TLS != nil {
@@ -156,7 +161,7 @@ func (a *adminAuth) login(w http.ResponseWriter, r *http.Request) {
 		a.loginPage(w, r, http.StatusForbidden, "")
 		return
 	}
-	if !adminSameOrigin(r, true) {
+	if !a.sameOrigin(r, true) {
 		http.Error(w, "Invalid origin", http.StatusForbidden)
 		return
 	}
@@ -207,20 +212,20 @@ func (a *adminAuth) login(w http.ResponseWriter, r *http.Request) {
 	token := hex.EncodeToString(raw[:])
 	a.sessions[token] = now.Add(adminLifetime)
 	a.mu.Unlock()
-	http.SetCookie(w, &http.Cookie{Name: adminCookie, Value: token, Path: "/", HttpOnly: true, Secure: r.TLS != nil, SameSite: http.SameSiteStrictMode, MaxAge: int(adminLifetime / time.Second)})
+	http.SetCookie(w, &http.Cookie{Name: adminCookie, Value: token, Path: "/", HttpOnly: true, Secure: r.TLS != nil || a.publicOrigin != "", SameSite: http.SameSiteStrictMode, MaxAge: int(adminLifetime / time.Second)})
 	http.Redirect(w, r, "/?view="+adminNext(r), http.StatusSeeOther)
 }
 
 func (a *adminAuth) logout(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	if !adminSameOrigin(r, true) {
+	if !a.sameOrigin(r, true) {
 		http.Error(w, "Invalid origin", http.StatusForbidden)
 		return
 	}
 	a.mu.Lock()
 	delete(a.sessions, a.token(r))
 	a.mu.Unlock()
-	http.SetCookie(w, &http.Cookie{Name: adminCookie, Path: "/", HttpOnly: true, Secure: r.TLS != nil, SameSite: http.SameSiteStrictMode, MaxAge: -1})
+	http.SetCookie(w, &http.Cookie{Name: adminCookie, Path: "/", HttpOnly: true, Secure: r.TLS != nil || a.publicOrigin != "", SameSite: http.SameSiteStrictMode, MaxAge: -1})
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 

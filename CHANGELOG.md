@@ -1,5 +1,15 @@
 # Changelog
 
+## Patch 012b-fix1 — Native Admin form compatibility
+
+- Use `Referrer-Policy: same-origin` so native same-origin login/logout form submissions retain their Origin header; keep rejecting absent, null and mismatched origins. Cross-origin referrers remain suppressed.
+
+## Patch 012b — Optional HTTPS and HTTP security
+
+- Keep HTTP and anonymous Viewer access as defaults; support user-provided TLS certificates on port 8098 and an explicit HTTPS reverse-proxy origin. Never trust forwarded headers.
+- Add optional TCP-peer CIDR and exact Host allowlists, cross-site API protection, referrer and permissions policies; move dashboard JavaScript into a local asset and remove inline scripts from CSP.
+- No changes to password policy, syslog, data collection, storage schema or dependencies.
+
 ## Patch 012a-fix1 — Optional Admin password policy
 
 - Remove application password length and complexity requirements; bound login requests relative to the configured password rather than a fixed credential length.

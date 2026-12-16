@@ -28,8 +28,8 @@ test('bundled world data has unique usable codes and finite points',()=>{
 test('row options remain available in Settings including compact view',()=>{
   const {rows}=require('../web/preferences.js');
   assert.deepEqual(rows,['1','3','5','10','25','50','100']);
-  const html=fs.readFileSync('web/index.html','utf8');
-  assert.match(html,/preferences.read\(dataSource,'rows','10'\)/);
+  const script=fs.readFileSync('web/dashboard.js','utf8');
+  assert.match(script,/preferences.read\(dataSource,'rows','10'\)/);
 });
 
 test('arc starts at source even late in document life and travels to destination',()=>{

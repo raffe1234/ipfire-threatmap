@@ -3,6 +3,11 @@ services:
     build: .
     restart: unless-stopped
     environment:
+      HTTPS_CERT_FILE: "${HTTPS_CERT_FILE:-}"
+      HTTPS_KEY_FILE: "${HTTPS_KEY_FILE:-}"
+      HTTP_ALLOWED_NETWORKS: "${HTTP_ALLOWED_NETWORKS:-}"
+      HTTP_ALLOWED_HOSTS: "${HTTP_ALLOWED_HOSTS:-}"
+      HTTP_PUBLIC_ORIGIN: "${HTTP_PUBLIC_ORIGIN:-}"
       ADMIN_PASSWORD: "${ADMIN_PASSWORD:-}"
       IPFIRE_IP: "${IPFIRE_IP:?Set IPFIRE_IP to the firewall LAN address}"
       THREATMAP_IP: "${THREATMAP_IP:?Set THREATMAP_IP to the Docker host LAN address}"
