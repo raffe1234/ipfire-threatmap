@@ -395,6 +395,9 @@ func run() error {
 			defer s.history.close()
 			log.Printf("History enabled (%s): retention %d days, max %d rows", cfg.mode(), cfg.days, cfg.maxRows)
 		}
+		if s.demo == nil && s.dnsPrivacy.enabled() {
+			log.Printf("WARNING: Live DNS details visible to Viewers (domains=%t, clients=%t, history=%t)", s.dnsPrivacy.Domain, s.dnsPrivacy.Client, enabled)
+		}
 		mode := "live"
 		if s.demo != nil {
 			mode = "demo"

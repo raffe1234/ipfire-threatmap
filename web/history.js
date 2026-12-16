@@ -23,7 +23,7 @@
     historyEnabled=true;
     if(!open('matched'))return;
     el('history-scope').textContent=`Retention: ${d.retention_days} days; at most ${fmt(d.max_rows)} records, subject to disk limit. Only saved packets are counted; missing history is not proof of no traffic. Live counters are independent.`;
-    el('history-total').textContent=fmt(d.total);el('history-stored').textContent=fmt(d.stored);el('history-bytes').textContent=(d.bytes/1048576).toFixed(2)+' MiB';
+    el('history-total').textContent=fmt(d.total);el('history-stored').textContent=fmt(d.stored);el('history-bytes').textContent=Number.isFinite(d.bytes)&&d.bytes>=0?(d.bytes/1048576).toFixed(2)+' MiB':'Unavailable';
     const chart=el('history-chart');chart.replaceChildren();
     const max=Math.max(1,...d.buckets.map(b=>b.count));
     for(const b of d.buckets){const bar=document.createElement('div');bar.className='history-bar';bar.style.height=(100*b.count/max)+'%';bar.title=new Date(b.start).toLocaleString()+': '+fmt(b.count)+' saved packets';chart.append(bar);}

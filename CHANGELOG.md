@@ -1,5 +1,11 @@
 # Changelog
 
+## Patch 012d — Private SQLite files and reliable history status
+
+- Check database and recovery files before opening history. Refuse symbolic links, non-regular files, group or other permissions, and recovery files without a database.
+- Report unavailable storage size consistently on the dashboard and in Settings. Include the rollback journal when present.
+- Warn at startup when Viewers can read Live DNS details. Keep existing data, retention rules and schema unchanged.
+
 ## Patch 012c — Bound event responses and validate request periods
 
 - Limit concurrent event snapshot responses per source, including short URLs. Return HTTP 503 with a retry hint when busy.

@@ -768,3 +768,96 @@ func TestProtectionHistoryV5MigrationAndAtomicity(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestHistoryPrivateFiles(t *testing.T) {
+	for _, suffix := range []string{"", "-wal", "-shm", "-journal"} {
+		for _, kind := range []string{"link", "directory", "public"} {
+			t.Run("db"+suffix+"/"+kind, func(t *testing.T) {
+				c := testHistCfg(t)
+				if suffix != "" {
+					if err := testDB(t, c).close(); err != nil {
+						t.Fatal(err)
+					}
+				}
+				path := c.path() + suffix
+				var err error
+				switch kind {
+				case "link":
+					err = os.Symlink(path+".missing", path)
+				case "directory":
+					err = os.Mkdir(path, 0700)
+				case "public":
+					err = os.WriteFile(path, nil, 0600)
+					if err == nil {
+						err = os.Chmod(path, 0644)
+					}
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				if d, err := openHistoryDB(c); err == nil {
+					d.close()
+					t.Fatal("accepted unsafe file")
+				}
+				if c.storageBytes() != nil {
+					t.Fatal("reported incomplete size")
+				}
+				if _, err := os.Lstat(path + ".missing"); !os.IsNotExist(err) {
+					t.Fatal("created link target")
+				}
+			})
+		}
+	}
+}
+
+func TestHistoryOrphanFiles(t *testing.T) {
+	for _, suffix := range []string{"-wal", "-shm", "-journal"} {
+		c := testHistCfg(t)
+		c.demo = true
+		path := c.path() + suffix
+		if err := os.WriteFile(path, []byte("preserve"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if h, err := startHistory(c); err == nil {
+			h.close()
+			t.Fatal("replaced missing database")
+		}
+		if _, err := os.Lstat(c.path()); !os.IsNotExist(err) {
+			t.Fatal("created database")
+		}
+		if data, err := os.ReadFile(path); err != nil || string(data) != "preserve" {
+			t.Fatal("changed recovery file")
+		}
+	}
+}
+
+func TestHistorySizeUnavailable(t *testing.T) {
+	c := testHistCfg(t)
+	db := testDB(t, c)
+	defer db.close()
+	// Simulate an inaccessible size path without moving the open database.
+	view := &history{cfg: testHistCfg(t), db: db, gate: make(chan struct{}, 1)}
+	w := httptest.NewRecorder()
+	view.handler().ServeHTTP(w, httptest.NewRequest("GET", "/api/history?period=1h", nil))
+	var result historyReport
+	if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil || w.Code != 200 || !result.Enabled || result.Bytes != nil || view.settingsStatus().Bytes != nil {
+		t.Fatal(w.Code, w.Body.String())
+	}
+}
+
+func TestHistoryLinkedDirectory(t *testing.T) {
+	c := testHistCfg(t)
+	target := c.path()
+	link := t.TempDir() + "/linked"
+	if err := os.Symlink(c.dir, link); err != nil {
+		t.Fatal(err)
+	}
+	c.dir = link
+	if d, err := openHistoryDB(c); err == nil {
+		d.close()
+		t.Fatal("accepted linked directory")
+	}
+	if _, err := os.Lstat(target); !os.IsNotExist(err) {
+		t.Fatal("created database via linked directory")
+	}
+}

@@ -77,3 +77,11 @@ test('closed overview defers history and DNS-only expansion skips rankings',asyn
  assert.equal(calls[2].options.signal.aborted,true);calls[2].resolve(report());await tick();assert.equal(calls.length,3);
  assert.equal(timers.size,0);
 });
+
+test('history distinguishes unavailable size from a measured zero',async()=>{
+  for(const [bytes,label] of [[undefined,'Unavailable'],[null,'Unavailable'],[0,'0.00 MiB'],[1572864,'1.50 MiB']]){
+    const {el,calls}=fixture();
+    calls[0].resolve(history({bytes}));await tick();
+    assert.equal(el('history-bytes').textContent,label);
+  }
+});

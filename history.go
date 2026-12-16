@@ -82,6 +82,39 @@ type historyDB interface {
 	close() error
 }
 
+// Inspect the whole SQLite file set before opening it. A missing database
+// alongside recovery files must not be silently replaced with a fresh one.
+func (c historyConfig) inspectFiles() (size int64, exists bool, err error) {
+	base := c.path()
+	for _, suffix := range []string{"", "-wal", "-shm", "-journal"} {
+		info, statErr := os.Lstat(base + suffix)
+		if os.IsNotExist(statErr) {
+			continue
+		}
+		if statErr != nil {
+			return 0, false, statErr
+		}
+		if !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 {
+			return 0, false, fmt.Errorf("history file %s must be a private regular file (mode 0600)", filepath.Base(base)+suffix)
+		}
+		if suffix == "" {
+			exists = true
+		} else if !exists {
+			return 0, false, fmt.Errorf("history recovery files found without %s; check the history volume before restarting", filepath.Base(base))
+		}
+		size += info.Size()
+	}
+	return size, exists, nil
+}
+
+func (c historyConfig) storageBytes() *int64 {
+	size, exists, err := c.inspectFiles()
+	if err != nil || !exists {
+		return nil
+	}
+	return &size
+}
+
 type historyPeriod struct {
 	name           string
 	duration, step time.Duration
@@ -130,7 +163,7 @@ type historyReport struct {
 	MaxRows       int                     `json:"max_rows,omitempty"`
 	Stored        int64                   `json:"stored"`
 	Total         int64                   `json:"total"`
-	Bytes         int64                   `json:"bytes"`
+	Bytes         *int64                  `json:"bytes,omitempty"`
 	Oldest        *time.Time              `json:"oldest,omitempty"`
 	From          time.Time               `json:"from"`
 	To            time.Time               `json:"to"`
@@ -495,11 +528,7 @@ func (h *history) handler() http.Handler {
 		result.Pending = int(h.pending.Load())
 		result.Dropped = h.dropped.Load()
 		result.WriteError = h.failed.Load()
-		for _, suffix := range []string{"", "-wal", "-shm"} {
-			if f, err := os.Stat(h.cfg.path() + suffix); err == nil {
-				result.Bytes += f.Size()
-			}
-		}
+		result.Bytes = h.cfg.storageBytes()
 		json.NewEncoder(w).Encode(result)
 	})
 }

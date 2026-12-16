@@ -20,6 +20,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"time"
 	"unsafe"
@@ -101,23 +102,37 @@ func (d *sqliteHistory) close() error {
 }
 
 func openHistoryDB(c historyConfig) (historyDB, error) {
-	// The operator must supply a private writable directory. Precreate with 0600.
-	f, err := os.OpenFile(c.path(), os.O_CREATE|os.O_RDWR, 0600)
+	// Check parent components before creating a new file, since SQLite's
+	// NOFOLLOW check runs only after the private file has been created.
+	dir, err := filepath.Abs(c.dir)
 	if err != nil {
 		return nil, err
 	}
-	info, err := f.Stat()
-	f.Close()
+	resolved, err := filepath.EvalSymlinks(dir)
 	if err != nil {
 		return nil, err
 	}
-	if !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 {
-		return nil, fmt.Errorf("history database must be a private regular file (chmod 600)")
+	if dir != resolved {
+		return nil, fmt.Errorf("use a history directory without symbolic links")
+	}
+	_, exists, err := c.inspectFiles()
+	if err != nil {
+		return nil, err
+	}
+	if !exists {
+		// Create only a new file. Leave existing SQLite files to SQLite itself.
+		f, err := os.OpenFile(c.path(), os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
+		if err != nil {
+			return nil, err
+		}
+		if err := f.Close(); err != nil {
+			return nil, err
+		}
 	}
 	path := C.CString(c.path())
 	defer C.free(unsafe.Pointer(path))
 	d := &sqliteHistory{cfg: c}
-	if C.sqlite3_open_v2(path, &d.db, C.SQLITE_OPEN_READWRITE|C.SQLITE_OPEN_FULLMUTEX, nil) != C.SQLITE_OK {
+	if C.sqlite3_open_v2(path, &d.db, C.SQLITE_OPEN_READWRITE|C.SQLITE_OPEN_FULLMUTEX|C.SQLITE_OPEN_NOFOLLOW, nil) != C.SQLITE_OK {
 		err := d.err()
 		C.sqlite3_close(d.db)
 		return nil, err

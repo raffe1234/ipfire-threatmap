@@ -5,11 +5,10 @@ package main
 
 import (
 	"net/http"
-	"os"
 	"time"
 )
 
-const developmentPatch = "012c"
+const developmentPatch = "012d"
 
 type receiverSettings struct {
 	Port        int    `json:"port"`
@@ -33,18 +32,7 @@ func (h *history) settingsStatus() storageSettings {
 		return storageSettings{}
 	}
 	s := storageSettings{Enabled: true, RetentionDays: h.cfg.days, MaxRows: h.cfg.maxRows, Pending: h.pending.Load(), Dropped: h.dropped.Load(), WriteError: h.failed.Load()}
-	var bytes int64
-	for _, suffix := range []string{"", "-wal", "-shm"} {
-		f, err := os.Stat(h.cfg.path() + suffix)
-		if err != nil {
-			if suffix != "" && os.IsNotExist(err) {
-				continue
-			}
-			return s
-		}
-		bytes += f.Size()
-	}
-	s.Bytes = &bytes
+	s.Bytes = h.cfg.storageBytes()
 	return s
 }
 

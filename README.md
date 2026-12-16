@@ -115,6 +115,10 @@ Enable either only when needed: the corresponding field appears in the recent de
 
 ## Optional stored history
 
+Anyone with Viewer access can read enabled history through the dashboard and API. A startup warning identifies enabled Live DNS detail fields and whether history is on. The warning contains no domain names or client addresses.
+
+Use dedicated local volumes. History startup stops if SQLite files have group or other permissions, are symbolic links or are not regular files. If recovery files remain without the database, check the volume and [restore the complete file set](docs/HISTORY.md#privacy-and-maintenance) before restarting.
+
 Set `HISTORY_ENABLED=true` to save matched packet records, IPS alerts, blocklist drops and completed-minute aggregate activity totals in a dedicated local SQLite volume. The default retention is 7 days and at most 250,000 records. Choose 1 hour, 24 hours, 7 days or 30 days in the history panel; each family reports only its saved records. Period statistics refresh automatically (five minutes by default, configurable per source in Settings) for up to the newest 10,000 saved packets in the selected window; larger windows explicitly show the analyzed subset. Storage is off by default, including in demo mode. In combined operation `DEMO_HISTORY_ENABLED=true` independently enables synthetic history at `/demo-history`; live history still uses `/history`. In demo-only mode the original `HISTORY_*` settings apply. See [history configuration, backup, deletion and privacy](docs/HISTORY.md) before enabling it. For Compose, set `HISTORY_ENABLED=true` before `docker compose up -d --build`.
 
 ## Development
