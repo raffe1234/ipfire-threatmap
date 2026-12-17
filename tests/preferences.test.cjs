@@ -19,33 +19,47 @@ test('theme and history period have independent resets',()=>{
 test('Settings renders controls, saves per source and does not open event streams',async()=>{
  const vm=require('node:vm'),fs=require('node:fs');
  const {p}=fixture();const elements=new Map();
- function node(){return {children:[],value:'',textContent:'',handlers:{},append(...nodes){this.children.push(...nodes)},replaceChildren(){this.children=[]},addEventListener(name,fn){this.handlers[name]=fn}};}
+ function node(){return {children:[],value:'',textContent:'',handlers:{},prepend(child){this.children.unshift(child)},append(...nodes){this.children.push(...nodes)},replaceChildren(){this.children=[]},addEventListener(name,fn){this.handlers[name]=fn}};}
  const el=id=>{if(!elements.has(id))elements.set(id,node());return elements.get(id);};
- const document={documentElement:{dataset:{}},getElementById:el,createElement:node,createTextNode:v=>v};
- const window={threatMapPreferences:()=>p,matchMedia:()=>({matches:false}),addEventListener(){}};
+ const links=['general','live','demo','room-live','room-demo','storage','system','setup','about'].map(key=>({
+   hash:'#'+key,textContent:key,setAttribute(){this.current=true},removeAttribute(){this.current=false}
+ }));
+ const document={documentElement:{dataset:{}},getElementById:el,createElement:node,createTextNode:v=>v,querySelectorAll:()=>links};
+ const location={hash:'#system'},listeners={};
+ const window={threatMapPreferences:()=>p,matchMedia:()=>({matches:false}),scrollTo(){},addEventListener(k,v){listeners[k]=v}};
  const requests=[];
  const fetch=async path=>{requests.push(path);return {ok:true,json:async()=>({patch:'010b',http_port:8098,live:{status:{enabled:true,udp_listening:true},receiver:{port:1514,wan_interface:'red0'},geoip:{enabled:false},history:{enabled:false}},demo:{status:{enabled:true,paused:true},history:{enabled:false}}})};};
- vm.runInNewContext(fs.readFileSync('web/settings.js','utf8'),{window,document,threatMapWorld:[['SE','Sweden'],['DE','Germany']],fetch,AbortController,setTimeout,clearTimeout,Date});
+ vm.runInNewContext(fs.readFileSync('web/demo-controls.js','utf8'),{window,document,fetch,AbortController,setTimeout,clearTimeout});
+ vm.runInNewContext(fs.readFileSync('web/settings.js','utf8'),{window,document,location,threatMapWorld:[['SE','Sweden'],['DE','Germany']],fetch,AbortController,setTimeout,clearTimeout,Date});
  await new Promise(resolve=>setImmediate(resolve));
  assert.deepEqual(requests,['/api/settings']);assert.match(el('status-message').textContent,/Snapshot received/);assert.equal(el('live-preferences').children.length,7);
+ for(const link of links){
+   location.hash=link.hash;listeners.hashchange();
+   assert.deepEqual(links.filter(l=>l.current),[link]);
+   assert.deepEqual(links.filter(l=>!el(l.hash.slice(1)).hidden),[link]);
+   assert.equal(el('shared-generator').hidden,!['#demo','#room-demo'].includes(link.hash));
+ }
+ location.hash='#unknown';listeners.hashchange();assert.equal(el('general').hidden,false);
+ location.hash='#situation-room';listeners.hashchange();assert.equal(el('room-live').hidden,false);
+ assert.ok(requests.every(path=>path==='/api/settings'));
  const select=el('demo-preferences').children[0].children[1];select.value='SE';select.handlers.change();assert.equal(p.read('demo','destination',''),'SE');assert.equal(p.read('live','destination',''),'');
  const activity=el('live-preferences').children[4],rate=el('demo-preferences').children[5];
  assert.equal(activity.children[0],'Activity period');assert.equal(rate.children[0],'Activity rate display');
  activity.children[1].value='7d';activity.children[1].handlers.change();rate.children[1].value='hour';rate.children[1].handlers.change();
  assert.equal(p.read('live','activityPeriod','1h'),'7d');assert.equal(p.read('demo','activityPeriod','1h'),'1h');assert.equal(p.read('demo','rateUnit','auto'),'hour');assert.equal(p.read('live','rateUnit','auto'),'auto');
  const interval=el('live-preferences').children[6];assert.equal(interval.children[0],'Period statistics refresh');assert.equal(interval.children[1].value,'300');assert.equal(interval.children[1].children.length,10);interval.children[1].value='15';interval.children[1].handlers.change();assert.equal(p.read('live','statisticsInterval','300'),'15');assert.equal(p.read('demo','statisticsInterval','300'),'300');
- const thermal=el('room-live-preferences').children[5];assert.equal(thermal.children[0],'Thermal memory duration');assert.equal(thermal.children[1].value,'300');thermal.children[1].value='900';thermal.children[1].handlers.change();assert.equal(p.read('room-live','thermalDuration','300'),'900');assert.equal(p.read('room-demo','thermalDuration','300'),'300');
- const marker=el('room-live-preferences').children[6];assert.equal(marker.children[0],'Origin marker fade duration');assert.equal(marker.children[1].value,'15');marker.children[1].value='30';marker.children[1].handlers.change();assert.equal(p.read('room-live','markerDuration','15'),'30');assert.equal(p.read('room-demo','markerDuration','15'),'15');
- const solar=el('room-live-preferences').children[8];assert.equal(solar.children[0],'Day & Night Earth');assert.equal(solar.children[1].value,'shade');assert.equal(solar.children[1].children.length,3);solar.children[1].value='line';solar.children[1].handlers.change();assert.equal(p.read('room-live','dayNight','shade'),'line');assert.equal(p.read('room-demo','dayNight','shade'),'shade');
- const feel=el('room-live-preferences').children[9];assert.equal(feel.children[0],'Feel');assert.equal(feel.children[1].value,'command-center');feel.children[1].value='security-operations';feel.children[1].handlers.change();assert.equal(p.read('room-live','feel','command-center'),'security-operations');assert.equal(p.read('room-demo','feel','command-center'),'command-center');
- const logo=el('room-live-preferences').children[4];assert.equal(logo.children[0],'IPFire logo');logo.children[1].value='true';logo.children[1].handlers.change();assert.equal(p.read('room-live','showLogo','false'),'true');assert.equal(p.read('room-demo','showLogo','false'),'false');el('reset-room-live').handlers.click();assert.equal(logo.children[1].value,'false');assert.equal(thermal.children[1].value,'300');assert.equal(marker.children[1].value,'15');assert.equal(solar.children[1].value,'shade');assert.equal(feel.children[1].value,'command-center');
+ const thermal=el('room-live-preferences').children[6];assert.equal(thermal.children[0],'Thermal memory duration');assert.equal(thermal.children[1].value,'300');thermal.children[1].value='900';thermal.children[1].handlers.change();assert.equal(p.read('room-live','thermalDuration','300'),'900');assert.equal(p.read('room-demo','thermalDuration','300'),'300');
+ const marker=el('room-live-preferences').children[7];assert.equal(marker.children[0],'Origin marker fade duration');assert.equal(marker.children[1].value,'15');marker.children[1].value='30';marker.children[1].handlers.change();assert.equal(p.read('room-live','markerDuration','15'),'30');assert.equal(p.read('room-demo','markerDuration','15'),'15');
+ const solar=el('room-live-preferences').children[9];assert.equal(solar.children[0],'Day & Night Earth');assert.equal(solar.children[1].value,'shade');assert.equal(solar.children[1].children.length,3);solar.children[1].value='line';solar.children[1].handlers.change();assert.equal(p.read('room-live','dayNight','shade'),'line');assert.equal(p.read('room-demo','dayNight','shade'),'shade');
+ const feel=el('room-live-preferences').children[0];assert.equal(feel.children[0],'Feel');assert.equal(feel.children[1].value,'command-center');feel.children[1].value='security-operations';feel.children[1].handlers.change();assert.equal(p.read('room-live','feel','command-center'),'security-operations');assert.equal(p.read('room-demo','feel','command-center'),'command-center');
+ const logo=el('room-live-preferences').children[5];assert.equal(logo.children[0],'IPFire logo');logo.children[1].value='true';logo.children[1].handlers.change();assert.equal(p.read('room-live','showLogo','false'),'true');assert.equal(p.read('room-demo','showLogo','false'),'false');el('reset-room-live').handlers.click();assert.equal(logo.children[1].value,'false');assert.equal(thermal.children[1].value,'300');assert.equal(marker.children[1].value,'15');assert.equal(solar.children[1].value,'shade');assert.equal(feel.children[1].value,'command-center');
  el('theme').value='light';el('theme').handlers.change();assert.equal(document.documentElement.dataset.theme,'light');
  el('reset-demo').handlers.click();assert.equal(p.read('demo','destination',''),'');assert.equal(p.read('general','theme','dark'),'light');
 });
 
 test('dashboard uses Settings row count independently for both sources and closes details safely',()=>{
  const vm=require('node:vm'),fs=require('node:fs');
- const html=fs.readFileSync('web/index.html','utf8');
+ const html=fs.readFileSync('web/index.html','utf8')+fs.readFileSync('web/demo-controls.html','utf8');
  assert.doesNotMatch(html,/id="row-limit"|class="row-control"/);
  assert.match(html,/id="recent-events-heading" tabindex="-1"/);
  const ids=new Set([...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]));
@@ -62,6 +76,7 @@ test('dashboard uses Settings row count independently for both sources and close
   document={documentElement:{dataset:{source}},getElementById:el,createElement:node,activeElement:null,hidden:false,handlers:{},addEventListener(name,fn){this.handlers[name]=fn}};
   const window={threatMapPreferences:()=>p,threatMapStats:require('../web/stats.js'),threatMapOverview:{render(){},isOpen:()=>true,onOpen(){},transport(){}},threatMapLive:o=>{connects++;apply=o.apply;return ()=>{stops++}},threatMapDNSHit:signal=>dnsSignals.push(signal),fetch(){},addEventListener(){}};
   function Option(label,value){return {textContent:label,value};}
+  vm.runInNewContext(fs.readFileSync('web/demo-controls.js','utf8'),{window,document,AbortController,setTimeout,clearTimeout});
   vm.runInNewContext(script,{window,document,Option,setTimeout,clearTimeout,Date,AbortController});
   const events=Array.from({length:8},(_,i)=>({time:'2026-01-01T00:00:00Z',source:'192.0.2.'+(i+1),rule:'DROP_INPUT',protocol:'TCP',port:'443'}));
   apply({received:8,total:8,events,...(source==='demo'?{demo:{paused:false,speed:'normal',country:''}}:{})},{reset:true,changed:true,fresh:[]});
@@ -120,4 +135,42 @@ test('Feel is validated, independent for Live and Demo wallboards and reset to C
 
 test('Sentinel Feel is independently selectable and resettable',()=>{
  const {p}=fixture();assert.equal(p.write('room-live','feel','sentinel'),true);assert.equal(p.read('room-live','feel','command-center'),'sentinel');assert.equal(p.read('room-demo','feel','command-center'),'command-center');assert.equal(p.write('room-demo','feel','security-operations'),true);assert.equal(p.reset('room-live'),true);assert.equal(p.read('room-live','feel','command-center'),'command-center');assert.equal(p.read('room-demo','feel','command-center'),'security-operations');assert.throws(()=>p.write('demo','feel','sentinel'));
+});
+
+test('shared Demo controls guard Viewer, pending commands and expired Admin sessions',async()=>{
+  const vm=require('node:vm'),fs=require('node:fs');
+  const source=fs.readFileSync('web/demo-controls.js','utf8');
+  for(const admin of [false,true]){
+    const nodes=new Map(),requests=[];
+    function el(id){
+      if(!nodes.has(id))nodes.set(id,{addEventListener(key,fn){this[key]=fn;}});
+      return nodes.get(id);
+    }
+    const window={},document={getElementById:el};
+    const fetch=(path,options)=>new Promise(resolve=>requests.push({path,options,resolve}));
+    vm.runInNewContext(source,{window,document,fetch,AbortController,setTimeout,clearTimeout});
+    let expired=0,refreshes=0;
+    const controls=window.threatMapDemoControls({admin,expired:()=>expired++,refresh:()=>refreshes++});
+    controls.render({paused:true,speed:'normal',country:''});
+    assert.equal(el('demo-controls').disabled,!admin);
+    const command=el('demo-pause').click();
+    el('demo-reset').click();
+    if(!admin){assert.equal(requests.length,0);continue;}
+    assert.equal(requests.length,1);
+    const first=requests[0];
+    assert.equal(first.path,'/api/demo/control');
+    assert.equal(first.options.method,'POST');
+    assert.equal(first.options.headers['X-ThreatMap-Demo'],'1');
+    assert.deepEqual(JSON.parse(first.options.body),{action:'resume',value:''});
+    first.resolve({status:204,ok:true});await command;
+    assert.equal(refreshes,1);
+    el('demo-country').value='DE';
+    const change=el('demo-country').change();
+    assert.deepEqual(JSON.parse(requests[1].options.body),{action:'country',value:'DE'});
+    requests[1].resolve({status:401,ok:false});await change;
+    assert.equal(expired,1);
+    assert.equal(el('demo-controls').disabled,true);
+    el('demo-pause').click();
+    assert.equal(requests.length,2);
+  }
 });

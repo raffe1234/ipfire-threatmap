@@ -45,36 +45,19 @@ function renderEvents(){
 for(const field of stats.filterFields)el('filter-'+field).addEventListener('change',()=>{filters[field]=el('filter-'+field).value;renderStatistics();renderEvents();});
 el('clear-filters').addEventListener('click',()=>{for(const field of stats.filterFields)filters[field]='';renderStatistics();renderEvents();});
 window.threatMapOverview.onOpen('matched',()=>{renderStatistics();renderEvents();});
-let demoState=null, demoPending=false, demoController=null;
-let demoAdmin=document.documentElement.dataset.admin==='true';
-el('demo-access').hidden=demoAdmin;
-function renderDemo(state){
-  demoState=state||null;
+const generator=window.threatMapDemoControls({
+  admin:document.documentElement.dataset.admin==='true',
+  expired:()=>{el('demo-access').hidden=false;}
+});
+el('demo-access').hidden=document.documentElement.dataset.admin==='true';
+function renderDemo(demoState){
   el('demo-panel').hidden=!demoState;
   el('demo-map-mark').hidden=!demoState;
   el('received-label').textContent=demoState?'Simulated messages':'Received syslog messages';
   el('total-label').textContent=demoState?'Simulated inbound drops':'Matched inbound drops';
   el('geoip-attribution').textContent=demoState?'Demo locations are fictional; no IPFire Location database is used.':'Geolocation data: IPFire Project · CC BY-SA 4.0 · location.ipfire.org. Approximate network location, not the physical location of an attacker.';
-  if(!demoState)return;
-  el('demo-controls').disabled=demoPending||!demoAdmin;
-  el('demo-pause').textContent=demoState.paused?'Resume demo':'Pause demo';
-  if(!demoPending){el('demo-speed').value=demoState.speed;el('demo-country').value=demoState.country;}
+  generator.render(demoState);
 }
-async function demoCommand(action,value=''){
-  if(!demoState||demoPending||!demoAdmin)return;
-  demoPending=true;el('demo-controls').disabled=true;el('demo-message').textContent='';
-  const controller=demoController=new AbortController(),timeout=setTimeout(()=>controller.abort(),5000);
-  try{
-    const response=await fetch('/api/demo/control',{method:'POST',headers:{'Content-Type':'application/json','X-ThreatMap-Demo':'1'},body:JSON.stringify({action,value}),signal:controller.signal});
-    if(response.status===401){demoAdmin=false;el('demo-access').hidden=false;el('demo-message').textContent='Admin session expired. Sign in again.';return;}
-    if(!response.ok)throw Error('HTTP '+response.status);
-  }catch{el('demo-message').textContent='Demo control request failed. Check the connection and try again.';}
-  finally{clearTimeout(timeout);demoController=null;demoPending=false;renderDemo(demoState);}
-}
-el('demo-pause').addEventListener('click',()=>demoCommand(demoState?.paused?'resume':'pause'));
-el('demo-reset').addEventListener('click',()=>demoCommand('reset'));
-el('demo-speed').addEventListener('change',()=>demoCommand('speed',el('demo-speed').value));
-el('demo-country').addEventListener('change',()=>demoCommand('country',el('demo-country').value));
 function applySnapshot(data,{reset,changed,fresh,ipsChanged,freshIPS,blocklistsChanged,freshBlocklists,freshDNS}){
   renderDemo(data.demo);
   window.threatMapOverview.render(data,{reset,changed,fresh,ipsChanged,freshIPS,blocklistsChanged,freshBlocklists,freshDNS});
@@ -96,5 +79,5 @@ document.addEventListener('visibilitychange',()=>{
   if(document.hidden){stopLive?.();stopLive=undefined;el('status').textContent='Browser transport: Paused while hidden';window.threatMapOverview.transport('Paused while hidden');}
   else if(!stopLive)connect();
 });
-window.addEventListener('pagehide',()=>{stopLive?.();demoController?.abort();});
+window.addEventListener('pagehide',()=>{stopLive?.();generator.stop();});
 window.addEventListener('pageshow',event=>{if(event.persisted)location.reload();});

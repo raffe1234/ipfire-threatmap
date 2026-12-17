@@ -63,6 +63,24 @@ Append one of these paths to the server address, for example `http://192.168.1.1
 
 The root page, Settings navigation and `/?view=situationroom` use Live when available and Demo in demo-only mode. An explicit link to a disabled source shows an unavailable page. The shortcuts `/view=live` and `/view=demo` redirect to the dashboard links above.
 
+### Settings pages
+
+Choose a page from the sidebar or the page selector on small screens. Bookmark the current URL to return directly to that page.
+
+| Page | Path |
+| --- | --- |
+| General | `/?view=settings#general` |
+| Live display | `/?view=settings#live` |
+| Demo display | `/?view=settings#demo` |
+| Situation Room Live | `/?view=settings#room-live` |
+| Situation Room Demo | `/?view=settings#room-demo` |
+| Data & Storage | `/?view=settings#storage` |
+| System Status | `/?view=settings#system` |
+| Setup Guide | `/?view=settings#setup` |
+| About and supported protection sources | `/?view=settings#about` |
+
+Display preferences save in this browser. Reload other open views to apply them. Each wallboard has its own Feel and display settings. The Demo generator is shared across viewers. Changes to speed, source country and pause state affect everyone watching Demo. Resetting the Demo session preserves saved history. Use **Refresh status** to see changes made in another window.
+
 ## Scope and safety
 
 - Activity displays observed totals and average rates for the last 1h, 24h or 7d of completed UTC minutes, plus the last completed minute and immediate session counters. Change the activity period and rate unit in the source-specific Settings section. Missing coverage is not zero. The map uses the recent 100 matched firewall packets and up to 100 recent IPS alerts separately; recent statistics are source-family specific; table filters do not affect activity, map or statistics.

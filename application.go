@@ -195,6 +195,7 @@ func applicationRoutes(mux *http.ServeMux, live, demo *store, liveHub, demoHub *
 				return
 			}
 			html := strings.Replace(string(settingsPage), "<!-- navigation -->", nav, 1)
+			html = strings.Replace(html, "<!-- demo-controls -->", demoControlsHTML, 1)
 			if !admin.enabled {
 				html = strings.Replace(html, `<form method="post" action="/admin/logout"><button type="submit">Sign out of Admin</button></form>`, `<p role="alert"><strong>Warning:</strong> No Admin password is configured. Settings and shared Demo controls are available to everyone who can reach this instance.</p>`, 1)
 			}
@@ -234,6 +235,8 @@ func applicationRoutes(mux *http.ServeMux, live, demo *store, liveHub, demoHub *
 		}
 		html := strings.Replace(string(page), `data-source="live"`, `data-source="`+view+`"`, 1)
 		html = strings.Replace(html, "<!-- navigation -->", nav, 1)
+		html = strings.Replace(html, "<!-- demo-controls -->", demoControlsHTML, 1)
+		html = strings.Replace(html, "<!-- display-settings -->", `<a href="?view=settings#`+view+`">Settings</a>`, 1)
 		html = strings.Replace(html, "<!-- source-switch -->", dashboardSources(view, live != nil, demo != nil), 1)
 		if view == "demo" {
 			html = strings.Replace(html, "<title>IPFire ThreatMap</title>", "<title>DEMO · IPFire ThreatMap</title>", 1)

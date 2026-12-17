@@ -1,5 +1,11 @@
 # Changelog
 
+## Patch 012f — Settings pages and shared Demo controls
+
+- Split Settings into nine bookmarkable pages with browser history, a responsive page selector and separate Live and Demo wallboard preferences.
+- Reuse the Dashboard Demo generator on both Demo settings pages. Fetch the current state from the Admin settings snapshot without opening a stream.
+- Move supported protection sources to About. Link directly to the appropriate display settings from the recent events table.
+
 ## Patch 012e — Dashboard navigation and direct links
 
 - Combine Live and Demo under Dashboard. Switch sources beside Security Overview and show only enabled sources.

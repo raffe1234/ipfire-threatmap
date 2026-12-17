@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-const developmentPatch = "012e"
+const developmentPatch = "012f"
 
 type receiverSettings struct {
 	Port        int    `json:"port"`
@@ -95,6 +95,7 @@ func (s *store) dnsSettings() dnsSettings {
 }
 
 type settingsSource struct {
+	Generator  *demoState              `json:"generator,omitempty"`
 	DNS        *dnsSettings            `json:"dns,omitempty"`
 	Blocklists *securitySourceSettings `json:"blocklists,omitempty"`
 	Protected  *protectedStatus        `json:"protected_networks,omitempty"`
@@ -131,6 +132,12 @@ func sourceSettings(s *store, live bool) settingsSource {
 			geo = s.geo.Status()
 		}
 		result.GeoIP = &geo
+	} else if s.demo != nil {
+		s.mu.Lock()
+		generator := *s.demo
+		s.mu.Unlock()
+		result.Generator = &generator
+		result.Status.Paused = &generator.Paused
 	}
 	return result
 }

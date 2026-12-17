@@ -33,6 +33,9 @@ func TestSettingsReadOnlyAndIsolation(t *testing.T) {
 	if w.Code != 200 || d.Patch != developmentPatch || d.Live.Receiver.Port != 1514 || !d.Live.Status.UDPListening || d.Live.History.Enabled || d.Demo.Receiver != nil || d.Demo.GeoIP != nil || d.Demo.Status.Paused == nil || !*d.Demo.Status.Paused {
 		t.Fatal(w.Body.String())
 	}
+	if d.Live.Generator != nil || d.Demo.Generator == nil || !d.Demo.Generator.Paused || d.Demo.Generator.Speed != "normal" || d.Demo.Generator.Country != "" {
+		t.Fatal("wrong generator snapshot", w.Body.String())
+	}
 	if strings.Contains(w.Body.String(), "events") || strings.Contains(w.Body.String(), "session") || strings.Contains(w.Body.String(), "/history") {
 		t.Fatal("unexpected private fields")
 	}
@@ -69,5 +72,33 @@ func TestSettingsStorageSizeAndHealth(t *testing.T) {
 	}
 	if h.settingsStatus().Bytes != nil {
 		t.Fatal("missing database reported zero")
+	}
+}
+
+func TestSettingsPageNavigation(t *testing.T) {
+	mux := http.NewServeMux()
+	applicationRoutes(mux, &store{}, newDemoStore(), nil, nil, unprotectedAdmin(t))
+	for _, view := range []string{"settings", "demo", "live"} {
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequest("GET", "/?view="+view, nil))
+		body := w.Body.String()
+		if w.Code != 200 || strings.Count(body, `id="demo-controls"`) != 1 || strings.Count(body, `src="/assets/demo-controls.js"`) != 1 {
+			t.Fatal("missing or duplicate controls", view)
+		}
+		if view != "settings" {
+			if !strings.Contains(body, `href="?view=settings#`+view+`"`) {
+				t.Fatal("wrong display settings link", view)
+			}
+			continue
+		}
+		for _, key := range []string{"general", "live", "demo", "room-live", "room-demo", "storage", "system", "setup", "about"} {
+			if strings.Count(body, `href="#`+key+`"`) < 1 || strings.Count(body, `class="settings-card" id="`+key+`"`) != 1 {
+				t.Fatal("missing page or link", key)
+			}
+		}
+		_, about, ok := strings.Cut(body, `class="settings-card" id="about"`)
+		if !ok || !strings.Contains(strings.Split(about, "</section>")[0], "Supported protection sources") {
+			t.Fatal("missing supported protection sources")
+		}
 	}
 }

@@ -36,3 +36,11 @@ button{cursor:pointer}button:disabled{cursor:default}
 .source-switch a:focus-visible{outline-offset:1px}
 @media(forced-colors:active){.source-switch a[aria-current]{outline:2px solid Highlight;outline-offset:-3px}}
 @media(max-width:22rem){.view-nav{font-size:.9rem;column-gap:.6rem}}
+
+.demo-panel{border:1px solid #c99742;background:var(--demo-bg);padding:.85rem 1rem;border-radius:.6rem;margin:1rem 0;color:var(--demo-text)}
+.demo-panel p{color:inherit;margin:.35rem 0}
+.demo-controls{border:0;padding:0;margin:.65rem 0 0;display:flex;flex-wrap:wrap;gap:.65rem;align-items:center}
+.demo-controls button{font:inherit;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:.35rem;padding:.35rem .65rem;cursor:pointer}
+.demo-controls button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.demo-controls:disabled{opacity:.6}
+.demo-controls{min-width:0}.demo-controls label,.demo-controls select{max-width:100%}

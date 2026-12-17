@@ -148,7 +148,8 @@ func (a *adminAuth) loginPage(w http.ResponseWriter, r *http.Request, status int
 		fmt.Fprint(w, "<p role=\"alert\">"+message+"</p>")
 	}
 	if a.enabled {
-		fmt.Fprint(w, `<form method="post" action="/admin/login?next=`+adminNext(r)+`"><label for="password">Admin password</label><input id="password" name="password" type="password" autocomplete="current-password" required><br><button type="submit">Sign in</button></form>`)
+		// Submit to the current URL so the browser retains the Settings fragment.
+		fmt.Fprint(w, `<form method="post"><label for="password">Admin password</label><input id="password" name="password" type="password" autocomplete="current-password" required><br><button type="submit">Sign in</button></form>`)
 	} else {
 		fmt.Fprint(w, `<p>No Admin password is configured. Administration is open to everyone who can reach this instance.</p>`)
 	}

@@ -16,7 +16,10 @@
       if(source.startsWith('room-')?!['destination','animate','activityPeriod','rateUnit','showLogo','thermalDuration','markerDuration','briefingInterval','dayNight','feel'].includes(field):['showLogo','thermalDuration','markerDuration','briefingInterval','dayNight','feel'].includes(field))continue;
       const wrapper=document.createElement('label'), select=document.createElement('select');wrapper.className='field';wrapper.append(document.createTextNode(label));
       for(const [value,name] of options){const option=document.createElement('option');option.value=value;option.textContent=name;select.append(option);}
-      wrapper.append(select);el(source+'-preferences').append(wrapper);
+      wrapper.append(select);
+      const group=el(source+'-preferences');
+      if(field==='feel')group.prepend(wrapper);
+      else group.append(wrapper);
       const load=()=>{select.value=prefs.read(source,field,fallback());};load();controls.push(load);
       select.addEventListener('change',()=>{message(prefs.write(source,field,select.value));load();});
     }
@@ -47,16 +50,86 @@
     list('live-storage',[...storage(d.live.history),...activity(d.live.activity),...security(d.live.ips,'IPS alert','IPS alerts'),...security(d.live.blocklists,'Blocklist drop','Blocklist drops'),...dns(d.live.dns)]);list('demo-storage',[...storage(d.demo.history),...activity(d.demo.activity),...security(d.demo.ips,'IPS alert','IPS alerts'),...security(d.demo.blocklists,'Blocklist drop','Blocklist drops'),...dns(d.demo.dns,true)]);
   }
   let controller=null,stopped=false;
+  const links=Array.from(document.querySelectorAll('.sections a'));
+  const picker=el('section-picker');
+  for(const link of links){
+    const option=document.createElement('option');
+    option.value=link.hash;
+    option.textContent=link.textContent;
+    picker.append(option);
+  }
+  picker.addEventListener('change',()=>{location.hash=picker.value;});
+  const panel=el('shared-generator');
+  const login=()=>location.replace('/admin/login?next=settings'+location.hash);
+  const generator=window.threatMapDemoControls({admin:true,expired:login,refresh});
+
+  function updateGenerator(state,description){
+    el('generator-body').hidden=!state;
+    el('generator-status').textContent=description;
+    generator.render(state);
+  }
+
   async function refresh(){
-    if(stopped||controller)return;
-    const c=controller=new AbortController();const timeout=setTimeout(()=>c.abort(),8000);
-    el('refresh-status').disabled=true;el('status-message').textContent='Loading…';
-    try{const response=await fetch('/api/settings',{cache:'no-store',signal:c.signal});if(response.status===401){location.replace('/admin/login?next=settings');return;}if(!response.ok)throw Error('Status unavailable');const d=await response.json();if(!stopped){render(d);el('status-message').textContent='Snapshot received '+new Date().toLocaleString();}}
-    catch{if(!stopped){for(const id of ['build-status','live-status','protected-status','relay-status','demo-status','geo-status','live-storage','demo-storage'])list(id,[['Status','Unavailable']]);el('status-message').textContent='Status unavailable. Use Refresh status to retry.';}}
-    finally{clearTimeout(timeout);controller=null;el('refresh-status').disabled=false;}
+    if(stopped)return;
+    controller?.abort();
+    const c=controller=new AbortController();
+    const timeout=setTimeout(()=>c.abort(),8000);
+    el('refresh-status').disabled=true;
+    el('status-message').textContent='Loading…';
+    try{
+      const response=await fetch('/api/settings',{cache:'no-store',signal:c.signal});
+      if(stopped||controller!==c)return;
+      if(response.status===401){login();return;}
+      if(!response.ok)throw Error('Status unavailable');
+      const d=await response.json();
+      if(stopped||controller!==c)return;
+      render(d);
+      const state=d.demo.generator;
+      updateGenerator(state,state?(state.paused?'Paused':'Running'):'Demo is disabled on this server.');
+      el('status-message').textContent='Snapshot received '+new Date().toLocaleString();
+    }catch{
+      if(stopped||controller!==c)return;
+      for(const id of ['build-status','live-status','protected-status','relay-status','demo-status','geo-status','live-storage','demo-storage'])list(id,[['Status','Unavailable']]);
+      updateGenerator(null,'Demo controls unavailable.');
+      el('status-message').textContent='Status unavailable. Use Refresh status to retry.';
+    }finally{
+      clearTimeout(timeout);
+      if(controller===c){controller=null;el('refresh-status').disabled=false;}
+    }
+  }
+
+  function showPage(event){
+    const hash=location.hash==='#situation-room'?'#room-live':location.hash;
+    const current=links.find(link=>link.hash===hash)||links[0];
+    const id=current.hash.slice(1);
+    for(const link of links){
+      el(link.hash.slice(1)).hidden=link!==current;
+      if(link===current)link.setAttribute('aria-current','page');
+      else link.removeAttribute('aria-current');
+    }
+    picker.value=current.hash;
+    el('preference-message').textContent='';
+    document.title=current.textContent+' · Settings · IPFire ThreatMap';
+    const demo=id==='demo'||id==='room-demo';
+    const status=id==='storage'||id==='system';
+    el('preference-message').hidden=status||id==='setup'||id==='about';
+    el('snapshot').hidden=!(status||demo);
+    panel.hidden=!demo;
+    if(demo){
+      el('generator-'+id).append(panel);
+      updateGenerator(null,'Loading…');
+    }
+    if(status||demo)refresh();
+    if(event&&document.activeElement!==picker){
+      const heading=el(id).querySelector('h2');
+      heading.tabIndex=-1;
+      heading.focus({preventScroll:true});
+    }
+    window.scrollTo(0,0);
   }
   el('refresh-status').addEventListener('click',refresh);
-  window.addEventListener('pagehide',()=>{stopped=true;controller?.abort();});
+  window.addEventListener('hashchange',showPage);
+  window.addEventListener('pagehide',()=>{stopped=true;controller?.abort();generator.stop();});
   window.addEventListener('pageshow',e=>{if(e.persisted)location.reload();});
-  refresh();
+  showPage();
 })();
