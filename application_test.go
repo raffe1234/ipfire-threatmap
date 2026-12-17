@@ -342,3 +342,65 @@ func TestReportQueryValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestDashboardNavigation(t *testing.T) {
+	for _, tc := range []struct {
+		mode, path, source string
+	}{
+		{"both", "/", "live"}, {"both", "/?view=live", "live"}, {"both", "/?view=demo", "demo"},
+		{"both", "/?view=settings", "live"}, {"live", "/", "live"}, {"demo", "/", "demo"},
+		{"demo", "/?view=settings", "demo"}, {"live", "/?view=demo", "live"}, {"demo", "/?view=live", "demo"},
+	} {
+		t.Run(tc.mode+tc.path, func(t *testing.T) {
+			live, demo := &store{}, newDemoStore()
+			if tc.mode == "live" {
+				demo = nil
+			}
+			if tc.mode == "demo" {
+				live = nil
+			}
+			mux := http.NewServeMux()
+			applicationRoutes(mux, live, demo, nil, nil, unprotectedAdmin(t))
+			w := httptest.NewRecorder()
+			mux.ServeHTTP(w, httptest.NewRequest("GET", tc.path, nil))
+			body := w.Body.String()
+			_, rest, ok := strings.Cut(body, `<nav class="view-nav" aria-label="Views">`)
+			nav, _, end := strings.Cut(rest, "</nav>")
+			if w.Code != 200 || !ok || !end || strings.Count(nav, "<a ") != 3 || !strings.Contains(nav, `href="?view=`+tc.source+`"`) || !strings.Contains(nav, ">Dashboard</a>") || !strings.Contains(nav, `href="?view=situationroom&amp;source=`+tc.source+`">Situation Room</a>`) {
+				t.Fatal("wrong navigation", nav)
+			}
+			_, rest, hasSwitch := strings.Cut(body, `<nav class="source-switch" aria-label="Dashboard source">`)
+			if tc.path == "/?view=settings" {
+				if hasSwitch || !strings.Contains(nav, `aria-current="page">Settings`) {
+					t.Fatal(nav)
+				}
+				return
+			}
+			if (tc.mode == "demo" && tc.path == "/?view=live") || (tc.mode == "live" && tc.path == "/?view=demo") {
+				if hasSwitch || !strings.Contains(body, "This source is disabled") || strings.Contains(body, "/assets/live.js") {
+					t.Fatal("unavailable source opened a dashboard")
+				}
+				return
+			}
+			links, _, _ := strings.Cut(rest, "</nav>")
+			if !hasSwitch || !strings.Contains(nav, `aria-current="page">Dashboard`) || !strings.Contains(links, `href="?view=`+tc.source+`" aria-current="page"`) || strings.Count(links, "aria-current") != 1 || strings.Contains(links, ">Live</a>") != (live != nil) || strings.Contains(links, ">Demo</a>") != (demo != nil) {
+				t.Fatal(nav, links)
+			}
+			if strings.Contains(body, "<title>DEMO ·") != (tc.source == "demo") {
+				t.Fatal("wrong page title")
+			}
+		})
+	}
+}
+
+func TestDashboardPathShortcuts(t *testing.T) {
+	mux := http.NewServeMux()
+	applicationRoutes(mux, &store{}, newDemoStore(), nil, nil, unprotectedAdmin(t))
+	for _, source := range []string{"live", "demo"} {
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequest("GET", "/view="+source, nil))
+		if w.Code != 302 || w.Header().Get("Location") != "/?view="+source {
+			t.Fatal(w.Code, w.Header())
+		}
+	}
+}

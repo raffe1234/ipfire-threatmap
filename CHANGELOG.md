@@ -1,5 +1,11 @@
 # Changelog
 
+## Patch 012e — Dashboard navigation and direct links
+
+- Combine Live and Demo under Dashboard. Switch sources beside Security Overview and show only enabled sources.
+- Open Situation Room with the dashboard's explicit source. Keep the wallboard free of navigation and mark Demo dashboard tabs clearly.
+- Accept `/view=live` and `/view=demo` as shortcuts to the corresponding query URLs.
+
 ## Patch 012d — Private SQLite files and reliable history status
 
 - Check database and recovery files before opening history. Refuse symbolic links, non-regular files, group or other permissions, and recovery files without a database.

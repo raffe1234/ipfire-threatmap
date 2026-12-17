@@ -96,6 +96,33 @@ func requestPeriod(r *http.Request) (historyPeriod, bool) {
 	return p, ok
 }
 
+// All labels and targets come from fixed application choices.
+func viewLink(target, label string, current bool) string {
+	attr := ""
+	if current {
+		attr = ` aria-current="page"`
+	}
+	return `<a href="?view=` + target + `"` + attr + `>` + label + `</a>`
+}
+
+func viewNavigation(view, source string) string {
+	return `<nav class="view-nav" aria-label="Views">` +
+		viewLink(source, "Dashboard", view == source) +
+		viewLink("situationroom&amp;source="+source, "Situation Room", false) +
+		viewLink("settings", "Settings", view == "settings") + `</nav>`
+}
+
+func dashboardSources(view string, live, demo bool) string {
+	links := ""
+	if live {
+		links += viewLink("live", "Live", view == "live")
+	}
+	if demo {
+		links += viewLink("demo", "Demo", view == "demo")
+	}
+	return `<nav class="source-switch" aria-label="Dashboard source">` + links + `</nav>`
+}
+
 // Bind each route permanently to one source. The semaphore limits both hubs
 // together, including compatibility routes, without changing their fan-out.
 func applicationRoutes(mux *http.ServeMux, live, demo *store, liveHub, demoHub *streamHub, admin *adminAuth) {
@@ -144,23 +171,22 @@ func applicationRoutes(mux *http.ServeMux, live, demo *store, liveHub, demoHub *
 	mux.HandleFunc("GET /api/status", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]sourceStatus{"live": live.status(), "demo": demo.status()})
 	})
+	defaultSource := "live"
+	if live == nil {
+		defaultSource = "demo"
+	}
+	mux.Handle("GET /view=demo", http.RedirectHandler("/?view=demo", http.StatusFound))
+	mux.Handle("GET /view=live", http.RedirectHandler("/?view=live", http.StatusFound))
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		view := r.URL.Query().Get("view")
 		if view != "live" && view != "demo" && view != "settings" && view != "situationroom" {
-			view = "live"
-			if live == nil {
-				view = "demo"
-			}
+			view = defaultSource
 		}
-		nav := `<nav aria-label="Views">`
-		for _, item := range []struct{ key, label string }{{"live", "Live"}, {"demo", "Demo"}, {"situationroom", "Situation Room"}, {"settings", "Settings"}} {
-			current := ""
-			if item.key == view {
-				current = ` aria-current="page"`
-			}
-			nav += `<a href="?view=` + item.key + `"` + current + `>` + item.label + `</a> `
+		source := defaultSource
+		if (view == "demo" && demo != nil) || (view == "live" && live != nil) {
+			source = view
 		}
-		nav += `</nav>`
+		nav := viewNavigation(view, source)
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
 		if view == "settings" {
@@ -180,10 +206,7 @@ func applicationRoutes(mux *http.ServeMux, live, demo *store, liveHub, demoHub *
 			query, parseErr := url.ParseQuery(r.URL.RawQuery)
 			source := query.Get("source")
 			if !query.Has("source") {
-				source = "live"
-				if live == nil {
-					source = "demo"
-				}
+				source = defaultSource
 			}
 			if parseErr != nil || len(query["source"]) > 1 {
 				source = ""
@@ -211,7 +234,9 @@ func applicationRoutes(mux *http.ServeMux, live, demo *store, liveHub, demoHub *
 		}
 		html := strings.Replace(string(page), `data-source="live"`, `data-source="`+view+`"`, 1)
 		html = strings.Replace(html, "<!-- navigation -->", nav, 1)
+		html = strings.Replace(html, "<!-- source-switch -->", dashboardSources(view, live != nil, demo != nil), 1)
 		if view == "demo" {
+			html = strings.Replace(html, "<title>IPFire ThreatMap</title>", "<title>DEMO · IPFire ThreatMap</title>", 1)
 			if admin.allowed(r) {
 				html = strings.Replace(html, `data-admin="false"`, `data-admin="true"`, 1)
 			}

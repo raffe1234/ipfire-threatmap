@@ -47,7 +47,21 @@ For optional Admin protection, configure `ADMIN_PASSWORD` in a private, untracke
 
 In IPFire, enable remote logging under **Logs > Log Settings** and enter the Docker host LAN address (UDP 514). Enable relevant firewall drop logging if needed. The default WAN interface is `red0`; set `WAN_INTERFACE` if yours differs. The receiver must see the actual firewall source address, so check that your Docker network preserves it.
 
-Open `http://192.168.1.10:8098` (use your Docker host LAN address), choose your destination country and wait for matching packets. Live and Demo run in the same container by default; Demo starts paused and selecting its view never starts generation. Use `?view=live` or `?view=demo` for direct links. Settings provides browser-local theme, separate Live/Demo display preferences (including recent event rows), read-only status and setup guidance. Situation Room provides a passive wallboard with independent browser preferences for Live and Demo. Choose Command Center (default), Security Operations or Sentinel / Futuristic in Settings; all share the five activity instruments and data, with distinct recommended compositions. Sentinel uses a satellite-inspired globe with automatic region selection. Open it from Settings or directly, using `?view=situationroom&source=live` or `?view=situationroom&source=demo`. The default selects Live when available, otherwise Demo in demo-only mode. Opening the wallboard never starts Demo. Set `DEMO_ENABLED=false` for live-only operation. Compose enables signed GeoIP database updates and stores the database in a dedicated named volume. The first download needs outbound HTTPS and DNS. See [development and installation notes](docs/DEVELOPMENT.md) for QNAP/Qnet, offline GeoIP and troubleshooting.
+Open `http://192.168.1.10:8098` (use your Docker host LAN address), choose your destination country and wait for matching packets. Live and Demo run in the same container by default; Demo starts paused and selecting its view never starts generation. Choose **Live** or **Demo** beside **Security Overview** on the Dashboard. The **Situation Room** link opens the same source. Settings provides browser-local theme, separate Live/Demo display preferences (including recent event rows), read-only status and setup guidance. Situation Room provides a passive wallboard with independent browser preferences for Live and Demo. Choose Command Center (default), Security Operations or Sentinel / Futuristic in Settings; all share the five activity instruments and data, with distinct recommended compositions. Sentinel uses a satellite-inspired globe with automatic region selection. Open it from Settings or directly, using `?view=situationroom&source=live` or `?view=situationroom&source=demo`. The default selects Live when available, otherwise Demo in demo-only mode. Opening the wallboard never starts Demo. Set `DEMO_ENABLED=false` for live-only operation. Compose enables signed GeoIP database updates and stores the database in a dedicated named volume. The first download needs outbound HTTPS and DNS. See [development and installation notes](docs/DEVELOPMENT.md) for QNAP/Qnet, offline GeoIP and troubleshooting.
+
+### Direct links
+
+Append one of these paths to the server address, for example `http://192.168.1.10:8098/?view=situationroom&source=demo`.
+
+| View | Path |
+| --- | --- |
+| Dashboard · Live | `/?view=live` |
+| Dashboard · Demo | `/?view=demo` |
+| Situation Room · Live | `/?view=situationroom&source=live` |
+| Situation Room · Demo | `/?view=situationroom&source=demo` |
+| Settings | `/?view=settings` |
+
+The root page, Settings navigation and `/?view=situationroom` use Live when available and Demo in demo-only mode. An explicit link to a disabled source shows an unavailable page. The shortcuts `/view=live` and `/view=demo` redirect to the dashboard links above.
 
 ## Scope and safety
 
