@@ -26,7 +26,7 @@ COPY web/country-flags.svg web/ipfire-logo-inverted.svg web/situationroom.html w
 COPY web/satellite/*.webp web/satellite/manifest.json ./web/satellite/
 COPY tools/prepare-sentinel-earth.py ./tools/
 COPY LICENSE README.md CHANGELOG.md Dockerfile compose.yaml .env.example .dockerignore .gitignore ./
-COPY docs/DEVELOPMENT.md docs/MAP-DATA.md docs/LICENSES.md docs/MIT-THROUGH-007.txt docs/HISTORY.md ./docs/
+COPY docs/INSTALL.md docs/DEVELOPMENT.md docs/MAP-DATA.md docs/LICENSES.md docs/MIT-THROUGH-007.txt docs/HISTORY.md ./docs/
 COPY tests/situationroom.test.cjs tests/live.test.cjs tests/map.test.cjs tests/stats.test.cjs tests/preferences.test.cjs tests/activity.test.cjs tests/history.test.cjs tests/ips.test.cjs tests/blocklists.test.cjs tests/dns.test.cjs tests/overview.test.cjs ./tests/
 COPY .github/workflows/ci.yml ./.github/workflows/
 # Archive only the project source/build files; never include .env, .git or runtime data.

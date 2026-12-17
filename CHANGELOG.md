@@ -1,5 +1,11 @@
 # Changelog
 
+## Patch 012h — Installation and first use
+
+- Guide new users from IPFire remote logging to their first verified event and a bookmarked wallboard.
+- Document Compose troubleshooting, OS-specific setup, direct Docker deployment, options and environment defaults.
+- Update the in-app Setup Guide and include the installation manual in the build source archive.
+
 ## Patch 012g — Installation and configuration checks
 
 - Add a public Compose template, password and GeoIP file path options, and a 30-second shutdown grace period.

@@ -1,0 +1,221 @@
+# Install and operate IPFire ThreatMap
+
+[Quick start](../README.md#quick-start-docker-compose) · [Without Compose](#run-without-compose) · [Variables](#configuration-reference) · [Troubleshooting](#troubleshooting)
+
+Choose one installation method. Use a trusted LAN address with a stable lease. In the examples, `192.168.1.10` is the Docker host and `192.168.1.1` is the firewall. Replace both before starting. Never use your public WAN address as the Docker bind address.
+
+## Prepare the host
+
+A terminal runs commands. Git downloads the source. Docker builds an image from the source and runs it as a container. Compose reads `compose.yaml` and your private `.env` to configure the container. Named volumes keep data across container replacements.
+
+For Live, prefer a Linux host or a NAS network that preserves UDP sender addresses. The project has been exercised on an amd64 QNAP with Qnet and built on Debian. The other platform instructions are starting points. Test reception on your particular network before relying on Live.
+
+### Debian 13
+
+On a fresh system using Debian packages:
+
+```sh
+sudo apt update
+sudo apt install git docker.io docker-compose
+sudo systemctl enable --now docker
+sudo docker version
+sudo docker compose version
+```
+
+If Docker already works, check the package source first. Leave a working engine installed.
+
+```sh
+apt-cache policy docker.io docker-ce docker-ce-cli docker-compose docker-compose-plugin
+```
+
+- With Debian's `docker.io` on Debian 13, use `sudo apt install docker-compose`. The [Debian package](https://packages.debian.org/trixie/amd64/docker-compose/filelist) provides the CLI plugin.
+- With Docker Engine from [Docker's Debian repository](https://docs.docker.com/engine/install/debian/), use `sudo apt install docker-compose-plugin` from that repository.
+- If neither package source matches, follow the instructions for your installation. Avoid mixing engine packages. For a manually installed plugin, compare `docker compose version` with `sudo docker compose version`. A plugin in your home directory may be unavailable to root.
+
+### Ubuntu
+
+On a fresh host, install Git with `sudo apt update` and `sudo apt install git`. Follow [Docker Engine for Ubuntu](https://docs.docker.com/engine/install/ubuntu/) through its apt repository setup and package installation, including Buildx and the Compose plugin. If Docker already works, check its origin with `apt-cache policy docker.io docker-ce docker-compose-v2 docker-compose-plugin`. Use the Compose package from the same source. For Docker's own repository use [the plugin instructions](https://docs.docker.com/compose/install/linux/).
+
+### Windows 11
+
+1. Follow [Docker Desktop for Windows](https://docs.docker.com/desktop/setup/install/windows-install/) and enable the WSL 2 backend with Linux containers. Start Docker Desktop and enable integration for your WSL distribution.
+2. Open the distribution's terminal. On Debian or Ubuntu in WSL, install Git with `sudo apt update` and `sudo apt install git`. Keep the clone in your Linux home directory.
+3. Run `docker version` and `docker compose version` there. Follow [Try Demo](../README.md#try-demo) and open the localhost URL in Windows. Use the same terminal for the Linux commands below.
+
+### macOS
+
+Install [Docker Desktop for Mac](https://docs.docker.com/desktop/setup/install/mac-install/) for your processor, launch it and wait for the engine. Open Terminal and run `git --version`. Complete the developer tools installation if prompted. Check `docker version` and `docker compose version`, then try [Demo](../README.md#try-demo).
+
+Docker Desktop includes Compose. Its virtual network and host firewall can affect published ports and the UDP sender address. A working browser page confirms only HTTP. Check **Last accepted syslog** with actual firewall traffic. If the sender address changes, use a network that preserves it or a trusted upstream relay. Keep sender filtering enabled.
+
+### QNAP and other NAS devices
+
+Use Container Station or a compatible Docker engine. Check the CPU architecture and available ports. To save NAS resources, build on another Linux machine matching the NAS architecture. For an amd64 NAS, run these commands from the cloned project on the build host:
+
+```sh
+docker build --platform linux/amd64 -t ipfire-threatmap:local .
+docker save -o ../ipfire-threatmap.tar ipfire-threatmap:local
+```
+
+Transfer the tar file to the NAS. In its directory run `docker load -i ipfire-threatmap.tar` and check `docker image inspect ipfire-threatmap:local --format '{{.Os}}/{{.Architecture}}'`. Expect `linux/amd64` for this example. Skip the build below.
+
+For ordinary bridge networking use the port mappings below. For Qnet with a dedicated container address, use your existing Qnet network and an unused reserved LAN IP. For example, replace **both** `-p` options with `--network=lan-qnet --ip=192.168.1.15 -e SYSLOG_PORT=514` and omit the host `THREATMAP_IP` setting. Replace the example network name with the actual name from `docker network ls`. Point IPFire and the browser at the container address. Confirm that your network permits the unprivileged user to bind UDP 514. Keep the normal security restrictions.
+
+## Start with Compose
+
+1. Check `git --version`, `docker version` and `docker compose version`. If needed, use `sudo` for Docker commands throughout. Run the remaining commands as your normal user.
+2. Follow [Quick start](../README.md#quick-start-docker-compose). Run commands in the directory containing `compose.yaml`. For example, open the copied file with `nano .env`, edit the two address lines, press Ctrl+O, Enter and Ctrl+X. Lines starting with `#` are comments. Remove the initial `#` and space to enable an option.
+3. Check **Settings → System Status** for a recent accepted message and a verified GeoIP database. Open [Quick start (usage)](../README.md#quick-start-usage) for Dashboard and TV links.
+
+Shell variables override the Compose file's `.env` values. Keep passwords in the private file and single-quote literal dollar signs there. Use `docker compose config --quiet` to avoid printing secrets. The Compose check may create volumes and a temporary container. The application check reads configured Admin and TLS files but opens no databases or listeners. It cannot verify port availability, database permissions, downloads or firewall delivery.
+
+## Run without Compose
+
+This example starts Live and a paused Demo on a Linux bridge network. It assumes a fresh installation and free host ports. History is off and automatic GeoIP updates are on. Without a password, administration is open to everyone who can reach the app. For restricted administration, add a password file as explained below before starting.
+
+Clone the project if needed and run the build in its directory:
+
+```sh
+git clone https://github.com/raffe1234/ipfire-threatmap.git
+cd ipfire-threatmap
+docker build -t ipfire-threatmap:local .
+```
+
+Adjust both occurrences of the Docker host address in the port mappings, the host environment value and the sender address. Use the IPFire settings in [step 1](../README.md#1-prepare-ipfire).
+
+```sh
+docker run -d --name ipfire-threatmap \\
+  --restart unless-stopped --stop-timeout 30 \\
+  --read-only --cap-drop ALL --security-opt no-new-privileges:true \\
+  -p 192.168.1.10:514:1514/udp \\
+  -p 192.168.1.10:8098:8098/tcp \\
+  -e THREATMAP_IP=192.168.1.10 \\
+  -e IPFIRE_IP=192.168.1.1 \\
+  -e GEOIP_AUTO_UPDATE=true \\
+  -v threatmap-data:/data \\
+  -v threatmap-history:/history \\
+  -v threatmap-demo-history:/demo-history \\
+  ipfire-threatmap:local
+docker logs --tail=30 ipfire-threatmap
+docker exec ipfire-threatmap /threatmap --check-config
+```
+
+Open `http://192.168.1.10:8098` with the actual host address. Check `docker stats --no-stream ipfire-threatmap` for a resource snapshot. Compose normally prefixes volume names with the project name. Switching deployment methods without matching the existing volume names can make saved data appear missing.
+
+### Docker options
+
+Place Docker options before the image name. Arguments after the image name go to ThreatMap.
+
+| Option | Purpose |
+| --- | --- |
+| `-d`, `--name` | Run in the background and assign a name for logs and maintenance. |
+| `--restart unless-stopped`, `--stop-timeout 30` | Restart automatically unless manually stopped. Allow 30 seconds for shutdown. |
+| `--rm` | Remove a temporary container on exit. Use for checks or Demo without a restart policy. |
+| `-p HOST_IP:HOST_PORT:CONTAINER_PORT/PROTOCOL` | Publish only on the chosen host address. Specify UDP explicitly for syslog. |
+| `--network`, `--ip` | Select a Docker network and optionally a fixed address on a compatible network. |
+| `--dns` | Optional resolver address. Use a trusted resolver if Docker defaults cannot resolve update hosts. |
+| `-e NAME=value`, `--env-file FILE` | Set a value or read a private file with one NAME=value per line. Explicit values override file entries. Direct Docker files use literal values. Avoid copying Compose quoting or substitutions. |
+| `-v NAME:PATH` | Mount persistent named storage. Use distinct named volumes for Live and Demo. |
+| `--mount type=bind,source=/srv/threatmap/private,target=/private,readonly` | Mount an existing host directory for password or TLS files. Keep secrets outside the source tree. |
+| `--read-only` | Make the container filesystem read-only except for writable mounts. |
+| `--cap-drop ALL` | Drop Linux capabilities. The standard image runs as UID and GID 65532. |
+| `--security-opt no-new-privileges:true` | Prevent processes gaining privileges when executing a program. |
+
+## Configuration reference
+
+Use the exact names below. Switches take `true` or `false`. Compose forwards the first three tables through [.env.example](../.env.example) and [compose.yaml](../compose.yaml). Direct Docker uses the same values through `-e`, with exceptions noted. Blank optional entries are unset.
+
+### Receiver and data
+
+| Variable | Default | Example or effect |
+| --- | --- | --- |
+| `THREATMAP_IP` | Required by Compose | `192.168.1.10` binds both published ports. Optional with direct Docker, where `-p` controls binding. Also used for relay loop checks. |
+| `IPFIRE_IP` | Required for Live | Single sender IP, e.g. `192.168.1.1` or the trusted relay's address. No port or CIDR. |
+| `WAN_INTERFACE` | `red0` | Match IPFire's logged interface, e.g. `ppp0`. |
+| `PROTECTED_WAN_IPS` | Empty | Up to 32 comma-separated protected WAN addresses for IPS direction, e.g. `192.0.2.10`. |
+| `PROTECTED_NETWORKS` | Empty | Up to 32 protected CIDRs, e.g. `192.168.1.0/24,10.20.0.0/16`. Include relevant VLANs and VPNs. |
+| `SYSLOG_RELAY_ENABLED` | false | Forward accepted raw datagrams before parsing. Never create a forwarding loop. |
+| `SYSLOG_RELAY_TARGETS` | Empty | Up to four trusted endpoints, e.g. `192.168.1.20:514,[2001:db8::20]:5514`. Required when forwarding. |
+| `DNS_DOMAIN_DETAILS` | false | Expose logged DNS names to Viewers and include them in enabled history. |
+| `DNS_CLIENT_DETAILS` | false | Independently expose client addresses. Leave both off for aggregate-only Live DNS. |
+| `GEOIP_AUTO_UPDATE` | Compose true, direct false | Download and verify the signed location database. |
+| `GEOIP_UPDATE_INTERVAL` | `168h` | Duration from `1h` to `720h`, e.g. `24h`. |
+| `GEOIP_FILE` | Automatic updates use `/data/location.db` | With updates off, supply a signed database path or leave blank for no lookup. |
+
+### Access
+
+| Variable | Default | Example or effect |
+| --- | --- | --- |
+| `ADMIN_PASSWORD` | Empty | Optional shared password with no application length policy. Docker administrators can inspect environment values. |
+| `ADMIN_PASSWORD_FILE` | Empty | Alternative readable password file, e.g. `/private/admin`. Only one password source may be set. |
+| `HTTPS_CERT_FILE` | Empty | PEM certificate chain, e.g. `/private/fullchain.pem`. Supply both TLS files. |
+| `HTTPS_KEY_FILE` | Empty | Matching private key, e.g. `/private/privkey.pem`. HTTPS replaces HTTP on 8098. Manage renewal externally. |
+| `HTTP_ALLOWED_NETWORKS` | Unrestricted | Up to 32 comma-separated peer CIDRs, e.g. `192.168.1.0/24`. Applies to the immediate peer. |
+| `HTTP_ALLOWED_HOSTS` | No allowlist | Exact Host values including port, e.g. `192.168.1.10:8098,threatmap.lan:8098`. |
+| `HTTP_PUBLIC_ORIGIN` | Empty | For an existing HTTPS proxy only, e.g. `https://map.example.org`. Preserve Host and restrict backend access. Incompatible with native TLS. |
+
+For a password file, create a private directory outside the project, give UID 65532 read access to the file and traversal access to its directory, and set `ADMIN_PASSWORD_FILE=/private/admin`. Mount the directory with the bind option above or create a private `compose.override.yaml` beside `compose.yaml`:
+
+```yaml
+services:
+  threatmap:
+    volumes:
+      - /srv/threatmap/private:/private:ro
+```
+
+Use a dedicated directory containing only the required files. The certificate and password paths refer to files inside the container. See [Admin](DEVELOPMENT.md#admin-access-012a) and [HTTPS](DEVELOPMENT.md#http-security-012b).
+
+### History and Demo
+
+| Variable | Default | Example or effect |
+| --- | --- | --- |
+| `HISTORY_ENABLED` | false | Save Live history, or synthetic history in standalone Demo. |
+| `RETENTION_DAYS` | 7 | 1–365 days while storage is enabled. |
+| `HISTORY_MAX_ROWS` | 250000 | 1–1000000 rows, also subject to storage limits. |
+| `DEMO_ENABLED` | true | Set false for Live only. Combined Demo starts paused. |
+| `DEMO_HISTORY_ENABLED` | false | Save synthetic events in combined mode, separately from Live. |
+| `DEMO_RETENTION_DAYS` | 7 | 1–365 days for combined Demo. |
+| `DEMO_HISTORY_MAX_ROWS` | 250000 | 1–1000000 rows for combined Demo. |
+
+### Direct Docker or custom service configuration
+
+The stock Compose service does not pass these variables from `.env`.
+
+| Variable | Default | Effect |
+| --- | --- | --- |
+| `DEMO_MODE` | false | true runs only synthetic traffic with no UDP or GeoIP. Keep `DEMO_ENABLED=true`. Use unprefixed history settings and a separate volume. |
+| `SYSLOG_PORT` | 1514 | Container UDP port 1–65535. Match the published target port or use 514 for a dedicated Qnet address. |
+| `HISTORY_DIR` | `/history` | Existing private writable directory for Live or standalone Demo. |
+| `DEMO_HISTORY_DIR` | `/demo-history` | Separate directory for combined Demo. |
+
+## Apply changes
+
+For Compose, edit the private `.env` and run the following in the project directory. Rebuild first with `docker compose build threatmap` if you updated the source. Keep a backup of the existing configuration and [history](HISTORY.md) before upgrading.
+
+```sh
+docker compose config --quiet
+docker compose run --rm --no-deps threatmap --check-config
+```
+
+After `Configuration OK`:
+
+```sh
+docker compose up -d --no-build
+docker compose logs --tail=30 threatmap
+```
+
+A restart alone retains old environment values. For direct Docker, record the old image, options and volume names. Stop the container with `docker stop -t 30 ipfire-threatmap`, remove only the stopped container with `docker rm ipfire-threatmap` and repeat your complete run command with the changed options. Keep the previous image for rollback. Never run two writers against the same history volume.
+
+## Troubleshooting
+
+| Symptom | First check |
+| --- | --- |
+| `compose is not a docker command` or `unknown flag: --env-file` | Run `docker compose version` before checking the YAML. See [Debian](#debian-13) or the relevant platform above. Direct Docker remains available. |
+| Docker shows only a client or permission denied | Start Docker and check access to the engine. On Linux try `sudo docker version`. |
+| Port already allocated | Check host UDP 514 and TCP 8098. An existing syslog server may need to relay a copy. |
+| Connection refused | Check logs and allow time for startup. Run `curl -fsS http://192.168.1.10:8098/healthz` with the correct host and scheme. Expect `ok`. |
+| HTTP 401 or 403 | Sign in for protected Settings. Check peer CIDR, Host including port and proxy origin for denials. |
+| UDP active but no messages | Check the IPFire remote logging destination, actual sender IP, transport, port mapping and LAN firewall. Look for an updated **Last accepted syslog**. |
+| Messages arrive but map is blank | Select a destination, verify GeoIP, check the WAN interface and confirm matching drop logs. Some events have no geographic peer. |
+| Demo is quiet | In combined mode select **Resume demo**. Opening a wallboard leaves the generator paused. |
+| Missing history | Confirm the correct source, period, volume and history switch. Inspect **Data & Storage** before changing permissions or restoring files. |

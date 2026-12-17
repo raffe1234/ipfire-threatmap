@@ -30,29 +30,7 @@ Keep both ports restricted to trusted LAN hosts; restrict UDP 514 to IPFire at t
 
 ## Compose configuration
 
-Start with the [public template](../.env.example). Edit only the private `.env` next to `compose.yaml`. For literal dollar signs in a Compose password, use single quotes in that file. Keep mounted secret files outside the build directory. Use `docker compose config --quiet` to avoid printing resolved passwords. After editing, repeat the configuration check and run `docker compose up -d --no-build` to recreate a changed service. Rebuild when source files change.
-
-| Option | Meaning |
-| --- | --- |
-| THREATMAP_IP / IPFIRE_IP | Required host LAN IPv4 for port publishing and actual UDP sender IP. Use one literal address each. |
-| WAN_INTERFACE | Interface in IPFire logs, default `red0`. |
-| PROTECTED_WAN_IPS / PROTECTED_NETWORKS | Comma-separated public addresses and protected CIDRs for direction classification. |
-| ADMIN_PASSWORD / ADMIN_PASSWORD_FILE | Optional password or mounted file path. Choose one. |
-| HTTPS_CERT_FILE / HTTPS_KEY_FILE | Optional mounted certificate chain and key. Configure both for HTTPS on port 8098. |
-| HTTP_ALLOWED_NETWORKS / HTTP_ALLOWED_HOSTS | Optional peer CIDRs and allowed Host values, e.g. `192.168.1.0/24` and `192.168.1.10:8098`. |
-| HTTP_PUBLIC_ORIGIN | External HTTPS origin for a trusted reverse proxy. Leave blank for direct access. |
-| GEOIP_AUTO_UPDATE / GEOIP_UPDATE_INTERVAL / GEOIP_FILE | Compose enables updates every 168h (1h–720h), defaulting to `/data/location.db`. With updates off, specify a signed local file or leave empty to disable lookup. |
-| DNS_DOMAIN_DETAILS / DNS_CLIENT_DETAILS | Both false by default. Enabling either exposes the selected details to Viewers. |
-| SYSLOG_RELAY_ENABLED / SYSLOG_RELAY_TARGETS | Default false. Forward raw logs only to trusted destinations, e.g. `192.168.1.20:5514`. Separate targets with commas. |
-| HISTORY_ENABLED / RETENTION_DAYS / HISTORY_MAX_ROWS | Live storage defaults to false. When enabled, keep up to 7 days (1–365) and 250000 rows (1–1000000). |
-| DEMO_ENABLED | Default true in Compose. Combined Demo starts paused. |
-| DEMO_HISTORY_ENABLED / DEMO_RETENTION_DAYS / DEMO_HISTORY_MAX_ROWS | Separate Demo database with the same defaults and ranges. |
-
-Use `true` or `false` for switches. File settings refer to container paths. Mount external secrets read-only and grant UID 65532 read access. The Compose service drops all capabilities, blocks privilege escalation and uses a read-only root filesystem. Named volumes provide writable `/data`, `/history` and `/demo-history`. Allow 30 seconds for shutdown.
-
-With `docker run`, pass settings using `-e NAME=value` and volumes using `-v name:/path`. Compose interpolation defaults do not apply. The standard stack fixes UDP 1514 inside the container. A dedicated Qnet address can use `-e SYSLOG_PORT=514` without host port publishing. Use `-e DEMO_MODE=true` for the standalone Demo command in the README. That mode uses the unprefixed history settings and needs its own volume.
-
-`--check-config` validates active options and reads configured Admin and TLS files. It does not open databases, start listeners or download GeoIP data. Compose may create networks and named volumes for the temporary container. The check cannot verify host bindings, sender visibility, file access for databases or connectivity.
+See the [installation and configuration manual](INSTALL.md) for platform setup, defaults, mount paths, direct Docker commands and troubleshooting.
 
 ## Admin access (012a)
 
