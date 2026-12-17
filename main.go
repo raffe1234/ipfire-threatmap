@@ -333,7 +333,12 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	if !liveEnabled && len(os.Args) > 1 {
+	check := len(os.Args) == 2 && os.Args[1] == "--check-config"
+	diagnostic := len(os.Args) > 1 && !check
+	if diagnostic && os.Args[1] != "--check-geoip" {
+		return fmt.Errorf("use --check-config or --check-geoip [IP ...]")
+	}
+	if !liveEnabled && diagnostic {
 		return fmt.Errorf("DEMO_MODE cannot be combined with diagnostic arguments")
 	}
 	admin, err := readAdminAuth(os.Getenv)
@@ -363,6 +368,9 @@ func run() error {
 	var udp *net.UDPConn
 	udpErr := make(chan error, 1)
 	var live, demo *store
+	var receiver receiverConfig
+	var auto bool
+	var interval time.Duration
 	if liveEnabled {
 		p, err := readProtectedNetworks(os.Getenv)
 		if err != nil {
@@ -372,26 +380,53 @@ func run() error {
 		if err != nil {
 			return err
 		}
+		auto, interval, err = updateConfig(os.Getenv("GEOIP_AUTO_UPDATE"), os.Getenv("GEOIP_UPDATE_INTERVAL"))
+		if err != nil {
+			return err
+		}
+		if !diagnostic {
+			receiver, err = readReceiverConfig(os.Getenv)
+			if err != nil {
+				return err
+			}
+		}
 		live = &store{protected: p, dnsPrivacy: privacy}
 	}
-	if demoEnabled && len(os.Args) == 1 {
+	if demoEnabled && !diagnostic {
 		demo = newDemoStore()
 		demo.demo.Paused = liveEnabled
 	}
-	// Explicitly enabled history failures are fatal before any producer starts.
+	// Validate both sources before either database can be opened or pruned.
+	type sourcePlan struct {
+		store   *store
+		cfg     historyConfig
+		enabled bool
+	}
+	var plans []sourcePlan
 	for _, s := range []*store{live, demo} {
-		if s == nil || len(os.Args) > 1 {
+		if s == nil || diagnostic {
 			continue
 		}
+		cfg, enabled, err := sourceHistoryConfig(os.Getenv, s.demo != nil, liveEnabled)
+		if err != nil {
+			if s.demo != nil && liveEnabled {
+				return fmt.Errorf("DEMO_%w", err)
+			}
+			return err
+		}
+		plans = append(plans, sourcePlan{s, cfg, enabled})
+	}
+	if check {
+		fmt.Println("Configuration OK")
+		return nil
+	}
+	for _, plan := range plans {
+		s, cfg, enabled := plan.store, plan.cfg, plan.enabled
 		var token [16]byte
 		if _, err := rand.Read(token[:]); err != nil {
 			return err
 		}
 		s.session = hex.EncodeToString(token[:])
-		cfg, enabled, err := sourceHistoryConfig(os.Getenv, s.demo != nil, liveEnabled)
-		if err != nil {
-			return err
-		}
 		if enabled {
 			cfg.dnsPrivacy = s.dnsPrivacy
 			s.history, err = startHistory(cfg)
@@ -417,11 +452,7 @@ func run() error {
 		s := live
 		var geo geoDatabase
 		path := os.Getenv("GEOIP_FILE")
-		auto, interval, err := updateConfig(os.Getenv("GEOIP_AUTO_UPDATE"), os.Getenv("GEOIP_UPDATE_INTERVAL"))
-		if err != nil {
-			return err
-		}
-		if len(os.Args) > 1 {
+		if diagnostic {
 			auto = false
 		} // The offline diagnostic never downloads.
 		if auto {
@@ -443,8 +474,8 @@ func run() error {
 			defer geo.Close()
 			log.Printf("GeoIP enabled: IPFire Location, signature verified, database %s", geo.Status().Created)
 		}
-		if len(os.Args) > 1 {
-			if os.Args[1] != "--check-geoip" || geo == nil {
+		if diagnostic {
+			if geo == nil {
 				return fmt.Errorf("Use --check-geoip [IP ...] with GEOIP_FILE set")
 			}
 			results := make(map[string]*locationInfo)
@@ -463,39 +494,16 @@ func run() error {
 			}
 			return nil
 		}
-		allowed, err := netip.ParseAddr(os.Getenv("IPFIRE_IP"))
-		if err != nil {
-			return fmt.Errorf("Set IPFIRE_IP to the firewall's LAN IPv4 or IPv6 address")
-		}
-		wan := os.Getenv("WAN_INTERFACE")
-		if wan == "" {
-			wan = "red0"
-		}
-		syslogPort, err := parseSyslogPort(os.Getenv("SYSLOG_PORT"))
-		if err != nil {
-			return err
-		}
-		var local []netip.Addr
-		if enabled, _ := demoConfig(os.Getenv("SYSLOG_RELAY_ENABLED")); enabled {
-			local, err = localRelayAddresses()
-			if err != nil {
-				return fmt.Errorf("inspect relay interfaces: %w", err)
-			}
-		}
-		targets, err := relayConfig(os.Getenv, allowed, syslogPort, local)
-		if err != nil {
-			return err
-		}
-		conn, err := net.ListenUDP("udp", &net.UDPAddr{Port: syslogPort})
+		conn, err := net.ListenUDP("udp", &net.UDPAddr{Port: receiver.port})
 		if err != nil {
 			return err
 		}
 		defer conn.Close()
 		udp = conn
 		s.geo = geo
-		s.relay = startRelay(targets)
+		s.relay = startRelay(receiver.targets)
 		defer s.relay.close()
-		s.receiver = receiverSettings{Port: syslogPort, WAN: wan}
+		s.receiver = receiverSettings{Port: receiver.port, WAN: receiver.wan}
 		if auto {
 			s.receiver.GeoInterval = interval.String()
 		}
@@ -513,10 +521,10 @@ func run() error {
 					udpErr <- fmt.Errorf("UDP receive: %w", err)
 					return
 				}
-				acceptSyslog(s, allowed, from.Addr(), buf[:n], wan)
+				acceptSyslog(s, receiver.sender, from.Addr(), buf[:n], receiver.wan)
 			}
 		}()
-		log.Printf("ThreatMap listening on UDP %d", syslogPort)
+		log.Printf("ThreatMap listening on UDP %d", receiver.port)
 	}
 	if demo != nil {
 		demo.activity.begin(time.Now())

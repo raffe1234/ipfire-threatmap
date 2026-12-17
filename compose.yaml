@@ -2,6 +2,7 @@ services:
   threatmap:
     build: .
     restart: unless-stopped
+    stop_grace_period: 30s
     environment:
       HTTPS_CERT_FILE: "${HTTPS_CERT_FILE:-}"
       HTTPS_KEY_FILE: "${HTTPS_KEY_FILE:-}"
@@ -9,6 +10,7 @@ services:
       HTTP_ALLOWED_HOSTS: "${HTTP_ALLOWED_HOSTS:-}"
       HTTP_PUBLIC_ORIGIN: "${HTTP_PUBLIC_ORIGIN:-}"
       ADMIN_PASSWORD: "${ADMIN_PASSWORD:-}"
+      ADMIN_PASSWORD_FILE: "${ADMIN_PASSWORD_FILE:-}"
       IPFIRE_IP: "${IPFIRE_IP:?Set IPFIRE_IP to the firewall LAN address}"
       THREATMAP_IP: "${THREATMAP_IP:?Set THREATMAP_IP to the Docker host LAN address}"
       DNS_DOMAIN_DETAILS: "${DNS_DOMAIN_DETAILS:-false}"
@@ -16,6 +18,7 @@ services:
       SYSLOG_RELAY_ENABLED: "${SYSLOG_RELAY_ENABLED:-false}"
       SYSLOG_RELAY_TARGETS: "${SYSLOG_RELAY_TARGETS:-}"
       GEOIP_AUTO_UPDATE: "${GEOIP_AUTO_UPDATE:-true}"
+      GEOIP_FILE: "${GEOIP_FILE:-}"
       GEOIP_UPDATE_INTERVAL: "${GEOIP_UPDATE_INTERVAL:-168h}"
       HISTORY_ENABLED: "${HISTORY_ENABLED:-false}"
       DEMO_ENABLED: "${DEMO_ENABLED:-true}"

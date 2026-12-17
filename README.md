@@ -27,21 +27,37 @@ docker run --rm --name threatmap-demo --read-only --cap-drop ALL \
   -p 127.0.0.1:8099:8098 ipfire-threatmap:demo
 ```
 
-Open <http://localhost:8099> on the Docker host. For a remote NAS, bind port 8099 to the host's trusted LAN address instead of `127.0.0.1`, or use an SSH tunnel. Do not mount the live data volume or pass the live `.env` file. The demo can run alongside a real instance on a different host port. No UDP port is opened in demo mode and no external database is used. It generates synthetic data, not actual network traffic; optional local history can be enabled in a separate volume. All viewers of one demo share the controls; resetting clears the demo session counters and live ring, not optional stored history. `DEMO_MODE` is off by default and cannot be changed through the UI. Viewer access requires no login. Set an Admin password to enable the shared Demo controls and Settings; without one, the standalone Demo still runs automatically. Keep it on a trusted LAN.
+Open <http://localhost:8099> on the Docker host. For a remote NAS, bind port 8099 to the host's trusted LAN address instead of `127.0.0.1`, or use an SSH tunnel. Do not mount the live data volume or pass the live `.env` file. The demo can run alongside a real instance on a different host port. No UDP port is opened in demo mode and no external database is used. It generates synthetic data, not actual network traffic; optional local history can be enabled in a separate volume. All viewers of one demo share the controls; resetting clears the demo session counters and live ring, not optional stored history. `DEMO_MODE` is off by default and cannot be changed through the UI. Viewer access requires no login. Set an optional Admin password to restrict shared Demo controls and Settings. Without one, anyone who can reach the app can use both. Keep it on a trusted LAN.
 
 ## Quick start (Docker Compose)
 
-Install Docker and Docker Compose on a trusted LAN host, with UDP port 514 and TCP port 8098 available. Docker builds need access to the base images and IPFire's signed package repository. Set the actual LAN addresses in place of these examples:
+Install Docker and Docker Compose on a trusted LAN host, with UDP port 514 and TCP port 8098 available. Docker builds need access to the base images and IPFire's signed package repository. For a new installation on Linux, clone the project and create a private configuration file. Keep an existing `.env` when upgrading.
 
 ```sh
 git clone https://github.com/raffe1234/ipfire-threatmap.git
 cd ipfire-threatmap
-export THREATMAP_IP=192.168.1.10
-export IPFIRE_IP=192.168.1.1
-docker compose up -d --build
+cp -n .env.example .env
+chmod 600 .env
 ```
 
-`THREATMAP_IP` selects the Docker host LAN address for both published ports. An explicit non-empty value is required.
+Edit **.env** in a text editor. Use the actual Docker host and IPFire LAN addresses. Leave `.env.example` unchanged because the container serves it in its public source archive. Shell variables override values in `.env`.
+
+```dotenv
+THREATMAP_IP=192.168.1.10
+IPFIRE_IP=192.168.1.1
+```
+
+Choose the [optional settings](docs/DEVELOPMENT.md#compose-configuration) before starting. Check each command before continuing. Expect `Configuration OK` from the configuration check. A warning about open administration is expected if you leave the password unset.
+
+```sh
+docker compose config --quiet
+docker compose build threatmap
+docker compose run --rm --no-deps threatmap --check-config
+docker compose up -d --no-build
+docker compose logs --tail=30 threatmap
+```
+
+The check validates configuration before the receiver starts. It cannot confirm port availability, storage permissions, GeoIP downloads or firewall connectivity. After startup, look for the UDP and HTTP listeners in the logs. On a slow NAS, allow time for history to open. Verify **Settings → System Status → Last accepted syslog** after IPFire sends a message.
 
 For optional Admin protection, configure `ADMIN_PASSWORD` in a private, untracked `.env` file before creating the container. Choose your own password; there is no application password length or complexity policy and no default password. Without a password, Settings and shared Demo controls are accessible to anyone who can reach the instance; startup logs and Settings show a warning. See [Admin access](docs/DEVELOPMENT.md#admin-access-012a) for password-file configuration and limitations.
 

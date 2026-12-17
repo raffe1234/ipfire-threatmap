@@ -5,3 +5,13 @@
 *.sqlite3
 *.sqlite3-wal
 *.sqlite3-shm
+
+# Local installation files
+.env.*
+!.env.example
+.env~
+compose.override.yaml
+compose.override.yml
+secrets/
+*.key
+*.pem

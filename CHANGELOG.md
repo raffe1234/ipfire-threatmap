@@ -1,5 +1,11 @@
 # Changelog
 
+## Patch 012g — Installation and configuration checks
+
+- Add a public Compose template, password and GeoIP file path options, and a 30-second shutdown grace period.
+- Validate receiver options and both active history configurations before opening either database or starting GeoIP updates.
+- Add an offline `--check-config` command, receiver tests and CI checks for new installations.
+
 ## Patch 012f — Settings pages and shared Demo controls
 
 - Split Settings into nine bookmarkable pages with browser history, a responsive page selector and separate Live and Demo wallboard preferences.

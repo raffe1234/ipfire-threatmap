@@ -1,6 +1,6 @@
 # Development preview
 
-This is a development-preview receiver and geographic threat map. It has no external Go module dependencies, optional local persistence, and retains the last 100 matching packets in the recent-event ring. Its counters reset on restart. It accepts UDP syslog only from the configured firewall LAN IP (source address filtering is not authentication). It currently matches kernel/klogd DROP_INPUT, DROP_FORWARD and DROP_HOSTILE records on the configured WAN interface (default red0). Both timestamped legacy syslog and compact forwarded messages such as `<4>kernel: DROP_INPUT ...` are accepted. Full RFC5424 parsing, other block types and Suricata alerts are not yet supported. Private/local IPs are filtered, but not every special-purpose IP range is excluded yet.
+This is a development-preview receiver and geographic threat map. It has no external Go module dependencies, optional local persistence, and retains the last 100 matching packets in the recent-event ring. Its counters reset on restart. It accepts UDP syslog only from the configured firewall LAN IP (source address filtering is not authentication). It currently matches kernel/klogd DROP_INPUT, DROP_FORWARD and DROP_HOSTILE records on the configured WAN interface (default red0). Both timestamped legacy syslog and compact forwarded messages such as `<4>kernel: DROP_INPUT ...` are accepted. Separate parsers handle supported IPS Reporter alerts, blocklist drops and DNS Firewall logs. Full RFC5424 parsing is unsupported. Private/local IPs are filtered, but not every special-purpose IP range is excluded yet.
 
 ## Viewer request limits
 
@@ -15,20 +15,50 @@ Install Docker with Compose. In the repository directory, set the actual address
 ```sh
 export THREATMAP_IP=192.168.1.10
 export IPFIRE_IP=192.168.1.1
-docker compose up -d --build
+docker compose config --quiet
+docker compose build threatmap
+docker compose run --rm --no-deps threatmap --check-config
+docker compose up -d --no-build
+docker compose logs --tail=30 threatmap
 ```
 
 `THREATMAP_IP` is the Compose host bind address, not the container or firewall address. Both published ports require an explicit address.
 
 Open `http://192.168.1.10:8098`. In IPFire, enable remote logging under Logs > Log Settings and use the Docker host LAN address. IPFire sends UDP syslog on port 514. Enable firewall logging for dropped input/forward packets if required. If port 514 is already occupied on the host, stop and resolve the conflict before proceeding. The host must preserve the UDP sender address through Docker networking. QNAP Qnet with a separate container IP has been verified; see below.
 
-Keep both ports restricted to trusted LAN hosts; restrict UDP 514 to IPFire at the network firewall as well. Viewer access is anonymous; Settings and shared Demo controls require Admin login when a password is configured. Do not expose the HTTP interface to the internet or untrusted clients. Do not publish actual firewall logs. No raw syslog or destination addresses are stored.
+Keep both ports restricted to trusted LAN hosts; restrict UDP 514 to IPFire at the network firewall as well. Viewer access is anonymous; Settings and shared Demo controls require Admin login when a password is configured. Do not expose the HTTP interface to the internet or untrusted clients. Do not publish actual firewall logs. History stores selected fields including IP addresses. Raw datagrams can be forwarded when relay is enabled.
+
+## Compose configuration
+
+Start with the [public template](../.env.example). Edit only the private `.env` next to `compose.yaml`. For literal dollar signs in a Compose password, use single quotes in that file. Keep mounted secret files outside the build directory. Use `docker compose config --quiet` to avoid printing resolved passwords. After editing, repeat the configuration check and run `docker compose up -d --no-build` to recreate a changed service. Rebuild when source files change.
+
+| Option | Meaning |
+| --- | --- |
+| THREATMAP_IP / IPFIRE_IP | Required host LAN IPv4 for port publishing and actual UDP sender IP. Use one literal address each. |
+| WAN_INTERFACE | Interface in IPFire logs, default `red0`. |
+| PROTECTED_WAN_IPS / PROTECTED_NETWORKS | Comma-separated public addresses and protected CIDRs for direction classification. |
+| ADMIN_PASSWORD / ADMIN_PASSWORD_FILE | Optional password or mounted file path. Choose one. |
+| HTTPS_CERT_FILE / HTTPS_KEY_FILE | Optional mounted certificate chain and key. Configure both for HTTPS on port 8098. |
+| HTTP_ALLOWED_NETWORKS / HTTP_ALLOWED_HOSTS | Optional peer CIDRs and allowed Host values, e.g. `192.168.1.0/24` and `192.168.1.10:8098`. |
+| HTTP_PUBLIC_ORIGIN | External HTTPS origin for a trusted reverse proxy. Leave blank for direct access. |
+| GEOIP_AUTO_UPDATE / GEOIP_UPDATE_INTERVAL / GEOIP_FILE | Compose enables updates every 168h (1h–720h), defaulting to `/data/location.db`. With updates off, specify a signed local file or leave empty to disable lookup. |
+| DNS_DOMAIN_DETAILS / DNS_CLIENT_DETAILS | Both false by default. Enabling either exposes the selected details to Viewers. |
+| SYSLOG_RELAY_ENABLED / SYSLOG_RELAY_TARGETS | Default false. Forward raw logs only to trusted destinations, e.g. `192.168.1.20:5514`. Separate targets with commas. |
+| HISTORY_ENABLED / RETENTION_DAYS / HISTORY_MAX_ROWS | Live storage defaults to false. When enabled, keep up to 7 days (1–365) and 250000 rows (1–1000000). |
+| DEMO_ENABLED | Default true in Compose. Combined Demo starts paused. |
+| DEMO_HISTORY_ENABLED / DEMO_RETENTION_DAYS / DEMO_HISTORY_MAX_ROWS | Separate Demo database with the same defaults and ranges. |
+
+Use `true` or `false` for switches. File settings refer to container paths. Mount external secrets read-only and grant UID 65532 read access. The Compose service drops all capabilities, blocks privilege escalation and uses a read-only root filesystem. Named volumes provide writable `/data`, `/history` and `/demo-history`. Allow 30 seconds for shutdown.
+
+With `docker run`, pass settings using `-e NAME=value` and volumes using `-v name:/path`. Compose interpolation defaults do not apply. The standard stack fixes UDP 1514 inside the container. A dedicated Qnet address can use `-e SYSLOG_PORT=514` without host port publishing. Use `-e DEMO_MODE=true` for the standalone Demo command in the README. That mode uses the unprefixed history settings and needs its own volume.
+
+`--check-config` validates active options and reads configured Admin and TLS files. It does not open databases, start listeners or download GeoIP data. Compose may create networks and named volumes for the temporary container. The check cannot verify host bindings, sender visibility, file access for databases or connectivity.
 
 ## Admin access (012a)
 
 - Viewer is the default, with no account, login, cookie or timeout required for Live, Demo, Situation Room, their data APIs, basic source status, health and corresponding source. Anyone who can reach HTTP can read these data, including IP addresses and any enabled DNS details. Wallboard masking is not API authorization.
 - Admin is a single shared password, not a user account database. Settings (including `/api/settings`) and `POST /api/demo/control` require a session when a password is configured. Server configuration remains read-only. Display preferences remain browser-local.
-- Optionally set `ADMIN_PASSWORD` (your choice of password, no application length or complexity policy) in a private environment file or pass an existing shell environment value with `docker run -e ADMIN_PASSWORD`. Docker administrators can inspect environment values. Alternatively, with `docker run` mount a password file read-only outside the source tree and set `ADMIN_PASSWORD_FILE` to its container path; it must be readable by UID 65532, with one password and optional final CRLF/LF. Keep its host directory private. Never set both variables. Compose forwards `ADMIN_PASSWORD`; file mounts can be added in a local Compose override. Never commit credentials or include them in logs/screenshots/build arguments. Recreate the container to change the password; all sessions are then invalidated.
+- Optionally set `ADMIN_PASSWORD` (your choice of password, no application length or complexity policy) in a private environment file or pass an existing shell environment value with `docker run -e ADMIN_PASSWORD`. Docker administrators can inspect environment values. Alternatively, with `docker run` mount a password file read-only outside the source tree and set `ADMIN_PASSWORD_FILE` to its container path; it must be readable by UID 65532, with one password and optional final CRLF/LF. Keep its host directory private. Never set both variables. Compose accepts either password source. Add the read-only mount in a private compose.override.yaml for file-based access. Never commit credentials or include them in logs/screenshots/build arguments. Recreate the container to change the password; all sessions are then invalidated.
 - If the password is absent or empty, administration is open without login; startup logs and Settings show a warning. An unreadable password file or conflicting nonempty configuration still fails startup. Standalone Demo still generates data, while combined Demo starts paused and can be resumed by anyone with administrative access. Viewer can always open direct wallboard links without login. Use a password representable in a normal browser password field and the environment or file; standard platform and HTTP form encoding limits still apply. The login body limit scales with the configured password length.
 - Sign in through Settings or the Demo control panel. Sessions are random 256-bit opaque tokens, stored only in process memory, with a 12-hour absolute lifetime, at most 32 active sessions, HttpOnly and SameSite=Strict cookies. Sign out from Settings. Login attempts are limited globally to a burst of five and one additional attempt every ten seconds; a hostile LAN client can temporarily exhaust this allowance. No persistent user/session database, password recovery or external authentication provider.
 - Login and logout forms require a matching Origin; the Demo POST also retains its custom header and rejects mismatched Origin if supplied. No forwarded protocol or client-address headers are trusted. HTTP is unencrypted; Admin credentials/session and Viewer data are visible to an on-path observer. Restrict access to a trusted LAN, avoid guest networks, and use an encrypted tunnel if needed. See the optional HTTPS and reverse proxy configuration below. Do not expose ThreatMap directly to the internet. This protects administration, not the confidentiality of Viewer data.
