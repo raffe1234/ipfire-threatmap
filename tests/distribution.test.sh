@@ -12,7 +12,7 @@ cd "$tmp/src"
 # A synthetic Docker source tree. No actual user files are used.
 for dir in web docs tests tools .github/workflows .git secrets; do mkdir -p "$dir"; done
 for file in go.mod main.go web/index.html LICENSE README.md CHANGELOG.md Dockerfile compose.yaml \
-    .env.example .dockerignore .gitignore docs/INSTALL.md tests/demo.test.cjs tools/archive-source.sh .github/workflows/ci.yml; do
+    .env.example .dockerignore .gitignore docs/INSTALL.md tests/demo.test.cjs tools/archive-source.sh .github/workflows/ci.yml .github/workflows/release-preflight.yml; do
     printf '%s\n' "$file" > "$file"
 done
 printf 'private\n' > .env
@@ -27,7 +27,7 @@ sh "$script" "$tmp/two.tar.gz"
 cmp "$tmp/one.tar.gz" "$tmp/two.tar.gz"
 tar -tzf "$tmp/one.tar.gz" | grep -v '/$' | LC_ALL=C sort > "$tmp/actual"
 printf '%s\n' go.mod main.go web/index.html LICENSE README.md CHANGELOG.md Dockerfile compose.yaml \
-    .env.example .dockerignore .gitignore docs/INSTALL.md tests/demo.test.cjs tools/archive-source.sh .github/workflows/ci.yml \
+    .env.example .dockerignore .gitignore docs/INSTALL.md tests/demo.test.cjs tools/archive-source.sh .github/workflows/ci.yml .github/workflows/release-preflight.yml \
     | LC_ALL=C sort > "$tmp/expected"
 cmp "$tmp/expected" "$tmp/actual"
 printf 'changed\n' > main.go

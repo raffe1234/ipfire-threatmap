@@ -3,6 +3,14 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      registry_rehearsal:
+        type: boolean
+        default: false
+      candidate_version:
+        type: string
+        default: ''
 permissions:
   contents: read
 defaults:
@@ -17,9 +25,27 @@ jobs:
       go_image: ${{ steps.resolve.outputs.go_image }}
       runtime_image: ${{ steps.resolve.outputs.runtime_image }}
       scanner_image: ${{ steps.resolve.outputs.scanner_image }}
+      registry_image: ${{ steps.resolve.outputs.registry_image }}
     steps:
+      - name: Validate manual rehearsal request
+        env:
+          REHEARSAL: ${{ inputs.registry_rehearsal }}
+          CANDIDATE_VERSION: ${{ inputs.candidate_version }}
+        run: |
+          if [ "$REHEARSAL" = true ]; then
+            test "$GITHUB_EVENT_NAME" = workflow_dispatch
+            test "$GITHUB_REF" = refs/heads/main
+            test "${#CANDIDATE_VERSION}" -le 100
+            printf '%s\n' "$CANDIDATE_VERSION" | grep -Ex '(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-rc\.[1-9][0-9]*)?'
+            # Reject multiline inputs (including a trailing newline).
+            test "$(printf '%s' "$CANDIDATE_VERSION" | wc -l)" -eq 0
+          else
+            test -z "$CANDIDATE_VERSION"
+          fi
       - name: Resolve immutable multi-platform indexes
         id: resolve
+        env:
+          REHEARSAL: ${{ inputs.registry_rehearsal }}
         run: |
           resolve() {
             local ref="$1" manifest digest
@@ -31,6 +57,10 @@ jobs:
           go_image=$(resolve golang:1.26-trixie)
           runtime_image=$(resolve debian:trixie-slim)
           scanner_image=$(resolve docker.io/aquasec/trivy:0.77.0)
+          if [ "$REHEARSAL" = true ]; then
+            registry_image=$(resolve docker.io/library/registry:3)
+            printf 'registry_image=%s\n' "$registry_image" >> "$GITHUB_OUTPUT"
+          fi
           printf 'go_image=%s\nruntime_image=%s\nscanner_image=%s\n' "$go_image" "$runtime_image" "$scanner_image" >> "$GITHUB_OUTPUT"
   test:
     name: Native test (linux/${{ matrix.arch }})
@@ -53,6 +83,7 @@ jobs:
       SCANNER_IMAGE: ${{ needs.inputs.outputs.scanner_image }}
       EXPECTED_ARCH: ${{ matrix.arch }}
       EXPECTED_MACHINE: ${{ matrix.machine }}
+      IMAGE_VERSION: ${{ inputs.candidate_version || 'development' }}
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
@@ -100,10 +131,11 @@ jobs:
             -t ipfire-threatmap:ci-test .
           docker build --platform "linux/$EXPECTED_ARCH" \
             --build-arg "GO_BASE_IMAGE=$GO_BASE_IMAGE" --build-arg "RUNTIME_BASE_IMAGE=$RUNTIME_BASE_IMAGE" \
-            --build-arg "SOURCE_REVISION=$GITHUB_SHA" -t ipfire-threatmap:ci .
-          docker image inspect ipfire-threatmap:ci | jq -e --arg arch "$EXPECTED_ARCH" --arg revision "$GITHUB_SHA" '
+            --build-arg "SOURCE_REVISION=$GITHUB_SHA" --build-arg "IMAGE_VERSION=$IMAGE_VERSION" -t ipfire-threatmap:ci .
+          docker image inspect ipfire-threatmap:ci | jq -e --arg arch "$EXPECTED_ARCH" --arg revision "$GITHUB_SHA" --arg version "$IMAGE_VERSION" '
             .[0] | .Os == "linux" and .Architecture == $arch and .Config.User == "65532:65532" and
             .Config.Entrypoint == ["/threatmap"] and .Config.Labels["org.opencontainers.image.revision"] == $revision and
+            .Config.Labels["org.opencontainers.image.version"] == $version and
             (.RootFS.Layers | length) == 1'
       - name: Verify exact build and runtime inventory
         run: |
@@ -449,6 +481,14 @@ jobs:
           if jq -e 'any(.Results[]?.Vulnerabilities[]?; (.Severity == "HIGH" or .Severity == "CRITICAL") and ((.FixedVersion // "") != ""))' "$evidence/vulnerabilities.json" >/dev/null; then
             echo "::warning::High or critical findings with a reported fix require package review before release."
           fi
+      - name: Rehearse registry transfer on loopback only
+        if: inputs.registry_rehearsal
+        env:
+          REGISTRY_IMAGE: ${{ needs.inputs.outputs.registry_image }}
+        run: |
+          bash tools/registry-preflight.sh "$REGISTRY_IMAGE" "$IMAGE_VERSION" "$EXPECTED_ARCH" "$GITHUB_SHA" \
+            "$RUNNER_TEMP/threatmap-evidence" "$RUNNER_TEMP/threatmap-ci.tar"
+          echo "Registry round trip verified on linux/$EXPECTED_ARCH (not published)." >> "$GITHUB_STEP_SUMMARY"
       - name: Retain development evidence (not a release)
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
@@ -456,4 +496,48 @@ jobs:
           name: distribution-evidence-linux-${{ matrix.arch }}
           path: ${{ runner.temp }}/threatmap-evidence/
           if-no-files-found: warn
+          retention-days: 30
+  index:
+    name: Verify two-platform index plan (no publication)
+    if: inputs.registry_rehearsal
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      CANDIDATE_VERSION: ${{ inputs.candidate_version }}
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: distribution-evidence-linux-amd64
+          path: ${{ runner.temp }}/preflight-amd64
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: distribution-evidence-linux-arm64
+          path: ${{ runner.temp }}/preflight-arm64
+      - name: Create offline index from verified native descriptors
+        run: |
+          mkdir -p "$RUNNER_TEMP/preflight-index"
+          node tools/release-index.cjs "$CANDIDATE_VERSION" "$GITHUB_SHA" \
+            "$RUNNER_TEMP/preflight-amd64" "$RUNNER_TEMP/preflight-arm64" \
+            > "$RUNNER_TEMP/preflight-index/index.json"
+          (cd "$RUNNER_TEMP/preflight-index" && sha256sum index.json > SHA256SUMS)
+          {
+            echo '### Registry rehearsal only — no publication or release approval'
+            echo "Candidate: $CANDIDATE_VERSION ($GITHUB_SHA)"
+            echo 'Offline two-platform index SHA-256:'
+            cat "$RUNNER_TEMP/preflight-index/SHA256SUMS"
+            echo 'Runtime/build source audits and scanner findings still require release review.'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: release-preflight-index
+          path: ${{ runner.temp }}/preflight-index/
+          if-no-files-found: error
           retention-days: 30

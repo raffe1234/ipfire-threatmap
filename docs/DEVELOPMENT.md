@@ -418,3 +418,15 @@ The [dependency review](SECURITY-REVIEW.md) is tied to the exact 012j.2-fix1 CI 
 ## 012k — distribution filesystem and build input checks
 
 The final image is a single filesystem layer copied from the installed Debian runtime, not a static binary. Keep its explicit runtime metadata and volume ownership; native CI checks both. The new package-notice test is part of `sh tests/distribution.test.sh`. Native CI emits runtime and build source availability separately. See [DISTRIBUTION.md](DISTRIBUTION.md) and [LICENSES.md](LICENSES.md). No registry publishing is enabled.
+
+## 012l — manual registry preflight
+
+Normal main CI retains the existing native tests and evidence. The separate
+**Release preflight (no publication)** workflow accepts a candidate version
+and runs the same CI at the selected main commit. It uses a pinned registry
+image on loopback only; the two native jobs independently verify the exact
+scanned image, and a final job assembles an offline index plan. Run
+`node --test tests/release-index.test.cjs` for offline index checks.
+There is no package-write permission, GHCR authentication, image upload
+or change to database, security configuration or runtime dependencies.
+See [DISTRIBUTION.md](DISTRIBUTION.md).

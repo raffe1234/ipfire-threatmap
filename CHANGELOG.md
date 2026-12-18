@@ -1,5 +1,11 @@
 # Changelog
 
+## Patch 012l — Rehearse native registry distribution without publishing
+
+- Add a manually triggered preflight that reuses the full native CI build, integration tests, source audits and image scan. Ordinary CI still does not push an image.
+- Verify exact scanned image identity, registry manifest/config/layer contents and digest-based pull on an ephemeral loopback-only registry on each native runner. Validate a two-platform offline index plan from both receipts.
+- Record candidate version labels and registry evidence; retain no image archives in GitHub artifacts. No GHCR login, package-write permission, public registry publication or release approval.
+
 ## Patch 012k — Prepare a clean distribution filesystem and build evidence
 
 - Copy the fully installed Debian runtime into one final filesystem layer, leaving superseded base-layer binaries and removed installation files out of the delivered image. Preserve the native shared libraries, package database, copyright files, runtime user and volume ownership.

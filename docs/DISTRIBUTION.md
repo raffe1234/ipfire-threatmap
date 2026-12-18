@@ -222,6 +222,50 @@ workflow and exact publishing/availability mechanism remain a later
 explicit decision; current pushes and manual CI runs cannot publish.
 See [LICENSES.md](LICENSES.md) for the build-input and rights review.
 
+## Manual registry rehearsal (012l)
+
+In GitHub Actions, choose **Release preflight (no publication)**, select
+the main branch and enter a candidate version such as `0.1.0-rc.1`.
+The version is an OCI image label and a temporary registry tag only, not a
+Git tag or a release. Ordinary main pushes and ordinary manual CI do not
+perform this transfer. The preflight uses the full native CI test and scan
+workflow at the same commit, with the same base and scanner indexes across
+both architectures. Each runner also resolves the same pinned registry index.
+
+After successful tests and the image scan, the runner verifies that the
+saved scan archive contains the same image config digest as the tested
+image, then transfers this exact image (no rebuild) into a temporary registry
+bound to 127.0.0.1. It retrieves the manifest by tag and digest, independently
+checks the raw config and compressed layer bytes and sizes, pulls by digest
+and runs the packaged checksum verification. The local Docker daemon may
+reuse layers on pull; checking the registry blob separately avoids relying
+on that cache. The temporary registry is removed afterwards. The workflow
+has read-only repository permissions, no package-write permission and no
+GHCR authentication. It does not publish a ThreatMap image externally.
+
+The per-platform evidence additionally includes:
+
+- `registry-manifest.json` and `registry-config.json`: exact JSON bytes
+  returned by the local registry.
+- `registry-receipt.json`: corresponding manifest/config digests, candidate
+  version, revision, architecture, registry input and scan archive SHA-256.
+
+The final job reads both native artifacts from the same workflow run and
+checks the receipts, manifest/config digests, platform, version, source
+revision, shared inputs and identical project source. `release-preflight-index`
+contains the offline OCI index or Docker manifest list and its checksum.
+It is an index plan, not an index stored in a registry. Both registry
+instances are separate and temporary; their image blobs and scan archives
+are not uploaded as artifacts. The plan cannot be pulled from GHCR or used
+as proof that a future independently rebuilt image has the same digest.
+
+A green preflight confirms the rehearsal only. Missing source versions,
+incomplete retained sources and material vulnerability findings still
+require review before release. A real release must preserve the exact
+reviewed image blobs and corresponding source, and demonstrate that the
+published index resolves to those same manifests. The publication workflow
+and permission change require separate explicit approval.
+
 ## Next distribution step (separate decision)
 
 Before any public image:

@@ -1,0 +1,17 @@
+name: Release preflight (no publication)
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Candidate version for rehearsal only (not a release or Git tag)
+        required: true
+        default: '0.1.0-rc.1'
+        type: string
+permissions:
+  contents: read
+jobs:
+  preflight:
+    uses: ./.github/workflows/ci.yml
+    with:
+      registry_rehearsal: true
+      candidate_version: ${{ inputs.version }}

@@ -17,11 +17,11 @@ RUN apt-get update -o APT::Update::Error-Mode=any && apt-get upgrade -y --with-n
 COPY go.mod *.go ./
 COPY web/country-flags.svg web/credits.html web/setup.html web/about.html web/situationroom.html web/situationroom.js web/situationroom.css web/index.html web/dashboard.js web/demo-controls.html web/demo-controls.js web/world-data.js web/map.js web/live.js web/stats.js web/history.js web/ips.js web/blocklists.js web/dns.js web/activity.js web/overview.js web/settings.html web/preferences.js web/settings.js web/theme.css ./web/
 COPY web/satellite/*.webp web/satellite/manifest.json ./web/satellite/
-COPY tools/prepare-sentinel-earth.py tools/archive-source.sh tools/dependency-sources.sh tools/build-libloc.sh tools/package-notices.sh ./tools/
+COPY tools/prepare-sentinel-earth.py tools/archive-source.sh tools/dependency-sources.sh tools/build-libloc.sh tools/package-notices.sh tools/registry-preflight.sh tools/release-index.cjs ./tools/
 COPY LICENSE README.md CHANGELOG.md Dockerfile compose.yaml .env.example .dockerignore .gitignore ./
 COPY docs/INSTALL.md docs/DEVELOPMENT.md docs/MAP-DATA.md docs/LICENSES.md docs/MIT-THROUGH-007.txt docs/HISTORY.md docs/DISTRIBUTION.md docs/SECURITY-REVIEW.md ./docs/
-COPY tests/situationroom.test.cjs tests/live.test.cjs tests/map.test.cjs tests/stats.test.cjs tests/preferences.test.cjs tests/activity.test.cjs tests/history.test.cjs tests/ips.test.cjs tests/blocklists.test.cjs tests/dns.test.cjs tests/overview.test.cjs tests/distribution.test.sh ./tests/
-COPY .github/workflows/ci.yml ./.github/workflows/
+COPY tests/situationroom.test.cjs tests/live.test.cjs tests/map.test.cjs tests/stats.test.cjs tests/preferences.test.cjs tests/activity.test.cjs tests/history.test.cjs tests/ips.test.cjs tests/blocklists.test.cjs tests/dns.test.cjs tests/overview.test.cjs tests/distribution.test.sh tests/release-index.test.cjs ./tests/
+COPY .github/workflows/ci.yml .github/workflows/release-preflight.yml ./.github/workflows/
 # Archive only the project source/build files; never include .env, .git or runtime data.
 RUN awk '/^(#|$|THREATMAP_IP=$|IPFIRE_IP=$)/ { next } { print "Keep local values in .env, not .env.example"; exit 1 }' .env.example
 RUN sh tools/archive-source.sh /threatmap-source.tar.gz
@@ -86,12 +86,14 @@ RUN mkdir -p /data /history /demo-history && chown 65532:65532 /data /history /d
 # This is a Debian runtime copied into a single layer, not a static binary.
 FROM scratch
 ARG SOURCE_REVISION=unknown
+ARG IMAGE_VERSION=development
 COPY --from=runtime / /
 ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 LABEL io.github.raffe1234.ipfire-threatmap.license="AGPL-3.0-or-later" \
       org.opencontainers.image.documentation="https://github.com/raffe1234/ipfire-threatmap/blob/main/docs/LICENSES.md" \
       org.opencontainers.image.source="https://github.com/raffe1234/ipfire-threatmap" \
-      org.opencontainers.image.revision="$SOURCE_REVISION"
+      org.opencontainers.image.revision="$SOURCE_REVISION" \
+      org.opencontainers.image.version="$IMAGE_VERSION"
 USER 65532:65532
 EXPOSE 1514/udp 8098/tcp
 ENTRYPOINT ["/threatmap"]
