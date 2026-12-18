@@ -410,3 +410,7 @@ CI uses native Linux amd64 and arm64 runners and common immutable base image ind
 ## 012j.1 — package updates and history connection hardening
 
 Build and runtime stages upgrade already installed base packages using the configured signed Debian stable/security repositories before installing the required libraries. Local builds may reuse APT layers; refresh the cache for a new security review without changing the configured distribution. The history connection enables SQLite defensive mode, disables trusted schemas and limits attached databases to zero before any query, including on reopen. An existing database needs no migration for these settings. Run the normal race-enabled Go suites and native CI; do not treat a clean scanner result as proof of security. See [DISTRIBUTION.md](DISTRIBUTION.md) for the 012j baseline and follow-up evidence.
+
+## 012j.3 — security review and source collection verification
+
+The [dependency review](SECURITY-REVIEW.md) is tied to the exact 012j.2-fix1 CI evidence, not a future image. Run `sh tests/distribution.test.sh` for the offline source verification and archive tests. Collect and verify candidate-specific source packages on the build host as described in [DISTRIBUTION.md](DISTRIBUTION.md). There is no runtime or database change in this maintenance patch.

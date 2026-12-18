@@ -64,3 +64,85 @@ reject "$tmp/manifest" "$version"
 rm "$tmp/libloc/$packaging"
 reject "$tmp/manifest" "$version"
 echo "Retained libloc source evidence: valid source accepted, invalid evidence rejected"
+
+# Offline full-inventory verification: simulate an epoch and a native Debian
+# package, plus libloc. No network, root, or real dependency downloads.
+mkdir "$tmp/collection"
+deb="$tmp/collection/sample=1:2.0-1"
+loc="$tmp/collection/libloc=$version"
+mkdir "$deb" "$loc"
+printf 'sample package\n' > "$deb/sample_2.0.orig.tar.gz"
+printf 'Debian patch\n' > "$deb/sample_2.0-1.debian.tar.xz"
+printf 'upstream source\n' > "$loc/$original"
+printf 'packaging\n' > "$loc/$packaging"
+make_descriptor() (
+    cd "$1"
+    package=$2
+    ver=$3
+    descriptor=$4
+    shift 4
+    {
+        printf 'Source: %s\nVersion: %s\nChecksums-Sha256:\n' "$package" "$ver"
+        for file in "$@"; do
+            hash=$(sha256sum "$file" | cut -d ' ' -f1)
+            printf ' %s %s %s\n' "$hash" "$(wc -c < "$file")" "$file"
+        done
+        printf 'Files:\n'
+    } > "$descriptor"
+    sha256sum -- * > "$tmp/fixture-hashes"
+    cp "$tmp/fixture-hashes" SHA256SUMS
+)
+make_descriptor "$deb" sample 1:2.0-1 sample_2.0-1.dsc sample_2.0.orig.tar.gz sample_2.0-1.debian.tar.xz
+make_descriptor "$loc" libloc "$version" "$dsc" "$original" "$packaging"
+cp "$loc/SHA256SUMS" "$tmp/image-libloc-manifest"
+printf 'sample\t1:2.0-1\tsample\t1:2.0-1\tamd64\nsample-dev\t1:2.0-1\tsample\t1:2.0-1\tamd64\nlibloc1\t%s\tlibloc\t%s\tamd64\n' "$version" "$version" > "$tmp/packages.tsv"
+verify_collection() {
+    sh "$source_audit" verify "$tmp/collection" "$tmp/packages.tsv" "$tmp/image-libloc-manifest"
+}
+reject_collection() {
+    if verify_collection; then
+        echo 'Invalid source collection accepted' >&2
+        exit 1
+    fi
+}
+verify_collection
+cp "$deb/SHA256SUMS" "$tmp/deb-hashes"
+# Merely regenerating hashes cannot disguise a changed payload.
+printf 'tampered\n' >> "$deb/sample_2.0.orig.tar.gz"
+(cd "$deb" && sha256sum -- *.dsc *.tar.* > "$tmp/fixture-hashes" && cp "$tmp/fixture-hashes" SHA256SUMS)
+reject_collection
+printf 'sample package\n' > "$deb/sample_2.0.orig.tar.gz"
+cp "$tmp/deb-hashes" "$deb/SHA256SUMS"
+verify_collection
+# Missing files, extras, symlinks, altered source metadata and an incomplete
+# inventory pair all fail even if other source packages remain available.
+mv "$deb/sample_2.0.orig.tar.gz" "$tmp/moved-source"
+reject_collection
+ln -s "$tmp/moved-source" "$deb/sample_2.0.orig.tar.gz"
+reject_collection
+rm "$deb/sample_2.0.orig.tar.gz"
+mv "$tmp/moved-source" "$deb/sample_2.0.orig.tar.gz"
+touch "$deb/.unexpected"
+reject_collection
+rm "$deb/.unexpected"
+sed 's/Version: 1:2.0-1/Version: 1:2.0-2/' "$deb/sample_2.0-1.dsc" > "$tmp/wrong-dsc"
+cp "$deb/sample_2.0-1.dsc" "$tmp/right-dsc"
+cp "$tmp/wrong-dsc" "$deb/sample_2.0-1.dsc"
+(cd "$deb" && sha256sum -- *.dsc *.tar.* > "$tmp/fixture-hashes" && cp "$tmp/fixture-hashes" SHA256SUMS)
+reject_collection
+cp "$tmp/right-dsc" "$deb/sample_2.0-1.dsc"
+cp "$tmp/deb-hashes" "$deb/SHA256SUMS"
+cp "$tmp/packages.tsv" "$tmp/original-inventory"
+printf 'missing\t1\tmissing\t1\tamd64\n' >> "$tmp/packages.tsv"
+reject_collection
+cp "$tmp/original-inventory" "$tmp/packages.tsv"
+# A new self-consistent source package is still not the image's libloc source.
+printf 'different upstream\n' > "$loc/$original"
+rm "$loc/SHA256SUMS"
+make_descriptor "$loc" libloc "$version" "$dsc" "$original" "$packaging"
+reject_collection
+printf 'upstream source\n' > "$loc/$original"
+rm "$loc/SHA256SUMS"
+make_descriptor "$loc" libloc "$version" "$dsc" "$original" "$packaging"
+verify_collection
+echo 'Offline dependency source collection verification: OK'

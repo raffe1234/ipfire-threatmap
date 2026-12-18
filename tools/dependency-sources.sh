@@ -1,7 +1,8 @@
 #!/bin/sh
 # SPDX-FileCopyrightText: 2026 raffe1234
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Run as root only inside a disposable ThreatMap image container.
+# Online check/download: run as root only inside a disposable image container.
+# Offline verify modes run as an ordinary user on the build host.
 # Checks/downloads exact Debian-format sources from signed APT repositories
 # and a verified retained local libloc source package mounted at /libloc-source.
 # No source lookup or download occurs during normal application execution.
@@ -28,6 +29,79 @@ verify_libloc_source() (
     grep -Fx "Version: $version" "$dir/$dsc" >/dev/null || return 1
     cd "$dir" && sha256sum -c "$manifest" >&2
 )
+# Offline completeness and integrity check, against the preserved candidate
+# inventory. APT authenticity is established at download time, not by this
+# check. Require the exact files listed by each .dsc, including their hashes.
+verify_source_package() (
+    dir=$1
+    name=$2
+    version=$3
+    cd "$dir" || return 1
+    [ -s SHA256SUMS ] || return 1
+    # Reject symlinks, extra files and extra descriptors; accept only ordinary
+    # source-package filenames. A source version may include a Debian epoch.
+    set -- *.dsc
+    [ "$#" -eq 1 ] && [ -f "$1" ] && [ ! -L "$1" ] || return 1
+    dsc=$1
+    printf '%s\n' "$dsc" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9.+~_-]*\.dsc$' || return 1
+    grep -Fx "Source: $name" "$dsc" >/dev/null || return 1
+    grep -Fx "Version: $version" "$dsc" >/dev/null || return 1
+    awk '
+        /^Checksums-Sha256:$/ { section=1; next }
+        /^[^ ]/ { section=0 }
+        section && /^ / {
+            if (NF!=3 || length($1)!=64 || $1 !~ /^[0-9a-f]+$/ ||
+                $2 !~ /^[0-9]+$/ || $3 !~ /^[A-Za-z0-9][A-Za-z0-9.+~_-]*$/ ||
+                seen[$3]++ || $3 ~ /\.dsc$/ || $3=="SHA256SUMS") exit 1
+            print $1 "  " $3; n++
+        }
+        END {if (!n) exit 1}
+    ' "$dsc" > "$tmp/payload" || return 1
+    { cat "$tmp/payload"; sha256sum -- "$dsc"; } | LC_ALL=C sort > "$tmp/expected"
+    LC_ALL=C sort SHA256SUMS > "$tmp/recorded"
+    cmp -s "$tmp/expected" "$tmp/recorded" || return 1
+    # Compare directory members to the expected descriptor, payload and manifest.
+    for f in .[!.]* ..?* *; do
+        [ -e "$f" ] || [ -L "$f" ] || continue
+        [ -f "$f" ] && [ ! -L "$f" ] || return 1
+        printf '%s\n' "$f"
+    done > "$tmp/entries"
+    LC_ALL=C sort "$tmp/entries" > "$tmp/actual"
+    { cut -c67- "$tmp/expected"; printf '%s\n' SHA256SUMS; } | LC_ALL=C sort > "$tmp/names"
+    cmp -s "$tmp/names" "$tmp/actual" || return 1
+    # Check every expected file before hashing.
+    while read -r hash file; do
+        [ -f "$file" ] && [ ! -L "$file" ] || return 1
+    done < "$tmp/expected"
+    sha256sum -c "$tmp/expected" >&2
+)
+if [ "${1:-}" = verify ]; then
+    [ "$#" -eq 4 ] || { echo "Usage: dependency-sources.sh verify SOURCE_DIRECTORY PACKAGES.tsv LIBLOC_MANIFEST" >&2; exit 2; }
+    [ -d "$2" ] && [ -s "$3" ] && [ -s "$4" ] || exit 2
+    tmp=$(mktemp -d)
+    trap 'rm -rf "$tmp"' EXIT HUP INT TERM
+    # Require valid inventory rows before using them to construct paths.
+    awk -F '\t' 'NF!=5 || $3 !~ /^[a-z0-9][a-z0-9+.-]*$/ ||
+        $4 !~ /^[0-9][a-zA-Z0-9.+:~_-]*$/ {exit 1}
+        {print $3 "\t" $4}' "$3" > "$tmp/inventory" || exit 1
+    LC_ALL=C sort -u "$tmp/inventory" > "$tmp/pairs"
+    [ -s "$tmp/pairs" ] || exit 1
+    tab=$(printf '\t')
+    printf 'source_package\tsource_version\tstatus\n'
+    failed=0
+    while IFS="$tab" read -r name version; do
+        dir="$2/$name=$version"
+        if [ -d "$dir" ] && [ ! -L "$dir" ] &&
+            verify_source_package "$dir" "$name" "$version" &&
+            { [ "$name" != libloc ] || verify_libloc_source "$dir" "$4" "$version"; }; then
+            printf '%s\t%s\tverified\n' "$name" "$version"
+        else
+            printf '%s\t%s\tinvalid-or-missing\n' "$name" "$version"
+            failed=1
+        fi
+    done < "$tmp/pairs"
+    exit "$failed"
+fi
 if [ "${1:-}" = verify-libloc ]; then
     [ "$#" -eq 4 ] || exit 2
     verify_libloc_source "$2" "$3" "$4"

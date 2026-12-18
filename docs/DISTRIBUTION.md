@@ -94,6 +94,48 @@ This disposable container changes its own APT source configuration, requests aut
 
 For Go, preserve the matching version's upstream source archive and verified release checksum (see https://go.dev/dl/); compare with the recorded toolchain in `licenses/go/build.txt`. Review the build-stage package inventory for necessary build inputs, including patches and compiler/linker materials, and confirm any copyleft requirements and replacement/relinking rights. Keep these records with the exact distributed image/manifest, not only a transient CI run. The project archive and APT inventories alone do not satisfy all third-party requirements. See [LICENSES.md](LICENSES.md) for asset provenance and unresolved rights questions.
 
+## 012j.3: review and offline preservation
+
+See [SECURITY-REVIEW.md](SECURITY-REVIEW.md) for all 99 distinct findings from
+the green 012j.2-fix1 native run, including residual risks. This maintenance
+patch does not change application behavior or the runtime patch identifier;
+the existing tested 012j.2 image need not be redeployed just to collect sources.
+A subsequent actual release candidate needs fresh evidence and its own review.
+
+Store the exact image's inventory and libloc source manifest with the source
+collection. Download to a fresh directory on a Linux build host with
+sufficient free space (Debian version strings may contain colons, which
+some SMB clients disallow in path components). Preserve the collector's
+exit status and report. After collecting, verify offline with:
+
+```sh
+sh tools/dependency-sources.sh verify /path/to/collected-sources /path/to/packages.tsv /path/to/libloc-source-SHA256SUMS
+```
+
+This checks each distinct inventoried source package and version, requires
+exactly one matching descriptor and all its SHA-256 payload files, verifies
+the per-package manifest against the descriptor and file contents, and compares
+libloc against the image's independent manifest. It fails on missing,
+inconsistent, altered, unexpected files within a required package directory,
+or incomplete packages. It checks only the inventoried pairs, not unrelated
+directories. It does not authenticate a self-consistent replaced Debian
+package: that provenance comes from authenticated APT indexes and trusted
+retention of the original evidence. Retain the report, inventory, original
+CI ZIPs, image identity, exact source collection and Go archive together
+outside the repository; hash the final archive before copying/backing it up.
+
+For the reviewed candidate, the recorded Go version is 1.26.12 on both
+architectures. The [official Go downloads page](https://go.dev/dl/) lists
+`go1.26.12.src.tar.gz` with SHA-256
+`7ba849c2d7d0c485c79be44670a3693106e6c16adb373d8d50f92f5bd1003c01`.
+Retrieve and verify the actual archive; the checksum alone is not the source.
+The same native CI run has 57 distinct runtime source/version pairs on both
+architectures (56 Debian, one retained libloc). Compare candidate inventories
+before sharing a source collection across architectures. This runtime-source
+collection does not include every build-stage dependency or satisfy all
+corresponding-source, notices, provenance or other license obligations by
+itself.
+
 ## Next distribution step (separate decision)
 
 Before any public image:

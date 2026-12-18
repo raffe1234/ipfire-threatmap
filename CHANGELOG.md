@@ -1,5 +1,11 @@
 # Changelog
 
+## Patch 012j.3 — Review dependency security and verify retained sources
+
+- Record the 012j.2-fix1 native CI scan baseline and triage all 99 distinct vulnerability IDs against installed packages and application use, including residual native-library and stored-data risks. Keep all scanner findings visible and public release gated.
+- Add an offline verifier for the exact runtime source-package inventory: require each descriptor and its complete hashed payload, and match retained libloc bytes to the image manifest. Test valid, incomplete, altered and mismatched collections.
+- Document candidate-specific source retention and remaining publication checks. No application behavior, runtime dependencies, patch identifier or database changes.
+
 ## Patch 012j.2 — Build libloc from pinned upstream source
 
 - Build the verified libloc 0.9.20 release with its upstream Debian packaging and a distinct local rebuild revision. Install the same native shared-library package in both stages; retain its public GeoIP verification key and existing dynamic linking.
