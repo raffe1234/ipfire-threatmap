@@ -12,6 +12,14 @@ package main
 static int bind_text(sqlite3_stmt *s, int i, const char *v) {
  return sqlite3_bind_text(s, i, v, -1, SQLITE_TRANSIENT);
 }
+static int harden_history_db(sqlite3 *db) {
+ int rc = sqlite3_db_config(db, SQLITE_DBCONFIG_DEFENSIVE, 1, NULL);
+ if (rc != SQLITE_OK) return rc;
+ rc = sqlite3_db_config(db, SQLITE_DBCONFIG_TRUSTED_SCHEMA, 0, NULL);
+ if (rc != SQLITE_OK) return rc;
+ sqlite3_limit(db, SQLITE_LIMIT_ATTACHED, 0);
+ return SQLITE_OK;
+}
 */
 import "C"
 
@@ -138,6 +146,11 @@ func openHistoryDB(c historyConfig) (historyDB, error) {
 		return nil, err
 	}
 	fail := func(err error) (historyDB, error) { d.close(); return nil, err }
+	// Apply connection-local safety settings before reading any existing schema
+	// or running a migration. History never needs attached databases.
+	if rc := C.harden_history_db(d.db); rc != C.SQLITE_OK {
+		return fail(fmt.Errorf("SQLite: could not harden history connection (code %d)", rc))
+	}
 	C.sqlite3_busy_timeout(d.db, 250)
 	var version int64
 	if err := d.query("PRAGMA user_version", func(s *C.sqlite3_stmt) error { version = colInt(s, 0); return nil }); err != nil {
@@ -193,7 +206,7 @@ func openHistoryDB(c historyConfig) (historyDB, error) {
 	if maxPages > 65536 {
 		return fail(fmt.Errorf("history database exceeds 256 MiB ceiling"))
 	}
-	if err := d.exec("PRAGMA synchronous=FULL; PRAGMA wal_autocheckpoint=256; PRAGMA journal_size_limit=4194304; PRAGMA trusted_schema=OFF; PRAGMA secure_delete=ON;"); err != nil {
+	if err := d.exec("PRAGMA synchronous=FULL; PRAGMA wal_autocheckpoint=256; PRAGMA journal_size_limit=4194304; PRAGMA secure_delete=ON;"); err != nil {
 		return fail(err)
 	}
 	if version < 2 {

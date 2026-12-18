@@ -1,5 +1,11 @@
 # Changelog
 
+## Patch 012j.1 — Package security updates and history hardening
+
+- Refresh installed Debian base packages in both build and runtime stages; retain signed stable/security sources and exact native library version checks.
+- Apply SQLite defensive mode, disable trusted schemas before the first query and disallow attached databases on each history connection. Preserve existing schema, retention and Live/Demo separation.
+- Record libloc binary package index metadata and hashes, check build/runtime library hash agreement in native CI, and distinguish scanner records, unique findings and reported fixes. Exact libloc corresponding source and remaining material findings still require release review.
+
 ## Patch 012j — Native distribution test builds
 
 - Test Linux amd64 and arm64 on native CI runners using shared immutable base references. Preserve existing full receiver, history, signed GeoIP and source archive checks.

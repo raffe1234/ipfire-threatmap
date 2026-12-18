@@ -68,6 +68,45 @@ func TestHistoryConfig(t *testing.T) {
 		t.Fatal("accepted invalid bool")
 	}
 }
+func TestHistoryConnectionHardening(t *testing.T) {
+	for _, demo := range []bool{false, true} {
+		c := testHistCfg(t)
+		c.demo = demo
+		t.Run(c.mode(), func(t *testing.T) {
+			check := func(d *sqliteHistory) {
+				t.Helper()
+				// Check the connection's effective trusted-schema setting through SQL.
+				if err := d.exec("CREATE TEMP TABLE schema_guard(value INTEGER NOT NULL CHECK(value=0)); INSERT INTO schema_guard SELECT trusted_schema FROM pragma_trusted_schema; DROP TABLE schema_guard;"); err != nil {
+					t.Fatalf("trusted schema must be disabled: %v", err)
+				}
+				// Defensive mode rejects writes to the schema even if requested.
+				if err := d.exec("PRAGMA writable_schema=ON; UPDATE sqlite_schema SET sql=sql WHERE name='events'"); err == nil {
+					t.Fatal("defensive mode allowed a schema write")
+				}
+				if err := d.exec("PRAGMA writable_schema=OFF"); err != nil {
+					t.Fatal(err)
+				}
+				if err := d.exec("ATTACH DATABASE ':memory:' AS unexpected"); err == nil {
+					t.Fatal("history allowed an attached database")
+				}
+			}
+			d := testDB(t, c)
+			check(d)
+			now := time.Now().UTC().Truncate(time.Second)
+			mustWrite(t, d, []event{histEvent(now)}, now)
+			if err := d.close(); err != nil {
+				t.Fatal(err)
+			}
+			d = testDB(t, c)
+			defer d.close()
+			check(d)
+			if r := mustReport(t, d, now, "1h"); r.Stored != 1 || r.Total != 1 {
+				t.Fatal(r)
+			}
+		})
+	}
+}
+
 func TestHistoryPersistencePeriodsAndRetention(t *testing.T) {
 	c := testHistCfg(t)
 	d := testDB(t, c)

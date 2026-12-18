@@ -406,3 +406,7 @@ Docker builds retain the Go toolchain notices and installed runtime package inve
 ## 012j — native distribution tests
 
 CI uses native Linux amd64 and arm64 runners and common immutable base image indexes. The runtime remains a single non-root container with no new operational dependencies or background work. Build-stage and runtime package inventories, normalized project source, build references and file checksums are recorded under /usr/share/threatmap. Review per-platform scanning and exact dependency source availability reports before considering publication. See [DISTRIBUTION.md](DISTRIBUTION.md).
+
+## 012j.1 — package updates and history connection hardening
+
+Build and runtime stages upgrade already installed base packages using the configured signed Debian stable/security repositories before installing the required libraries. Local builds may reuse APT layers; refresh the cache for a new security review without changing the configured distribution. The history connection enables SQLite defensive mode, disables trusted schemas and limits attached databases to zero before any query, including on reopen. An existing database needs no migration for these settings. Run the normal race-enabled Go suites and native CI; do not treat a clean scanner result as proof of security. See [DISTRIBUTION.md](DISTRIBUTION.md) for the 012j baseline and follow-up evidence.

@@ -6,7 +6,10 @@ FROM ${GO_BASE_IMAGE} AS build
 WORKDIR /src
 # Debian stable currently ships libloc 0.9.18, which has a known lookup bug.
 # Use IPFire's signed package repository (see https://www.ipfire.org/location/install).
-RUN apt-get update -o APT::Update::Error-Mode=any && apt-get install -y --no-install-recommends ca-certificates curl gnupg xz-utils \
+# Refresh installed base packages as well as requested dependencies. Stay on
+# the configured signed Debian stable/security repositories.
+RUN apt-get update -o APT::Update::Error-Mode=any && apt-get upgrade -y --with-new-pkgs --no-remove --no-install-recommends \
+    && apt-get install -y --no-install-recommends ca-certificates curl gnupg xz-utils \
     && curl --fail --location --retry 3 --max-time 120 \
        https://repo.ipfire.org/debian/libloc/master/E4D20FA6FAA108D54ABDFC6541836ADF9D5E2AD9.asc \
        -o /usr/share/keyrings/libloc.asc \
@@ -26,6 +29,10 @@ RUN apt-get update -o APT::Update::Error-Mode=any && apt-get install -y --no-ins
     && printf 'libsqlite3-0=%s\n' "$(dpkg-query -W -f='${Version}' libsqlite3-0)" > /sqlite-runtime-package \
     && test "$(dpkg-query -W -f='${Version}' libsqlite3-dev)" = "$(dpkg-query -W -f='${Version}' libsqlite3-0)" \
     && location --version \
+    && for spec in "libloc-dev=$version" "location=$(dpkg-query -W -f='${Version}' location)" "$(cat /libloc-runtime-package)"; do \
+         printf '\n=== %s ===\n' "$spec"; \
+         apt-cache policy "${spec%%=*}" && apt-cache show "$spec" || exit 1; \
+       done > /libloc-build-metadata.txt \
     && rm -rf /var/lib/apt/lists/*
 COPY go.mod *.go ./
 COPY web/country-flags.svg web/credits.html web/setup.html web/about.html web/situationroom.html web/situationroom.js web/situationroom.css web/index.html web/dashboard.js web/demo-controls.html web/demo-controls.js web/world-data.js web/map.js web/live.js web/stats.js web/history.js web/ips.js web/blocklists.js web/dns.js web/activity.js web/overview.js web/settings.html web/preferences.js web/settings.js web/theme.css ./web/
@@ -65,18 +72,23 @@ LABEL io.github.raffe1234.ipfire-threatmap.license="AGPL-3.0-or-later" \
       org.opencontainers.image.source="https://github.com/raffe1234/ipfire-threatmap" \
       org.opencontainers.image.revision="$SOURCE_REVISION"
 COPY --from=build /sqlite-runtime-package /sqlite-runtime-package
-RUN apt-get update -o APT::Update::Error-Mode=any && apt-get install -y --no-install-recommends ca-certificates xz-utils "$(cat /sqlite-runtime-package)" && rm -rf /var/lib/apt/lists/*
+RUN apt-get update -o APT::Update::Error-Mode=any && apt-get upgrade -y --with-new-pkgs --no-remove --no-install-recommends \
+    && apt-get install -y --no-install-recommends ca-certificates xz-utils "$(cat /sqlite-runtime-package)" && rm -rf /var/lib/apt/lists/*
 COPY --from=build /usr/share/keyrings/libloc.asc /usr/share/keyrings/libloc.asc
 COPY --from=build /etc/apt/sources.list.d/libloc.list /etc/apt/sources.list.d/libloc.list
 COPY --from=build /libloc-runtime-package /libloc-runtime-package
 RUN apt-get update -o APT::Update::Error-Mode=any && apt-get install -y --no-install-recommends "$(cat /libloc-runtime-package)" \
     && test "$(cat /sqlite-runtime-package)" = "libsqlite3-0=$(dpkg-query -W -f='${Version}' libsqlite3-0)" \
+    && mkdir -p /usr/share/threatmap \
+    && spec="$(cat /libloc-runtime-package)" \
+    && (printf '=== %s ===\n' "$spec" && apt-cache policy "${spec%%=*}" && apt-cache show "$spec") > /usr/share/threatmap/libloc-runtime-metadata.txt \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=build /threatmap /threatmap
 COPY --from=build /threatmap-source.tar.gz /usr/share/threatmap/source.tar.gz
 COPY --from=build /src/LICENSE /usr/share/threatmap/LICENSE
 COPY --from=build /go-notices/ /usr/share/threatmap/licenses/go/
 COPY --from=build /build-packages.tsv /usr/share/threatmap/build-packages.tsv
+COPY --from=build /libloc-build-metadata.txt /usr/share/threatmap/libloc-build-metadata.txt
 # Binary package, version, source package, source version, architecture (TSV).
 RUN dpkg-query -W -f='${db:Status-Status}\t${binary:Package}\t${Version}\t${source:Package}\t${source:Version}\t${Architecture}\n' \
     | awk -F '\t' '$1 == "installed" {sub(/^[^\t]*\t/, ""); print}' \
@@ -87,7 +99,8 @@ RUN (test "$SOURCE_REVISION" = unknown || printf '%s\n' "$SOURCE_REVISION" | gre
     && printf 'source_revision\t%s\ngo_base\t%s\nruntime_base\t%s\nplatform\tlinux/%s\n' \
        "$SOURCE_REVISION" "$GO_BASE_IMAGE" "$RUNTIME_BASE_IMAGE" "$(dpkg --print-architecture)" > /usr/share/threatmap/build-info.tsv \
     && cd /usr/share/threatmap \
-    && sha256sum source.tar.gz LICENSE build-info.tsv build-packages.tsv packages.tsv licenses/go/build.txt /threatmap > SHA256SUMS
+    && sha256sum source.tar.gz LICENSE build-info.tsv build-packages.tsv packages.tsv licenses/go/build.txt \
+       libloc-build-metadata.txt libloc-runtime-metadata.txt /threatmap > SHA256SUMS
 COPY --from=build /var/lib/location/signing-key.pem /var/lib/location/signing-key.pem
 RUN mkdir -p /data /history /demo-history && chown 65532:65532 /data /history /demo-history && chmod 0700 /data /history /demo-history
 USER 65532:65532
