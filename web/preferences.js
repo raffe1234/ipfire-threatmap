@@ -3,14 +3,15 @@
 (function () {
   'use strict';
   const themes=['dark','light','system'], rows=['1','3','5','10','25','50','100'], periods=['1h','24h','7d','30d'], statisticsIntervals=['15','30','60','300','900','2700','7200','21600','43200','86400'];
+  const validWallboardLabel=value=>typeof value==='string'&&value.length<=10&&value===value.trim()&&/^[\p{L}\p{N}][\p{L}\p{M}\p{N} ._-]*$/u.test(value);
   // Retain the 009/010 keys as the compatibility schema. New keys are versioned.
   function preferences(storage, countries) {
     const validSource=s=>['live','demo','room-live','room-demo'].includes(s);
     const key=(source,field)=>{
-      if(field==='theme'&&source==='general')return 'ipfire-threatmap.v1.theme';
+      if(source==='general'&&['theme','wallboardLabel'].includes(field))return 'ipfire-threatmap.v1.'+field;
       if(!validSource(source))throw Error('Invalid preference source');
       if(source.startsWith('room-')){
-        if(!['destination','animate','activityPeriod','rateUnit','showLogo','thermalDuration','markerDuration','briefingInterval','dayNight','feel'].includes(field))throw Error('Invalid Situation Room preference');
+        if(!['destination','animate','activityPeriod','rateUnit','thermalDuration','markerDuration','briefingInterval','dayNight','feel'].includes(field))throw Error('Invalid Situation Room preference');
         return 'ipfire-threatmap.v1.'+source+'.'+field;
       }
       const demo=source==='demo';
@@ -21,6 +22,7 @@
     };
     function valid(field,value){
       if(field==='theme')return themes.includes(value);
+      if(field==='wallboardLabel')return validWallboardLabel(value);
       if(field==='overviewExpanded')return /^(?:[0-9]|1[0-5])$/.test(value);
       if(field==='rows')return rows.includes(value);
       if(field==='period')return periods.includes(value);
@@ -32,13 +34,13 @@
       if(field==='briefingInterval')return ['0','10','20','30','60'].includes(value);
       if(field==='markerDuration')return ['15','30','60','300','900','1800','3600'].includes(value);
       if(field==='thermalDuration')return ['0','60','300','900','1800','3600'].includes(value);
-      if(field==='animate'||field==='showLogo')return value==='true'||value==='false';
+      if(field==='animate')return value==='true'||value==='false';
       return field==='destination'&&(value===''||countries.has(value));
     }
     function read(source,field,fallback){const k=key(source,field);try{const v=storage.getItem(k);return valid(field,v)?v:fallback;}catch{return fallback;}}
     function write(source,field,value){const k=key(source,field);if(!valid(field,value))return false;try{storage.setItem(k,value);return true;}catch{return false;}}
-    function reset(source){const fields=source==='general'?['theme']:source.startsWith('room-')?['destination','animate','activityPeriod','rateUnit','showLogo','thermalDuration','markerDuration','briefingInterval','dayNight','feel']:['destination','animate','rows','period','activityPeriod','rateUnit','statisticsInterval','overviewExpanded'];let ok=true;for(const field of fields){const k=key(source,field);try{storage.removeItem(k);}catch{ok=false;}}return ok;}
-    return {read,write,reset};
+    function reset(source){const fields=source==='general'?['theme','wallboardLabel']:source.startsWith('room-')?['destination','animate','activityPeriod','rateUnit','thermalDuration','markerDuration','briefingInterval','dayNight','feel']:['destination','animate','rows','period','activityPeriod','rateUnit','statisticsInterval','overviewExpanded'];let ok=true;for(const field of fields){const k=key(source,field);try{storage.removeItem(k);}catch{ok=false;}}return ok;}
+    return {read,write,reset,validWallboardLabel};
   }
   if(typeof module!=='undefined'&&module.exports){module.exports={preferences,themes,rows,periods,statisticsIntervals};return;}
   // Theme is loaded before the body, even if storage is denied.

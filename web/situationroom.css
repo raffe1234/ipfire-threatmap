@@ -31,10 +31,6 @@
 
 .coverage-list>div{display:grid;grid-template-columns:1fr auto;gap:.1rem .25rem;margin:.5rem 0}.coverage-list meter{grid-column:1/-1;width:100%;height:.65rem;accent-color:var(--accent)}.coverage-list span{font-variant-numeric:tabular-nums;color:var(--text)}.coverage-list [hidden]{display:none}
 
-/* Unmodified IPFire wordmark; 24px minimum and 36px clear space. */
-.brand-name.with-logo{padding:0 1rem 0 0}.brand-name img:not([hidden]){display:block;width:85.56px;height:24px;box-sizing:content-box;padding:36px;background:var(--bg)}
-@media (min-width:1251px) and (min-aspect-ratio:4/3){.wall-header:has(.with-logo)~.wall-main .map-canvas{width:min(100%,calc(max(14rem,100vh - 40rem)*2))}.wall-header:has(.with-logo)~.wall-main .map-panel:fullscreen .map-canvas{width:min(100%,150vh)}}
-
 /* Command Center wow foundation: local, static visual tokens; no filters. */
 :root[data-view=situationroom]{--instrument-edge:#416c86;--instrument-light:#72b6d6;--instrument-dark:#081927;--heat-new:#9d4c50;--heat-mid:#794653;--heat-old:#4a4057}
 .wall-header,.metric,.flow,.ocean,.map-panel{position:relative;box-shadow:inset 0 1px 0 #92c6e217,inset 0 -1px 0 #0005}
@@ -72,7 +68,7 @@
 #map-motion-layer .event-arc{stroke-width:2.1}
 .room-origin .glyph-outline{stroke-width:1.6}
 [data-density="High Activity"] .glyph-halo,[data-density="High Activity"] #map-motion-layer .event-glow{display:none}
-@media (min-width:1251px) and (min-aspect-ratio:4/3){.map-canvas{width:min(100%,calc(max(14rem,100vh - 39rem)*2))}.wall-header:has(.with-logo)~.wall-main .map-canvas{width:min(100%,calc(max(14rem,100vh - 42rem)*2))}}
+@media (min-width:1251px) and (min-aspect-ratio:4/3){.map-canvas{width:min(100%,calc(max(14rem,100vh - 39rem)*2))}}
 @media(max-width:600px){.ocean-labels{font-size:13px;letter-spacing:1px}.thermal-key{align-items:flex-start}}
 
 /* Bounded local instruments; no new animation loops or external assets. */
@@ -119,7 +115,6 @@
 .briefing-headsup small{display:block;color:#a9c5d2;font-size:.78rem;margin-top:.3rem}
 [data-source=demo] .briefing-headsup>span::before{content:"DEMO · "}
 .map-panel:has(.briefing-headsup:not([hidden])){z-index:2}
-@media(min-width:1251px) and (min-aspect-ratio:4/3){.wall-header:has(.with-logo)~.wall-main .wall-rankings .port-constellation{max-height:8.1rem}}
 
 /* Compact 16:9 wallboard. Fit both SVG layers to the actual remaining area,
    not a fixed viewport subtraction. Keep the 2:1 projection unchanged. */
@@ -139,7 +134,7 @@
   .wall-side{min-height:0;gap:.35rem}.wall-side section{min-height:0}.wall-observation .source-status{flex:1.1}
   .map-panel{min-height:0;justify-content:flex-start;padding:.35rem .5rem}
   .map-stage{flex:1;min-height:0;display:grid;place-items:center;container-type:size}
-  .map-panel:not(:fullscreen) .map-stage .map-canvas,.wall-header:has(.with-logo)~.wall-main .map-panel:not(:fullscreen) .map-stage .map-canvas{width:min(100%,200cqh);margin:0}
+  .map-panel:not(:fullscreen) .map-stage .map-canvas{width:min(100%,200cqh);margin:0}
   .map-key{position:absolute;bottom:.4rem;left:.5rem;right:.5rem;z-index:1;background:#071522e8;padding:.15rem .3rem;border-radius:.2rem;pointer-events:none}
   .map-key .map-legend{justify-content:center}.map-key .thermal-key{justify-content:center;display:inline-flex}.map-key .marker-key{display:inline;margin-left:.5rem}.map-key{text-align:center}
   .map-panel.zoomed .map-key,.map-panel:fullscreen .map-key{position:static;background:none;padding:.2rem 0;pointer-events:auto}
@@ -150,7 +145,7 @@
 .clock{grid-template-rows:auto auto 1em}
 /* At shorter desktop sizes, allow vertical scrolling rather than a tiny map. */
 @media (min-width:1251px) and (max-height:849px) and (min-aspect-ratio:4/3){
-  .map-panel:not(:fullscreen) .map-stage .map-canvas,.wall-header:has(.with-logo)~.wall-main .map-panel:not(:fullscreen) .map-stage .map-canvas{width:100%}
+  .map-panel:not(:fullscreen) .map-stage .map-canvas{width:100%}
 }
 
 /* 010d.1.2: protection record mix and concise, readable recent feeds. */
@@ -244,7 +239,7 @@
 }
 @media (min-width:1251px) and (min-height:850px) and (min-aspect-ratio:4/3){
  :root[data-view=situationroom][data-feel=security-operations]{font-size:clamp(12px,min(.80vw,1.45vh),26px)}
- [data-feel=security-operations] .map-panel:not(:fullscreen) .map-stage .map-canvas,[data-feel=security-operations] .wall-header:has(.with-logo)~.wall-main .map-panel:not(:fullscreen) .map-stage .map-canvas{width:min(100%,200cqh);margin:0}
+ [data-feel=security-operations] .map-panel:not(:fullscreen) .map-stage .map-canvas{width:min(100%,200cqh);margin:0}
 }
 
 .ops-product{font-size:1.25rem;font-weight:400;color:var(--text);white-space:nowrap}
@@ -348,7 +343,6 @@
 [data-feel=sentinel] .wall-header::before,[data-feel=sentinel] .wall-header::after{display:none}
 [data-feel=sentinel] .wall-brand{gap:.45rem;flex-wrap:wrap;margin-right:0}
 [data-feel=sentinel] .brand-name{border:0;padding:0;font-size:1.75rem}
-[data-feel=sentinel] .brand-name.with-logo{padding:0}
 [data-feel=sentinel] .ops-product{font-size:1.49rem;font-weight:650}
 [data-feel=sentinel] .wall-brand h1{font-size:1.82rem;color:#6af4ff;letter-spacing:.015em;text-shadow:0 0 12px #42caff66}
 [data-feel=sentinel] .sentinel-tagline{order:0;flex:1;align-self:center;text-align:center;letter-spacing:.22em;text-transform:uppercase;font-size:.81rem;color:#e3f7ff;min-width:9rem}
@@ -521,8 +515,8 @@
  [data-feel=sentinel] .countries,[data-feel=sentinel] .ports{flex:1}
  [data-feel=sentinel] #country-constellation{flex:1 1 0;height:0;min-height:9rem;max-height:17rem}
  [data-feel=sentinel] .map-panel:not(:fullscreen) .map-stage{container-type:size;min-height:20rem}
- [data-feel=sentinel] .map-panel:not(:fullscreen) .map-stage .map-canvas,[data-feel=sentinel] .wall-header:has(.with-logo)~.wall-main .map-panel:not(:fullscreen) .map-stage .map-canvas{width:min(100%,200cqh)}
- [data-feel=sentinel] .map-panel.globe-mode:not(:fullscreen) .map-stage .map-canvas,[data-feel=sentinel] .wall-header:has(.with-logo)~.wall-main .map-panel.globe-mode:not(:fullscreen) .map-stage .map-canvas{width:min(100%,100cqh)}
+ [data-feel=sentinel] .map-panel:not(:fullscreen) .map-stage .map-canvas{width:min(100%,200cqh)}
+ [data-feel=sentinel] .map-panel.globe-mode:not(:fullscreen) .map-stage .map-canvas{width:min(100%,100cqh)}
  [data-feel=sentinel] .sentinel-bottom .activity-mix .ops-donut{width:min(100%,7.5rem)}
  [data-feel=sentinel] .sentinel-bottom .ops-spectrum{display:flex;flex-direction:column;justify-content:center}
  [data-feel=sentinel] .sentinel-bottom .ops-spectrum h3{margin-bottom:auto}
@@ -542,16 +536,6 @@
  [data-feel=sentinel] .metric-values span{white-space:normal}
  [data-feel=sentinel] .map-panel .observation-clock{width:85%}
  [data-feel=sentinel] .map-details>div{position:fixed;left:5vw;right:5vw;top:15vh;width:90vw;max-height:65vh}
-}
-/* The official wordmark keeps its required clear space. Recover the vertical
-   room in the instruments rather than shrinking or cropping the logo. */
-@media (min-width:1251px) and (min-aspect-ratio:4/3) and (max-height:1200px){
- [data-feel=sentinel] .wall-header:has(.with-logo)~.wall-main .ocean,[data-feel=sentinel] .wall-header:has(.with-logo)~.wall-main .activity-cards{padding-top:.39rem;padding-bottom:.39rem}
- [data-feel=sentinel] .wall-header:has(.with-logo)~.wall-main .ops-trend svg{max-height:6rem}
- [data-feel=sentinel] .wall-header:has(.with-logo)~.wall-main .ports .port-constellation{max-height:10.4rem}
- [data-feel=sentinel] .wall-header:has(.with-logo)~.wall-main .sentinel-bottom>.ocean{padding-top:.12rem;padding-bottom:.12rem}
- [data-feel=sentinel] .wall-header:has(.with-logo)~.wall-main .ops-cells{height:3.4rem}
- [data-feel=sentinel] .wall-header:has(.with-logo)~.wall-main .activity-mix .ops-donut{width:min(100%,7rem)}
 }
 
 /* 010d.1.6-fix3: stronger Sentinel neon, brighter halo cues and bespoke HUD glyphs. */
@@ -885,7 +869,7 @@
 @media (min-width:1251px) and (min-aspect-ratio:4/3){
  [data-feel=sentinel] .wall-main{grid-template-columns:minmax(0,28fr) minmax(0,44fr) minmax(0,28fr)}
  [data-feel=sentinel] .map-panel.globe-mode:not(:fullscreen) .map-stage{margin-bottom:-1.6rem;place-items:end center}
- [data-feel=sentinel] .map-panel.globe-mode:not(:fullscreen) .map-stage .map-canvas,[data-feel=sentinel] .wall-header:has(.with-logo)~.wall-main .map-panel.globe-mode:not(:fullscreen) .map-stage .map-canvas{width:min(100%,100cqh)}
+ [data-feel=sentinel] .map-panel.globe-mode:not(:fullscreen) .map-stage .map-canvas{width:min(100%,100cqh)}
  [data-feel=sentinel] .map-panel.globe-mode:not(:fullscreen) .sentinel-projector{height:6rem;margin-top:-.6rem}
 }
 @media(max-width:600px){[data-feel=sentinel] .metric-values strong{font-size:1.3rem}}
@@ -913,7 +897,7 @@
    At high magnification cropping at the actual stage boundary is intentional. */
 @media (min-width:1251px) and (min-aspect-ratio:4/3){
  [data-feel=sentinel] .map-panel.globe-mode.zoomed:not(:fullscreen) .map-stage{margin-bottom:0;overflow:hidden;place-items:center}
- [data-feel=sentinel] .map-panel.globe-mode.zoomed:not(:fullscreen) .map-stage .map-canvas,[data-feel=sentinel] .wall-header:has(.with-logo)~.wall-main .map-panel.globe-mode.zoomed:not(:fullscreen) .map-stage .map-canvas{width:100%;height:100%;aspect-ratio:auto;overflow:hidden}
+ [data-feel=sentinel] .map-panel.globe-mode.zoomed:not(:fullscreen) .map-stage .map-canvas{width:100%;height:100%;aspect-ratio:auto;overflow:hidden}
  [data-feel=sentinel] .map-panel.globe-mode.zoomed:not(:fullscreen) .map-stage :is(#world-map,#map-motion-layer){width:100%;height:100%;aspect-ratio:auto;overflow:hidden}
 }
 [data-feel=sentinel] .map-panel.globe-mode.zoomed .sentinel-pedestal{visibility:hidden}

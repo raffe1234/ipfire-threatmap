@@ -55,8 +55,24 @@ jobs:
           git ls-files -z | while IFS= read -r -d '' file; do
             cmp "$file" "/tmp/threatmap-source/$file" || exit 1
           done
+          git ls-files | LC_ALL=C sort > /tmp/expected-source-files
+          find /tmp/threatmap-source -type f -printf '%P\n' | LC_ALL=C sort > /tmp/actual-source-files
+          cmp /tmp/expected-source-files /tmp/actual-source-files
+          test ! -e /tmp/threatmap-source/web/ipfire-logo-inverted.svg
           test ! -e /tmp/threatmap-source/.env
           test ! -e /tmp/threatmap-source/.git
+      - name: Verify runtime licensing notices and package inventory
+        run: |
+          docker run --rm --network none --read-only --entrypoint /bin/sh ipfire-threatmap:ci -ec '
+            test -s /usr/share/threatmap/LICENSE
+            test -s /usr/share/threatmap/licenses/go/LICENSE
+            test -s /usr/share/threatmap/licenses/go/PATENTS
+            grep -q "go1\." /usr/share/threatmap/licenses/go/build.txt
+            test -s /usr/share/threatmap/packages.tsv
+            grep -Eq "^libloc1(t64)?(:[^[:space:]]+)?[[:space:]]" /usr/share/threatmap/packages.tsv
+            grep -Eq "^libsqlite3-0(:[^[:space:]]+)?[[:space:]]" /usr/share/threatmap/packages.tsv
+            test "$(wc -l < /usr/share/threatmap/packages.tsv)" -eq "$(dpkg-query -W -f="\${db:Status-Status}\n" | grep -cx installed)"
+          '
       - name: Verify isolated demo startup and controls
         run: |
           id=$(docker run -d --read-only --cap-drop ALL --security-opt no-new-privileges:true \
@@ -68,6 +84,15 @@ jobs:
           # Docker may publish the port before the HTTP listener is ready.
           curl -fsS --retry 20 --retry-all-errors --retry-delay 1 --retry-max-time 30 \
             --connect-timeout 2 --max-time 3 "$base/healthz"
+          curl -fsS "$base/admin/login?next=settings" > /tmp/threatmap-login
+          for section in setup about credits; do
+            grep -F "href=\"/$section\"" /tmp/threatmap-login >/dev/null
+            curl -fsS "$base/$section" >/dev/null
+          done
+          curl -fsS "$base/setup" | grep -F 'docker compose config' >/dev/null
+          curl -fsS "$base/about" | grep -F 'Supported protection sources' >/dev/null
+          curl -fsS "$base/credits" | grep -F 'Solar System Scope' >/dev/null
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$base/assets/ipfire-logo-inverted.svg")" = 404
           test "$(curl -s -o /dev/null -w '%{http_code}' "$base/api/settings")" = 401
           test "$(curl -s -o /dev/null -w '%{http_code}' -H 'X-ThreatMap-Demo: 1' -d '{"action":"pause"}' "$base/api/demo/control")" = 401
           curl -fsS -c /tmp/threatmap-ci-cookies -H "Origin: $base" --data-urlencode "password=synthetic-ci-password" "$base/admin/login" >/dev/null
@@ -129,9 +154,12 @@ jobs:
           control() { curl -fsS -b /tmp/threatmap-ci-cookies -X POST -H 'X-ThreatMap-Demo: 1' -H 'Content-Type: application/json' -d "$1" "$base/api/demo/control"; }
           start
           curl -fsS "$base/api/status" | jq -e '.live.udp_listening and .demo.paused and (.demo.udp_listening | not)'
-          curl -fsS -b /tmp/threatmap-ci-cookies "$base/?view=settings" | grep 'id="room-demo-preferences"' >/dev/null
+          curl -fsS -b /tmp/threatmap-ci-cookies "$base/?view=settings" > /tmp/threatmap-settings
+          grep -F 'id="room-demo-preferences"' /tmp/threatmap-settings >/dev/null
+          grep -F 'href="#credits"' /tmp/threatmap-settings >/dev/null
+          grep -F 'Solar System Scope' /tmp/threatmap-settings >/dev/null
           curl -fsS "$base/assets/theme.css" | grep 'data-theme=light' >/dev/null
-          curl -fsS -b /tmp/threatmap-ci-cookies "$base/api/settings" | jq -e '.patch == "012h.2-fix1" and (.demo.generator | has("country") | not) and (.live.dns.domain_details | not) and (.live.dns.client_details | not) and .demo.dns.domain_details and .demo.dns.client_details and (.live.relay.enabled | not) and (.demo | has("relay") | not) and .live.receiver.port == 15149 and .demo.status.paused and .live.history.enabled and .demo.history.enabled and (.demo | has("receiver") | not)'
+          curl -fsS -b /tmp/threatmap-ci-cookies "$base/api/settings" | jq -e '.patch == "012i-fix1" and (.demo.generator | has("country") | not) and (.live.dns.domain_details | not) and (.live.dns.client_details | not) and .demo.dns.domain_details and .demo.dns.client_details and (.live.relay.enabled | not) and (.demo | has("relay") | not) and .live.receiver.port == 15149 and .demo.status.paused and .live.history.enabled and .demo.history.enabled and (.demo | has("receiver") | not)'
           curl -fsS "$base/api/live/activity?period=1h" | jq -e '.mode == "live" and .persistent and .requested_seconds == 3600 and .dns_observed_seconds == 0 and (.buckets | length == 12)'
           curl -fsS "$base/api/demo/activity?period=7d" | jq -e '.mode == "demo" and .persistent and .requested_seconds == 604800 and (.buckets | length == 28)'
           curl -fsS "$base/?view=demo" | grep 'data-source="demo"' >/dev/null

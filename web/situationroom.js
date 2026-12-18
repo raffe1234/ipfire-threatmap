@@ -471,12 +471,9 @@
     document.querySelector('.ops-feed table').prepend(columns);
     const donut=el('ops-donut');for(const r of [30,47]){const ring=document.createElementNS('http://www.w3.org/2000/svg','circle');ring.setAttribute('cx','50');ring.setAttribute('cy','50');ring.setAttribute('r',r);ring.setAttribute('class','sentinel-mix-detail');donut.prepend(ring);}el('rank-country').classList.add('visually-hidden');
   }
-  document.title=sentinel?'IPFire | Sentinel':ops?'IPFire | Security Operations':'IPFire | Command Center';
-  if(prefs.read(room,'showLogo','false')==='true'){
-    const logo=el('brand-logo'),text=el('brand-text'),brand=el('brand-name');
-    logo.addEventListener('load',()=>{text.hidden=true;logo.hidden=false;brand.classList.add('with-logo');},{once:true});
-    logo.src='/assets/ipfire-logo-inverted.svg';
-  }
+  const wallboardLabel=prefs.read('general','wallboardLabel','IPFire');
+  write('brand-text',wallboardLabel);
+  document.title=wallboardLabel+' | '+(sentinel?'Sentinel':ops?'Security Operations':'Command Center');
   const thermalDuration=Number(prefs.read(room,'thermalDuration','300'));
   const briefingInterval=1000*Number(prefs.read(room,'briefingInterval','10'));
   const markerDuration=Number(prefs.read(room,'markerDuration','15'));

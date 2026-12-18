@@ -404,3 +404,134 @@ func TestDashboardPathShortcuts(t *testing.T) {
 		}
 	}
 }
+
+func TestCreditsPublicAndLinked(t *testing.T) {
+	live, demo := &store{}, newDemoStore()
+	admin := configuredAdmin(t)
+	mux := http.NewServeMux()
+	applicationRoutes(mux, live, demo, nil, nil, admin)
+	get := func(path string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequest("GET", "http://example.test"+path, nil))
+		return w
+	}
+	w := get("/credits")
+	if w.Code != http.StatusOK || w.Header().Get("Content-Type") != "text/html; charset=utf-8" {
+		t.Fatalf("public credits: %d %v", w.Code, w.Header())
+	}
+	for _, want := range []string{"Licenses and credits", "Twemoji", "Natural Earth", "Solar System Scope", "IPFire Location", "Black Marble", "Go", "SQLite", "CC BY 4.0", "CC BY-SA 4.0", `href="/source"`, "independent project"} {
+		if !strings.Contains(w.Body.String(), want) {
+			t.Errorf("missing credit: %q", want)
+		}
+	}
+	for _, path := range []string{"/?view=live", "/?view=demo", "/?view=situationroom&source=live", "/?view=situationroom&source=demo", "/?view=situationroom&source=invalid"} {
+		if !strings.Contains(get(path).Body.String(), `href="/credits"`) {
+			t.Errorf("missing public credits link on %s", path)
+		}
+	}
+	if get("/api/settings").Code != http.StatusUnauthorized || get("/?view=settings").Code != http.StatusSeeOther {
+		t.Fatal("credits must not weaken Admin protection")
+	}
+	if strings.Contains(w.Body.String(), `src="https://`) || strings.Contains(w.Body.String(), `src="http://`) {
+		t.Fatal("credits must not load remote assets")
+	}
+	w = httptest.NewRecorder()
+	mux.ServeHTTP(w, httptest.NewRequest("POST", "/credits", nil))
+	if w.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("POST credits: %d", w.Code)
+	}
+	public := http.NewServeMux()
+	applicationRoutes(public, live, demo, nil, nil, unprotectedAdmin(t))
+	w = httptest.NewRecorder()
+	public.ServeHTTP(w, httptest.NewRequest("GET", "/?view=settings", nil))
+	if !strings.Contains(w.Body.String(), `href="/credits"`) || !strings.Contains(w.Body.String(), `id="wallboard-label" type="text" maxlength="10"`) {
+		t.Fatal("missing About credit link or General label")
+	}
+}
+
+func TestPublicInformationSharesSettingsContent(t *testing.T) {
+	live, demo := &store{}, newDemoStore()
+	admin, cookie := testAdmin(t)
+	mux := http.NewServeMux()
+	applicationRoutes(mux, live, demo, nil, nil, admin)
+	request := func(method, path string, signedIn bool) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "http://example.test"+path, nil)
+		if signedIn {
+			r.AddCookie(cookie)
+		}
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		return w
+	}
+	login := request("GET", "/admin/login?next=settings", false)
+	if login.Code != http.StatusOK {
+		t.Fatalf("login: %d", login.Code)
+	}
+	settings := request("GET", "/?view=settings", true)
+	if settings.Code != http.StatusOK {
+		t.Fatalf("Admin settings: %d", settings.Code)
+	}
+	badLogin := httptest.NewRecorder()
+	mux.ServeHTTP(badLogin, adminLoginRequest("incorrect-password", "http://example.test"))
+	if badLogin.Code != http.StatusUnauthorized {
+		t.Fatalf("incorrect login: %d", badLogin.Code)
+	}
+	for _, section := range informationSections {
+		t.Run(section.id, func(t *testing.T) {
+			href := `href="/` + section.id + `"`
+			for _, body := range []string{login.Body.String(), badLogin.Body.String()} {
+				if !strings.Contains(body, href) {
+					t.Fatalf("login missing %s", href)
+				}
+			}
+			public := request("GET", "/"+section.id+"?ignored=%3Cscript%3E", false)
+			if public.Code != http.StatusOK || public.Header().Get("Content-Type") != "text/html; charset=utf-8" || public.Header().Get("Cache-Control") != "no-store" {
+				t.Fatalf("public information: %d %v", public.Code, public.Header())
+			}
+			body := public.Body.String()
+			if !strings.Contains(body, `<title>`+section.title+` · IPFire ThreatMap</title>`) ||
+				!strings.Contains(body, href+` aria-current="page"`) ||
+				strings.Count(body, section.body) != 1 {
+				t.Fatal("wrong public title, navigation or shared content")
+			}
+			if strings.Contains(body, "<script>") || strings.Contains(body, "/api/settings") ||
+				strings.Contains(body, `id="live-storage"`) || strings.Contains(body, `id="shared-generator"`) ||
+				strings.Contains(body, `src="https://`) || strings.Contains(body, `src="http://`) {
+				t.Fatal("public information must not include request parameters, private controls or remote scripts")
+			}
+			for _, other := range informationSections {
+				if !strings.Contains(body, `href="/`+other.id+`"`) {
+					t.Fatal("missing public cross-navigation")
+				}
+				if other.id != section.id && strings.Contains(body, other.body) {
+					t.Fatal("public page unexpectedly contains other information content")
+				}
+			}
+			if strings.Count(settings.Body.String(), section.body) != 1 ||
+				!strings.Contains(settings.Body.String(), `href="#`+section.id+`">`+section.title+`</a>`) ||
+				!strings.Contains(settings.Body.String(), `id="`+section.id+`"><h2>`+section.title+`</h2>`) {
+				t.Fatal("Settings does not use the same information content")
+			}
+			if w := request("POST", "/"+section.id, false); w.Code != http.StatusMethodNotAllowed {
+				t.Fatalf("public route accepted POST: %d", w.Code)
+			}
+			if w := request("GET", "/"+section.id+"/extra", false); w.Code != http.StatusNotFound {
+				t.Fatalf("unexpected subroute: %d", w.Code)
+			}
+		})
+	}
+	if w := request("GET", "/setup", false); !strings.Contains(w.Body.String(), `href="/?view=settings#system"`) ||
+		!strings.Contains(w.Body.String(), `href="/?view=settings#storage"`) {
+		t.Fatal("setup troubleshooting must link to protected Settings sections")
+	}
+	if w := request("GET", "/?view=settings", false); w.Code != http.StatusSeeOther ||
+		w.Header().Get("Location") != "/admin/login?next=settings" {
+		t.Fatal("Admin settings no longer requires login")
+	}
+	if w := request("GET", "/api/settings", false); w.Code != http.StatusUnauthorized {
+		t.Fatal("Admin status no longer requires login")
+	}
+	if w := request("POST", "/api/demo/control", false); w.Code != http.StatusUnauthorized {
+		t.Fatal("shared Demo control no longer requires login")
+	}
+}

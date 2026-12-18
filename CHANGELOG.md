@@ -1,5 +1,17 @@
 # Changelog
 
+## Patch 012i-fix1 — Public information navigation
+
+- Make Setup Guide, About and Licenses and credits available without Admin authentication, with links on the login page and between the public information pages.
+- Add Licenses and credits as a Settings section; render the same embedded content in public and Admin views. Keep settings, status and shared Demo controls protected.
+
+## Patch 012i — Licensing and credits
+
+- Remove the official IPFire wordmark asset, route and logo-specific settings/layout rules; use a shared, browser-local plain-text Situation Room label (default IPFire, maximum 10 characters).
+- Add a public local Licenses and credits page with map, artwork, imagery and runtime attribution.
+- Package the exact Go build toolchain notices and installed runtime package/source version inventory; strengthen CI archive and notice checks.
+- Document the development image audit and remaining public distribution checks; no dependency, receiver or storage changes.
+
 ## Patch 012h.2 — Demo country mix
 
 - Generate synthetic traffic from 100 mapped countries; source countries are always randomly selected.

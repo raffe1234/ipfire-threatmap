@@ -22,7 +22,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
     && location --version \
     && rm -rf /var/lib/apt/lists/*
 COPY go.mod *.go ./
-COPY web/country-flags.svg web/ipfire-logo-inverted.svg web/situationroom.html web/situationroom.js web/situationroom.css web/index.html web/dashboard.js web/demo-controls.html web/demo-controls.js web/world-data.js web/map.js web/live.js web/stats.js web/history.js web/ips.js web/blocklists.js web/dns.js web/activity.js web/overview.js web/settings.html web/preferences.js web/settings.js web/theme.css ./web/
+COPY web/country-flags.svg web/credits.html web/setup.html web/about.html web/situationroom.html web/situationroom.js web/situationroom.css web/index.html web/dashboard.js web/demo-controls.html web/demo-controls.js web/world-data.js web/map.js web/live.js web/stats.js web/history.js web/ips.js web/blocklists.js web/dns.js web/activity.js web/overview.js web/settings.html web/preferences.js web/settings.js web/theme.css ./web/
 COPY web/satellite/*.webp web/satellite/manifest.json ./web/satellite/
 COPY tools/prepare-sentinel-earth.py ./tools/
 COPY LICENSE README.md CHANGELOG.md Dockerfile compose.yaml .env.example .dockerignore .gitignore ./
@@ -34,11 +34,20 @@ RUN awk '/^(#|$|THREATMAP_IP=$|IPFIRE_IP=$)/ { next } { print "Keep local values
 RUN tar -czf /threatmap-source.tar.gz go.mod *.go web LICENSE README.md CHANGELOG.md Dockerfile compose.yaml .env.example .dockerignore .gitignore docs tests tools .github/workflows/ci.yml
 RUN CGO_ENABLED=1 go build -tags libloc -trimpath -ldflags="-s -w" -o /threatmap .
 
+# Keep notices from the exact Go toolchain that built the executable, including
+# bundled standard-library components. Do not copy build-only command sources.
+RUN mkdir -p /go-notices \
+    && go version -m /threatmap > /go-notices/build.txt \
+    && cd "$(go env GOROOT)" && cp LICENSE PATENTS /go-notices/ \
+    && find src -path src/cmd -prune -o -type f \( -name LICENSE -o -name PATENTS -o -name NOTICE -o -name COPYING \) \
+       -exec cp --parents -t /go-notices/ {} +
+
 FROM build AS test
 RUN test -z "$(gofmt -l .)" && go vet -tags libloc ./... && go test -race -tags libloc ./...
 
 FROM debian:trixie-slim
-LABEL org.opencontainers.image.licenses="AGPL-3.0-or-later" \
+LABEL io.github.raffe1234.ipfire-threatmap.license="AGPL-3.0-or-later" \
+      org.opencontainers.image.documentation="https://github.com/raffe1234/ipfire-threatmap/blob/main/docs/LICENSES.md" \
       org.opencontainers.image.source="https://github.com/raffe1234/ipfire-threatmap"
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates xz-utils libsqlite3-0 && rm -rf /var/lib/apt/lists/*
 COPY --from=build /usr/share/keyrings/libloc.asc /usr/share/keyrings/libloc.asc
@@ -48,6 +57,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends "$(cat /libloc-
 COPY --from=build /threatmap /threatmap
 COPY --from=build /threatmap-source.tar.gz /usr/share/threatmap/source.tar.gz
 COPY --from=build /src/LICENSE /usr/share/threatmap/LICENSE
+COPY --from=build /go-notices/ /usr/share/threatmap/licenses/go/
+# Binary package, version, source package, source version, architecture (TSV).
+RUN dpkg-query -W -f='${db:Status-Status}\t${binary:Package}\t${Version}\t${source:Package}\t${source:Version}\t${Architecture}\n' \
+    | awk -F '\t' '$1 == "installed" {sub(/^[^\t]*\t/, ""); print}' \
+    | LC_ALL=C sort > /usr/share/threatmap/packages.tsv \
+    && test -s /usr/share/threatmap/packages.tsv
 COPY --from=build /var/lib/location/signing-key.pem /var/lib/location/signing-key.pem
 RUN mkdir -p /data /history /demo-history && chown 65532:65532 /data /history /demo-history && chmod 0700 /data /history /demo-history
 USER 65532:65532

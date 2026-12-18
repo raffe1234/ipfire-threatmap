@@ -21,7 +21,7 @@ test('Settings renders controls, saves per source and does not open event stream
  const {p}=fixture();const elements=new Map();
  function node(){return {children:[],value:'',textContent:'',handlers:{},prepend(child){this.children.unshift(child)},append(...nodes){this.children.push(...nodes)},replaceChildren(){this.children=[]},addEventListener(name,fn){this.handlers[name]=fn}};}
  const el=id=>{if(!elements.has(id))elements.set(id,node());return elements.get(id);};
- const links=['general','live','demo','room-live','room-demo','storage','system','setup','about'].map(key=>({
+ const links=['general','live','demo','room-live','room-demo','storage','system','setup','about','credits'].map(key=>({
    hash:'#'+key,textContent:key,setAttribute(){this.current=true},removeAttribute(){this.current=false}
  }));
  const document={documentElement:{dataset:{}},getElementById:el,createElement:node,createTextNode:v=>v,querySelectorAll:()=>links};
@@ -34,10 +34,17 @@ test('Settings renders controls, saves per source and does not open event stream
  await new Promise(resolve=>setImmediate(resolve));
  assert.deepEqual(requests,['/api/settings']);assert.match(el('status-message').textContent,/Snapshot received/);assert.equal(el('live-preferences').children.length,7);
  for(const link of links){
+   const before=requests.length;
    location.hash=link.hash;listeners.hashchange();
    assert.deepEqual(links.filter(l=>l.current),[link]);
    assert.deepEqual(links.filter(l=>!el(l.hash.slice(1)).hidden),[link]);
    assert.equal(el('shared-generator').hidden,!['#demo','#room-demo'].includes(link.hash));
+   if(['#setup','#about','#credits'].includes(link.hash)){
+     assert.equal(el('preference-message').hidden,true);
+     assert.equal(el('snapshot').hidden,true);
+     assert.equal(requests.length,before);
+     assert.equal(document.title,link.textContent+' · Settings · IPFire ThreatMap');
+   }
  }
  location.hash='#unknown';listeners.hashchange();assert.equal(el('general').hidden,false);
  location.hash='#situation-room';listeners.hashchange();assert.equal(el('room-live').hidden,false);
@@ -48,11 +55,16 @@ test('Settings renders controls, saves per source and does not open event stream
  activity.children[1].value='7d';activity.children[1].handlers.change();rate.children[1].value='hour';rate.children[1].handlers.change();
  assert.equal(p.read('live','activityPeriod','1h'),'7d');assert.equal(p.read('demo','activityPeriod','1h'),'1h');assert.equal(p.read('demo','rateUnit','auto'),'hour');assert.equal(p.read('live','rateUnit','auto'),'auto');
  const interval=el('live-preferences').children[6];assert.equal(interval.children[0],'Period statistics refresh');assert.equal(interval.children[1].value,'300');assert.equal(interval.children[1].children.length,10);interval.children[1].value='15';interval.children[1].handlers.change();assert.equal(p.read('live','statisticsInterval','300'),'15');assert.equal(p.read('demo','statisticsInterval','300'),'300');
- const thermal=el('room-live-preferences').children[6];assert.equal(thermal.children[0],'Thermal memory duration');assert.equal(thermal.children[1].value,'300');thermal.children[1].value='900';thermal.children[1].handlers.change();assert.equal(p.read('room-live','thermalDuration','300'),'900');assert.equal(p.read('room-demo','thermalDuration','300'),'300');
- const marker=el('room-live-preferences').children[7];assert.equal(marker.children[0],'Origin marker fade duration');assert.equal(marker.children[1].value,'15');marker.children[1].value='30';marker.children[1].handlers.change();assert.equal(p.read('room-live','markerDuration','15'),'30');assert.equal(p.read('room-demo','markerDuration','15'),'15');
- const solar=el('room-live-preferences').children[9];assert.equal(solar.children[0],'Day & Night Earth');assert.equal(solar.children[1].value,'shade');assert.equal(solar.children[1].children.length,3);solar.children[1].value='line';solar.children[1].handlers.change();assert.equal(p.read('room-live','dayNight','shade'),'line');assert.equal(p.read('room-demo','dayNight','shade'),'shade');
+ const thermal=el('room-live-preferences').children[5];assert.equal(thermal.children[0],'Thermal memory duration');assert.equal(thermal.children[1].value,'300');thermal.children[1].value='900';thermal.children[1].handlers.change();assert.equal(p.read('room-live','thermalDuration','300'),'900');assert.equal(p.read('room-demo','thermalDuration','300'),'300');
+ const marker=el('room-live-preferences').children[6];assert.equal(marker.children[0],'Origin marker fade duration');assert.equal(marker.children[1].value,'15');marker.children[1].value='30';marker.children[1].handlers.change();assert.equal(p.read('room-live','markerDuration','15'),'30');assert.equal(p.read('room-demo','markerDuration','15'),'15');
+ const solar=el('room-live-preferences').children[8];assert.equal(solar.children[0],'Day & Night Earth');assert.equal(solar.children[1].value,'shade');assert.equal(solar.children[1].children.length,3);solar.children[1].value='line';solar.children[1].handlers.change();assert.equal(p.read('room-live','dayNight','shade'),'line');assert.equal(p.read('room-demo','dayNight','shade'),'shade');
  const feel=el('room-live-preferences').children[0];assert.equal(feel.children[0],'Feel');assert.equal(feel.children[1].value,'command-center');feel.children[1].value='security-operations';feel.children[1].handlers.change();assert.equal(p.read('room-live','feel','command-center'),'security-operations');assert.equal(p.read('room-demo','feel','command-center'),'command-center');
- const logo=el('room-live-preferences').children[5];assert.equal(logo.children[0],'IPFire logo');logo.children[1].value='true';logo.children[1].handlers.change();assert.equal(p.read('room-live','showLogo','false'),'true');assert.equal(p.read('room-demo','showLogo','false'),'false');el('reset-room-live').handlers.click();assert.equal(logo.children[1].value,'false');assert.equal(thermal.children[1].value,'300');assert.equal(marker.children[1].value,'15');assert.equal(solar.children[1].value,'shade');assert.equal(feel.children[1].value,'command-center');
+ assert.equal(el('room-live-preferences').children.length,9);el('reset-room-live').handlers.click();assert.equal(thermal.children[1].value,'300');assert.equal(marker.children[1].value,'15');assert.equal(solar.children[1].value,'shade');assert.equal(feel.children[1].value,'command-center');
+ const label=el('wallboard-label');assert.equal(label.value,'IPFire');
+ label.value='My Network';label.handlers.change();assert.equal(p.read('general','wallboardLabel','IPFire'),'My Network');
+ label.value='<img>';label.handlers.change();assert.equal(label.value,'My Network');assert.match(el('preference-message').textContent,/1–10/);
+ label.value='';label.handlers.change();assert.equal(label.value,'IPFire');
+ label.value='Älmhult';label.handlers.change();assert.equal(label.value,'Älmhult');el('reset-general').handlers.click();assert.equal(label.value,'IPFire');
  el('theme').value='light';el('theme').handlers.change();assert.equal(document.documentElement.dataset.theme,'light');
  el('reset-demo').handlers.click();assert.equal(p.read('demo','destination',''),'');assert.equal(p.read('general','theme','dark'),'light');
 });
@@ -101,8 +113,18 @@ test('expanded security sections are source-local, bounded and reset with prefer
  const {p}=fixture();assert.equal(p.write('live','overviewExpanded','15'),true);assert.equal(p.write('demo','overviewExpanded','2'),true);assert.equal(p.write('live','overviewExpanded','16'),false);assert.equal(p.write('live','overviewExpanded','-1'),false);p.reset('live');assert.equal(p.read('live','overviewExpanded','0'),'0');assert.equal(p.read('demo','overviewExpanded','0'),'2');
 });
 
-test('IPFire wordmark is opt-in, wallboard-local, validated and resettable',()=>{
- const {p}=fixture();assert.equal(p.read('room-live','showLogo','false'),'false');assert.equal(p.write('room-live','showLogo','true'),true);assert.equal(p.read('room-demo','showLogo','false'),'false');assert.equal(p.write('room-live','showLogo','bogus'),false);assert.throws(()=>p.write('live','showLogo','true'));p.reset('room-live');assert.equal(p.read('room-live','showLogo','false'),'false');
+test('wallboard label is browser-global, validated and resettable',()=>{
+ const {p}=fixture([['ipfire-threatmap.v1.room-live.showLogo','true']]);
+ assert.equal(p.read('general','wallboardLabel','IPFire'),'IPFire');
+ for(const v of ['IPFire','My Network','Älmhult','Site-1','abcdefghij','日本'])assert.equal(p.write('general','wallboardLabel',v),true);
+ for(const v of ['', ' ', 'abcdefghijk','<script>','x\ny','x\u202ey',' trailing','trailing ',null])assert.equal(p.write('general','wallboardLabel',v),false);
+ assert.equal(p.read('general','wallboardLabel','IPFire'),'日本');
+ assert.throws(()=>p.write('room-live','wallboardLabel','Other'));
+ assert.throws(()=>p.read('room-live','showLogo','false'));
+ p.reset('room-demo');assert.equal(p.read('general','wallboardLabel','IPFire'),'日本');
+ p.reset('general');assert.equal(p.read('general','wallboardLabel','IPFire'),'IPFire');
+ const bad=fixture([['ipfire-threatmap.v1.wallboardLabel','<img>']]).p;
+ assert.equal(bad.read('general','wallboardLabel','IPFire'),'IPFire');
 });
 
 test('thermal duration is bounded, independent per wallboard and resets to five minutes',()=>{

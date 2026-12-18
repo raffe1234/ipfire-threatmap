@@ -127,6 +127,7 @@ func dashboardSources(view string, live, demo bool) string {
 // together, including compatibility routes, without changing their fan-out.
 func applicationRoutes(mux *http.ServeMux, live, demo *store, liveHub, demoHub *streamHub, admin *adminAuth) {
 	admin.routes(mux)
+	registerInformationRoutes(mux)
 	budget := make(chan struct{}, streamMaxClients)
 	unavailable := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -195,6 +196,7 @@ func applicationRoutes(mux *http.ServeMux, live, demo *store, liveHub, demoHub *
 				return
 			}
 			html := strings.Replace(string(settingsPage), "<!-- navigation -->", nav, 1)
+			html = insertInformationSections(html)
 			html = strings.Replace(html, "<!-- demo-controls -->", demoControlsHTML, 1)
 			if !admin.enabled {
 				html = strings.Replace(html, `<form method="post" action="/admin/logout"><button type="submit">Sign out of Admin</button></form>`, `<p role="alert"><strong>Warning:</strong> No Admin password is configured. Settings and shared Demo controls are available to everyone who can reach this instance.</p>`, 1)
@@ -230,7 +232,7 @@ func applicationRoutes(mux *http.ServeMux, live, demo *store, liveHub, demoHub *
 			}
 		}
 		if view == "situationroom" || (view == "live" && live == nil) || (view == "demo" && demo == nil) {
-			fmt.Fprint(w, `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>IPFire ThreatMap</title><link rel="stylesheet" href="/assets/theme.css"><script src="/assets/preferences.js"></script><style>body{margin:2rem}a{margin-right:1rem}[aria-current]{font-weight:bold}</style><h1>IPFire ThreatMap</h1>`+nav+`<p>`+message+`</p><p><a href="/source">Source (AGPL-3.0-or-later)</a></p></html>`)
+			fmt.Fprint(w, `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>IPFire ThreatMap</title><link rel="stylesheet" href="/assets/theme.css"><script src="/assets/preferences.js"></script><style>body{margin:2rem}a{margin-right:1rem}[aria-current]{font-weight:bold}</style><h1>IPFire ThreatMap</h1>`+nav+`<p>`+message+`</p><p><a href="/source">Source (AGPL-3.0-or-later)</a> · <a href="/credits">Licenses and credits</a></p></html>`)
 			return
 		}
 		html := strings.Replace(string(page), `data-source="live"`, `data-source="`+view+`"`, 1)

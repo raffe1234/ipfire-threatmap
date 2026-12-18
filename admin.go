@@ -143,7 +143,7 @@ func (a *adminAuth) loginPage(w http.ResponseWriter, r *http.Request, status int
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
-	fmt.Fprint(w, `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Admin · IPFire ThreatMap</title><link rel="stylesheet" href="/assets/theme.css"><style>main{max-width:28rem;margin:3rem auto;padding:1rem}input,button{font:inherit;margin:.5rem 0}label{display:block}</style><main><h1>Admin login</h1><p>Viewer access does not require login. Administration is for trusted local networks only.</p>`)
+	fmt.Fprint(w, `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Admin · IPFire ThreatMap</title><link rel="stylesheet" href="/assets/theme.css"><script src="/assets/preferences.js"></script><style>main{max-width:28rem;margin:3rem auto;padding:1rem}input,button{font:inherit;margin:.5rem 0}label{display:block}</style><main><h1>Admin login</h1><p>Viewer access does not require login. Administration is for trusted local networks only.</p>`)
 	if message != "" {
 		fmt.Fprint(w, "<p role=\"alert\">"+message+"</p>")
 	}
@@ -153,7 +153,7 @@ func (a *adminAuth) loginPage(w http.ResponseWriter, r *http.Request, status int
 	} else {
 		fmt.Fprint(w, `<p>No Admin password is configured. Administration is open to everyone who can reach this instance.</p>`)
 	}
-	fmt.Fprint(w, `<p><a href="/?view=live">Live</a> · <a href="/?view=demo">Demo</a> · <a href="/">Back to dashboard</a></p></main></html>`)
+	fmt.Fprint(w, `<p><a href="/?view=live">Live</a> · <a href="/?view=demo">Demo</a> · <a href="/">Back to dashboard</a></p>`+informationNavigation("")+`</main></html>`)
 }
 
 func (a *adminAuth) login(w http.ResponseWriter, r *http.Request) {
