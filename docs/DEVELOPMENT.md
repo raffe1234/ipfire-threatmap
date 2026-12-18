@@ -64,7 +64,7 @@ CI runs gofmt, go vet, Go tests with the race detector, and a Docker build. Actu
 
 ## Optional native IPFire Location (004a)
 
-The Docker image dynamically links libloc from IPFire's signed Debian package repository (minimum 0.9.19) (LGPL-2.1-or-later). It includes the official public verification key from the `location` package but not Python or the database. IPFire Location data is CC BY-SA 4.0 (IPFire Project, https://location.ipfire.org/). The library package copyright and license notices are retained in the runtime image. The corresponding library source is available from https://www.ipfire.org/location/install; the shared library can be replaced by a compatible version. ThreatMap's own code is AGPL-3.0-or-later from patch 008 onward; see [LICENSES.md](LICENSES.md).
+The Docker image dynamically links libloc (LGPL-2.1-or-later). Since 012j.2, it builds the pinned upstream 0.9.20 release using IPFire's own Debian packaging; only the resulting native shared-library package and the official public verification key are installed in the runtime image, not Python, the command-line tools or the database. IPFire Location data is CC BY-SA 4.0 (IPFire Project, https://location.ipfire.org/). The library package copyright and license notices are retained in the runtime image. The exact corresponding Debian source package is retained in the build stage and CI evidence (see [DISTRIBUTION.md](DISTRIBUTION.md)); the shared library can be replaced by a compatible version. ThreatMap's own code is AGPL-3.0-or-later from patch 008 onward; see [LICENSES.md](LICENSES.md).
 
 Download and decompress the official database outside the repository. Mount it read-only and set `GEOIP_FILE=/geoip/location.db`. Without this variable and with automatic updates disabled the application behaves as before. If set but the database cannot be opened or verified, startup fails explicitly. Do not edit or truncate a mapped file in place. For this manual mode set GEOIP_AUTO_UPDATE=false; replace the file outside the container and recreate the container to load it.
 
@@ -90,7 +90,7 @@ The dashboard shows 10 rows by default. In Settings, choose 1, 3, 5, 10, 25, 50,
 
 ## libloc compatibility
 
-The Docker build requires libloc 0.9.19 or newer to avoid the known lookup backtracking defect in 0.9.18. The upstream IPFire APT repository is scoped to its published signing key, and the final image uses the same package version as the build stage. The CI smoke test still requires both IPv4 and IPv6 lookups from the signed database. See https://www.ipfire.org/location/install for upstream package and source information. Automatic updates are described below.
+The Docker build requires libloc 0.9.19 or newer to avoid the known lookup backtracking defect in 0.9.18. The pinned upstream archive is checked against its recorded SHA-256 before extraction; the final image installs the identical native library package built in the first stage. See [DISTRIBUTION.md](DISTRIBUTION.md) for source provenance and maintenance. The CI smoke test still requires both IPv4 and IPv6 lookups from the signed database. See https://www.ipfire.org/location/install for upstream package and source information. The build remains native on both CI architectures; upgrading the pinned libloc version requires review, a new hash and tests. Automatic updates are described below.
 
 
 ## Automatic GeoIP updates (004b)

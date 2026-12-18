@@ -53,7 +53,14 @@ func TestNativeManagedBootstrap(t *testing.T) {
 		}
 		return out.Close()
 	}
-	g := newManagedGeo(path, defaultUpdateInterval, openGeoIP, fetch)
+	// A local source build can supply the public verification key from the
+	// same upstream archive without installing it into the host filesystem.
+	// CI leaves this unset and tests the actual packaged key.
+	open := openGeoIP
+	if key := os.Getenv("THREATMAP_TEST_LOCATION_KEY"); key != "" {
+		open = func(path string) (geoDatabase, error) { return openNativeGeo(path, key) }
+	}
+	g := newManagedGeo(path, defaultUpdateInterval, open, fetch)
 	defer g.Close()
 	if err := g.check(context.Background()); err != nil {
 		t.Fatal(err)

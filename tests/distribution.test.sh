@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 set -eu
 script=$(pwd)/tools/archive-source.sh
+source_audit=$(pwd)/tools/dependency-sources.sh
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 mkdir "$tmp/src"
@@ -35,3 +36,31 @@ if cmp -s "$tmp/one.tar.gz" "$tmp/two.tar.gz"; then
     exit 1
 fi
 echo "Source archive normalization, content changes and private root-file exclusion: OK"
+
+
+# Synthetic retained source-package evidence: never treat a missing, altered,
+# mismatched or incomplete source package as available.
+mkdir "$tmp/libloc"
+version=0.9.20-1+threatmap1
+dsc="libloc_$version.dsc"
+original=libloc_0.9.20.orig.tar.gz
+packaging="libloc_$version.debian.tar.xz"
+printf 'Source: libloc\nVersion: %s\n' "$version" > "$tmp/libloc/$dsc"
+printf 'upstream source\n' > "$tmp/libloc/$original"
+printf 'packaging\n' > "$tmp/libloc/$packaging"
+(cd "$tmp/libloc" && sha256sum "$original" "$dsc" "$packaging") > "$tmp/manifest"
+sh "$source_audit" verify-libloc "$tmp/libloc" "$tmp/manifest" "$version"
+reject() {
+    if sh "$source_audit" verify-libloc "$tmp/libloc" "$1" "$2"; then
+        echo 'Invalid libloc source evidence accepted' >&2
+        exit 1
+    fi
+}
+reject "$tmp/manifest" 0.9.20-1+threatmap2
+head -n 2 "$tmp/manifest" > "$tmp/incomplete-manifest"
+reject "$tmp/incomplete-manifest" "$version"
+printf 'tampered\n' >> "$tmp/libloc/$original"
+reject "$tmp/manifest" "$version"
+rm "$tmp/libloc/$packaging"
+reject "$tmp/manifest" "$version"
+echo "Retained libloc source evidence: valid source accepted, invalid evidence rejected"

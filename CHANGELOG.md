@@ -1,5 +1,11 @@
 # Changelog
 
+## Patch 012j.2 — Build libloc from pinned upstream source
+
+- Build the verified libloc 0.9.20 release with its upstream Debian packaging and a distinct local rebuild revision. Install the same native shared-library package in both stages; retain its public GeoIP verification key and existing dynamic linking.
+- Preserve the exact corresponding Debian source package, native build records and SHA-256 manifests in CI evidence; verify them against the image. No upstream master APT repository, Python bindings or test database in the runtime image.
+- Distinguish retained local source from sources in authenticated APT indexes; missing or changed source materials remain release blockers. No application, database schema or public-release changes.
+
 ## Patch 012j.1 — Package security updates and history hardening
 
 - Refresh installed Debian base packages in both build and runtime stages; retain signed stable/security sources and exact native library version checks.
