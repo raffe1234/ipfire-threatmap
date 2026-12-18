@@ -1,0 +1,77 @@
+# Distribution preparation (development)
+
+ThreatMap is not yet a published container product. Patch 012j prepares and tests two native Linux builds; it does not push an image, create a release, tag a version, or establish platform support beyond verified tests. The published Git repository remains the source-build installation method.
+
+## Native test matrix
+
+CI resolves the multi-platform index digests for the official Go and Debian bases once, before both native jobs. It builds and runs on GitHub-hosted Linux x86-64 and ARM64 runners, not QEMU. Each job runs the existing Go, JavaScript, Compose, configuration, receiver, isolation, persistent SQLite history, signed IPFire Location and managed database tests. It checks the actual runner and image architectures, runtime user, entrypoint, project source archive, licensing notices and the exact libloc and SQLite library versions against the build-stage inventory. ARMv7 and Raspberry Pi devices are not tested by this matrix.
+
+The runtime and test images are built separately, using the same resolved base references and Docker build cache. No registry login or push is performed. CI uses read-only repository permissions and commit-pinned actions. The scanner is run against a saved local image archive, not given the Docker socket. Only the evidence artifacts (not the image or a live database) are uploaded to Actions.
+
+## Identifying a build
+
+The Dockerfile accepts these build arguments:
+
+| Argument | Local default | CI |
+| --- | --- | --- |
+| `GO_BASE_IMAGE` | `golang:1.26-trixie` | Multi-platform index digest |
+| `RUNTIME_BASE_IMAGE` | `debian:trixie-slim` | Multi-platform index digest |
+| `SOURCE_REVISION` | `unknown` | Checked-out full Git commit |
+
+Do not label a modified or uncommitted source tree with a clean commit hash. The archive is authoritative for the actual project files in a local build. Build arguments containing base references must be exact immutable references for release builds; a tag alone is not a recorded digest.
+
+The following files are stored under `/usr/share/threatmap/` in every runtime image:
+
+- `source.tar.gz`: project files, tests, build and installation instructions and license notices, independently checked against the Git tree in CI. The archive uses sorted paths within directories, fixed mtime and owner/group, normalized write permissions and gzip without a timestamp. This normalizes source-archive metadata; the archive changes when the source bytes change. CI rebuilds the archive from its extracted contents using the same build tools and compares it byte for byte. `/source` serves the same bytes.
+- `build-info.tsv`: source revision, build and runtime base references, and native platform. The OCI source and revision labels identify the Git repository and recorded revision.
+- `build-packages.tsv` and `packages.tsv`: installed build-stage and runtime binary packages, binary version, source package, source version, architecture. These are inventories, not source bundles.
+- `licenses/go/build.txt`: the executable's Go toolchain and build metadata. The Go and runtime package license notices remain in the image.
+- `SHA256SUMS`: checksums of the application executable, project archive, project license, inventories, build information and Go build report. These allow integrity checks of these specific files; they are not a signature or independent authenticity proof.
+
+Run these against the exact image you intend to examine:
+
+```sh
+docker run --rm --network none --read-only --entrypoint /bin/cat ipfire-threatmap:local /usr/share/threatmap/build-info.tsv
+docker run --rm --network none --read-only --entrypoint /bin/sh ipfire-threatmap:local -ec 'cd /usr/share/threatmap && sha256sum -c SHA256SUMS'
+```
+
+Builds resolve APT packages from the current signed repositories. Both libloc and SQLite runtime libraries must match their build-stage versions exactly. Debian package updates, Go toolchain updates, dependency source availability, compiler and image layer metadata can change between runs. Even pinned base references do not imply bit-identical executable or Docker images: exact package inventories and source bytes must be retained, and later release reproduction requires retained package artifacts or suitable immutable snapshots. The local mutable defaults are intentional; test and release candidates must be identified separately.
+
+## Per-platform evidence
+
+Each successful CI run retains a `distribution-evidence-linux-amd64` and `distribution-evidence-linux-arm64` Actions artifact for 30 days. They include the project archive, SHA-256 manifest, build and runtime inventories, Go information, base and scanner indexes with selected platform manifest digests, local image inspection record and scanner report. The saved image tar's SHA-256 identifies what the scanner examined; the tar itself is not uploaded. Artifacts from a failed run may be incomplete. No GHCR manifest or published image digest exists for these local builds.
+
+The Trivy scan uses a versioned scanner image resolved to a digest and its current vulnerability database. The DB metadata and file SHA-256 are retained with the report. The report includes all severities, unfixed findings and detected packages. Scanner errors fail the test job. Vulnerability findings are reported rather than silently filtered; HIGH and CRITICAL findings generate workflow warnings. A successful development test run is not a security clearance. Review all material findings and scanner coverage per architecture before release, including libraries from third-party APT repositories whose advisories may not be represented in the scanner database. A report containing no findings is not proof of absence of vulnerabilities.
+
+The disposable source-audit container enables source indexes using the same signed APT repositories as the runtime image. It reports exact source package/version pairs as `indexed` or `missing`, without downloading the package sources. If the audit cannot run, the artifact says `unavailable`. Missing or unavailable is a release blocker, not a functional-test failure. Index presence is evidence of current availability, not durable source retention or proof of licensing compliance.
+
+As a preliminary check, the actual 012i-fix1 amd64 image used on the maintainer's NAS (configuration digest `sha256:687c9e868ed247b02f4df598672e3d96aae391bd348143257c386abbb84cf684`) contained all 109 project files matching commit `8ccb8fe`, and 82 installed packages mapping to 57 distinct source package/version pairs. The maintainer's Debian host's existing local APT source indexes contained 56 of those pairs; the exact IPFire libloc source `0.9.20-2.build-68.1` was not in those cached indexes. This is not a check of the signed IPFire repository source index and does not establish that the source is unavailable upstream. The new per-image audit is intended to check the actual configured repositories.
+
+## Collect corresponding third-party sources before publication
+
+Preserve the exact candidate image, its inventories, immutable base references, image identity, project source archive and license notices. Preserve the relevant source packages and build materials alongside them. The maintainer can attempt to download the exact installed runtime source versions into a fresh local directory using the candidate image; this is a development/maintainer task, not part of normal operation:
+
+```sh
+mkdir dependency-sources
+docker run --rm --user 0:0 --security-opt no-new-privileges:true \
+  --entrypoint /bin/sh \
+  -v "$PWD/tools/dependency-sources.sh:/audit.sh:ro" \
+  -v "$PWD/dependency-sources:/sources" \
+  ipfire-threatmap:local /audit.sh download /sources
+```
+
+This disposable container changes its own APT source configuration, requests authenticated source indexes and downloads exact versions with APT verification. Each downloaded source package has a separate directory and SHA-256 manifest; an unavailable version or failed download prevents successful collection. The output may be large and is not included in the running image. Use a fresh directory; inspect any incomplete output before retrying. Do not mount private or system directories into it. If current indexes do not hold the matching packages, obtain the exact source through the original provider or a trusted package snapshot and validate its provenance; do not substitute a newer version. IPFire repository source availability must be confirmed for the exact libloc build. The collector does not resolve every redistribution or corresponding-source obligation.
+
+For Go, preserve the matching version's upstream source archive and verified release checksum (see https://go.dev/dl/); compare with the recorded toolchain in `licenses/go/build.txt`. Review the build-stage package inventory for necessary build inputs, including patches and compiler/linker materials, and confirm any copyleft requirements and replacement/relinking rights. Keep these records with the exact distributed image/manifest, not only a transient CI run. The project archive and APT inventories alone do not satisfy all third-party requirements. See [LICENSES.md](LICENSES.md) for asset provenance and unresolved rights questions.
+
+## Next distribution step (separate decision)
+
+Before any public image:
+
+- review each native CI result, source availability, complete required source collection and all material scanner findings;
+- perform a clean installation and recovery/rollback test, including history volumes;
+- establish a separate explicitly triggered GHCR workflow with minimal registry permissions, immutable image/manifest digests, release-version labels, source materials, retention and rollback instructions;
+- confirm that development tags and ordinary main pushes cannot publish an image;
+- update the public quick-start instructions only when a verified image exists; approve the release and its platform claims separately.
+
+No public image build or publication is authorized by this document.

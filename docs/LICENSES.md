@@ -47,3 +47,7 @@ The original day, night and cloud JPEGs in the maintainer's offline asset direct
 - Review historical public copies of the retired wordmark separately if necessary; no Git history rewrite is performed by this patch.
 
 This is a technical inventory and attribution review of a development preview, not a legal clearance or approval for public binary release.
+
+## 012j distribution evidence
+
+Native amd64 and arm64 test builds now record the source revision (or unknown for local builds), base references, build and runtime package inventories, and file hashes. The project archive is normalized and verified in CI. The disposable APT source availability audit checks exact runtime source package versions; the optional maintainer collector attempts verified downloads. Missing or unavailable sources and unresolved material vulnerability findings remain release blockers. The complete necessary source collection, matching Go source, exact package/build inputs and rights review must still be retained for each release image. No registry publication takes place. See [DISTRIBUTION.md](DISTRIBUTION.md).

@@ -47,3 +47,7 @@ compose.override.yml
 secrets/
 *.key
 *.pem
+
+# Local distribution review output; never commit dependency archives or reports.
+dependency-sources/
+distribution-evidence/

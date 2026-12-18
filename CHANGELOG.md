@@ -1,5 +1,11 @@
 # Changelog
 
+## Patch 012j — Native distribution test builds
+
+- Test Linux amd64 and arm64 on native CI runners using shared immutable base references. Preserve existing full receiver, history, signed GeoIP and source archive checks.
+- Normalize the project source archive; record actual build and runtime package inventories, base references, source revision and file checksums. Match runtime libloc and SQLite versions to the build stage.
+- Retain per-architecture project source, image inspection, source availability and vulnerability reports for review. No image is uploaded or pushed; missing source versions and material findings remain release blockers.
+
 ## Patch 012i-fix1 — Public information navigation
 
 - Make Setup Guide, About and Licenses and credits available without Admin authentication, with links on the login page and between the public information pages.

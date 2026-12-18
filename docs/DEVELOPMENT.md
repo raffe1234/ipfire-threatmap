@@ -402,3 +402,7 @@ The public `/credits` route is embedded and served locally under the same HTTP r
 Docker builds retain the Go toolchain notices and installed runtime package inventory alongside the existing project source archive and Debian copyright notices. See [LICENSES.md](LICENSES.md) for audited provenance, scope and remaining per-image source-distribution checks. No new runtime dependency or background operation.
 
 **012i-fix1:** Setup Guide, About and Licenses and credits are public read-only routes, linked from Admin login and cross-linked from each information page. One set of embedded HTML fragments supplies both the public pages and their Settings sections. Troubleshooting links to System Status and Data & Storage still require Admin when configured. Public information requests never query instance configuration or history.
+
+## 012j — native distribution tests
+
+CI uses native Linux amd64 and arm64 runners and common immutable base image indexes. The runtime remains a single non-root container with no new operational dependencies or background work. Build-stage and runtime package inventories, normalized project source, build references and file checksums are recorded under /usr/share/threatmap. Review per-platform scanning and exact dependency source availability reports before considering publication. See [DISTRIBUTION.md](DISTRIBUTION.md).
