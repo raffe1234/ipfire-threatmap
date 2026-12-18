@@ -211,6 +211,7 @@ type store struct {
 	lastReceived time.Time
 	session      string
 	nextDemo     time.Time
+	mix          demoMix
 }
 
 type snapshot struct {

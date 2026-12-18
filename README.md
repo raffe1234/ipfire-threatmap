@@ -110,7 +110,7 @@ Choose a page from the sidebar or the page selector on small screens. Bookmark t
 | Setup Guide | `/?view=settings#setup` |
 | About and supported protection sources | `/?view=settings#about` |
 
-Display preferences save in this browser. Reload other open views to apply them. Each wallboard has its own Feel and display settings. The Demo generator is shared across viewers. Changes to speed, source country and pause state affect everyone watching Demo. Resetting the Demo session preserves saved history. Use **Refresh status** to see changes made in another window.
+Display preferences save in this browser. Reload other open views to apply them. Each wallboard has its own Feel and display settings. The Demo generator is shared across viewers. Changes to speed and pause state affect everyone watching Demo. Source countries are randomly selected from 100 countries with fictional weights; one country may account for much of the traffic. The map destination remains a separate display preference. Resetting the Demo session reshuffles the weights and preserves saved history. Use **Refresh status** to see changes made in another window.
 
 ## Scope and safety
 

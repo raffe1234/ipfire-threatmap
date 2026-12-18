@@ -7,7 +7,7 @@
 window.threatMapDemoControls = function ({admin, expired, refresh}) {
   const el=id=>document.getElementById(id);
   const controls=el('demo-controls'), message=el('demo-message');
-  const pause=el('demo-pause'), speed=el('demo-speed'), country=el('demo-country');
+  const pause=el('demo-pause'), speed=el('demo-speed');
   let state=null, pending=null, stopped=false;
 
   function render(next){
@@ -16,7 +16,6 @@ window.threatMapDemoControls = function ({admin, expired, refresh}) {
     if(!state||pending)return;
     pause.textContent=state.paused?'Resume demo':'Pause demo';
     speed.value=state.speed;
-    country.value=state.country;
   }
 
   async function send(action,value=''){
@@ -51,6 +50,5 @@ window.threatMapDemoControls = function ({admin, expired, refresh}) {
   pause.addEventListener('click',()=>send(state?.paused?'resume':'pause'));
   el('demo-reset').addEventListener('click',()=>send('reset'));
   speed.addEventListener('change',()=>send('speed',speed.value));
-  country.addEventListener('change',()=>send('country',country.value));
   return {render,stop(){stopped=true;pending?.abort();}};
 };

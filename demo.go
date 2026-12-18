@@ -8,9 +8,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"math/rand"
 	"net/http"
 	"net/netip"
+	"sort"
 	"strconv"
 	"time"
 )
@@ -20,26 +22,152 @@ import (
 type demoState struct {
 	Paused     bool   `json:"paused"`
 	Speed      string `json:"speed"`
-	Country    string `json:"country"`
 	Generation uint64 `json:"generation"`
 }
 
 type demoCountry struct {
-	code, name, prefix string
-	asn                uint32
+	code, name, ipv4, ipv6 string
+	asn                    uint32
 }
 
-// RFC 5737 and RFC 3849 documentation addresses, RFC 6996 private-use ASNs.
-// Countries and organizations are entirely fictional associations.
-var demoCountries = []demoCountry{
-	{"US", "United States", "192.0.2.0/28", 64512},
-	{"DE", "Germany", "192.0.2.16/28", 64513},
-	{"BR", "Brazil", "198.51.100.0/28", 64514},
-	{"JP", "Japan", "198.51.100.16/28", 64515},
-	{"AU", "Australia", "203.0.113.0/28", 64516},
-	{"ZA", "South Africa", "203.0.113.16/28", 64517},
-	{"FR", "France", "2001:db8:1::/64", 64518},
-	{"PL", "Poland", "2001:db8:2::/64", 64519},
+// Keep addresses and private ASNs stable across saved Demo history. The first
+// eight assignments from 012h retain their /28s. New /30s start after the
+// existing /28s in TEST-NET-2 and TEST-NET-3, away from local TEST-NET-1 hosts.
+// Only include countries with both a map polygon and a bundled flag.
+var demoCountries = [...]demoCountry{
+	{"DZ", "Algeria", "198.51.100.212/30", "", 64565},
+	{"AO", "Angola", "203.0.113.192/30", "", 64606},
+	{"AR", "Argentina", "198.51.100.84/30", "", 64533},
+	{"AM", "Armenia", "203.0.113.188/30", "", 64605},
+	{"AU", "Australia", "203.0.113.0/28", "", 64516},
+	{"AT", "Austria", "198.51.100.188/30", "", 64559},
+	{"BD", "Bangladesh", "198.51.100.192/30", "2001:db8:2b::/64", 64560},
+	{"BY", "Belarus", "203.0.113.180/30", "", 64603},
+	{"BE", "Belgium", "198.51.100.144/30", "2001:db8:1f::/64", 64548},
+	{"BO", "Bolivia", "203.0.113.96/30", "", 64582},
+	{"BW", "Botswana", "203.0.113.212/30", "", 64611},
+	{"BR", "Brazil", "198.51.100.0/28", "", 64514},
+	{"BG", "Bulgaria", "198.51.100.160/30", "2001:db8:23::/64", 64552},
+	{"BF", "Burkina Faso", "203.0.113.56/30", "2001:db8:37::/64", 64572},
+	{"KH", "Cambodia", "203.0.113.148/30", "", 64595},
+	{"CM", "Cameroon", "203.0.113.168/30", "2001:db8:53::/64", 64600},
+	{"CA", "Canada", "198.51.100.48/30", "2001:db8:7::/64", 64524},
+	{"CL", "Chile", "198.51.100.116/30", "", 64541},
+	{"CN", "China", "198.51.100.40/30", "", 64522},
+	{"CO", "Colombia", "198.51.100.140/30", "", 64547},
+	{"CR", "Costa Rica", "203.0.113.116/30", "", 64587},
+	{"HR", "Croatia", "203.0.113.64/30", "", 64574},
+	{"CU", "Cuba", "203.0.113.200/30", "2001:db8:5b::/64", 64608},
+	{"CZ", "Czechia", "198.51.100.176/30", "2001:db8:27::/64", 64556},
+	{"DK", "Denmark", "198.51.100.204/30", "", 64563},
+	{"DO", "Dominican Republic", "203.0.113.144/30", "", 64594},
+	{"EC", "Ecuador", "203.0.113.44/30", "", 64569},
+	{"EG", "Egypt", "198.51.100.92/30", "", 64535},
+	{"EE", "Estonia", "203.0.113.100/30", "", 64583},
+	{"ET", "Ethiopia", "203.0.113.88/30", "2001:db8:3f::/64", 64580},
+	{"FJ", "Fiji", "203.0.113.204/30", "", 64609},
+	{"FI", "Finland", "198.51.100.132/30", "", 64545},
+	{"FR", "France", "192.0.2.128/28", "2001:db8:1::/64", 64518},
+	{"GE", "Georgia", "203.0.113.164/30", "", 64599},
+	{"DE", "Germany", "192.0.2.16/28", "", 64513},
+	{"GH", "Ghana", "203.0.113.68/30", "", 64575},
+	{"GR", "Greece", "198.51.100.196/30", "", 64561},
+	{"GT", "Guatemala", "203.0.113.176/30", "", 64602},
+	{"HU", "Hungary", "203.0.113.40/30", "2001:db8:33::/64", 64568},
+	{"IS", "Iceland", "203.0.113.124/30", "", 64589},
+	{"IN", "India", "198.51.100.32/30", "2001:db8:3::/64", 64520},
+	{"ID", "Indonesia", "198.51.100.60/30", "", 64527},
+	{"IR", "Iran", "203.0.113.80/30", "", 64578},
+	{"IQ", "Iraq", "203.0.113.120/30", "2001:db8:47::/64", 64588},
+	{"IE", "Ireland", "203.0.113.48/30", "", 64570},
+	{"IL", "Israel", "198.51.100.164/30", "", 64553},
+	{"IT", "Italy", "198.51.100.76/30", "", 64531},
+	{"JP", "Japan", "198.51.100.16/28", "", 64515},
+	{"JO", "Jordan", "203.0.113.128/30", "", 64590},
+	{"KZ", "Kazakhstan", "198.51.100.200/30", "", 64562},
+	{"KE", "Kenya", "198.51.100.148/30", "", 64549},
+	{"LV", "Latvia", "203.0.113.92/30", "", 64581},
+	{"LT", "Lithuania", "203.0.113.76/30", "", 64577},
+	{"MY", "Malaysia", "198.51.100.180/30", "", 64557},
+	{"MX", "Mexico", "198.51.100.56/30", "", 64526},
+	{"MD", "Moldova", "198.51.100.80/30", "2001:db8:f::/64", 64532},
+	{"MN", "Mongolia", "203.0.113.172/30", "", 64601},
+	{"MA", "Morocco", "198.51.100.184/30", "", 64558},
+	{"NA", "Namibia", "203.0.113.208/30", "", 64610},
+	{"NP", "Nepal", "203.0.113.84/30", "", 64579},
+	{"NL", "Netherlands", "198.51.100.36/30", "", 64521},
+	{"NZ", "New Zealand", "198.51.100.128/30", "2001:db8:1b::/64", 64544},
+	{"NG", "Nigeria", "198.51.100.104/30", "", 64538},
+	{"NO", "Norway", "198.51.100.168/30", "", 64554},
+	{"PK", "Pakistan", "198.51.100.136/30", "", 64546},
+	{"PA", "Panama", "203.0.113.132/30", "", 64591},
+	{"PY", "Paraguay", "203.0.113.160/30", "", 64598},
+	{"PE", "Peru", "198.51.100.172/30", "", 64555},
+	{"PH", "Philippines", "198.51.100.156/30", "", 64551},
+	{"PL", "Poland", "192.0.2.144/28", "2001:db8:2::/64", 64519},
+	{"PT", "Portugal", "198.51.100.152/30", "", 64550},
+	{"QA", "Qatar", "203.0.113.108/30", "", 64585},
+	{"RO", "Romania", "198.51.100.120/30", "", 64542},
+	{"RU", "Russia", "198.51.100.72/30", "", 64530},
+	{"SA", "Saudi Arabia", "203.0.113.36/30", "", 64567},
+	{"SN", "Senegal", "203.0.113.136/30", "2001:db8:4b::/64", 64592},
+	{"RS", "Serbia", "203.0.113.32/30", "", 64566},
+	{"SK", "Slovakia", "203.0.113.140/30", "", 64593},
+	{"SI", "Slovenia", "203.0.113.156/30", "", 64597},
+	{"ZA", "South Africa", "203.0.113.16/28", "", 64517},
+	{"KR", "South Korea", "198.51.100.52/30", "", 64525},
+	{"ES", "Spain", "198.51.100.64/30", "2001:db8:b::/64", 64528},
+	{"LK", "Sri Lanka", "203.0.113.72/30", "2001:db8:3b::/64", 64576},
+	{"SE", "Sweden", "198.51.100.88/30", "", 64534},
+	{"CH", "Switzerland", "198.51.100.108/30", "", 64539},
+	{"TW", "Taiwan", "198.51.100.124/30", "", 64543},
+	{"TZ", "Tanzania", "203.0.113.112/30", "", 64586},
+	{"TH", "Thailand", "198.51.100.112/30", "2001:db8:17::/64", 64540},
+	{"TN", "Tunisia", "203.0.113.52/30", "", 64571},
+	{"TR", "Turkey", "198.51.100.68/30", "", 64529},
+	{"UG", "Uganda", "203.0.113.152/30", "2001:db8:4f::/64", 64596},
+	{"UA", "Ukraine", "198.51.100.100/30", "", 64537},
+	{"AE", "United Arab Emirates", "198.51.100.208/30", "2001:db8:2f::/64", 64564},
+	{"GB", "United Kingdom", "198.51.100.44/30", "", 64523},
+	{"US", "United States", "192.0.2.0/28", "", 64512},
+	{"UY", "Uruguay", "203.0.113.60/30", "", 64573},
+	{"UZ", "Uzbekistan", "203.0.113.196/30", "", 64607},
+	{"VE", "Venezuela", "203.0.113.104/30", "2001:db8:43::/64", 64584},
+	{"VN", "Vietnam", "198.51.100.96/30", "2001:db8:13::/64", 64536},
+	{"ZM", "Zambia", "203.0.113.184/30", "2001:db8:57::/64", 64604},
+}
+
+// Synthetic rank weights, computed once. Each store shuffles the ranks once
+// per session so no country is permanently associated with high activity.
+var demoWeights = func() [len(demoCountries)]int {
+	var limits [len(demoCountries)]int
+	total := 0
+	for i := range limits {
+		total += int(math.Round(1e6 / math.Pow(float64(i+4), 0.9)))
+		limits[i] = total
+	}
+	return limits
+}()
+
+type demoMix struct {
+	order []int
+	boost int
+}
+
+func demoRank(ticket int) int {
+	return sort.SearchInts(demoWeights[:], ticket+1)
+}
+
+func (m *demoMix) pick(rng *rand.Rand) *demoCountry {
+	if m.order == nil {
+		m.order = rng.Perm(len(demoCountries))
+		m.boost = [...]int{0, 15, 30, 40}[rng.Intn(4)]
+	}
+	rank := 0
+	if rng.Intn(100) >= m.boost {
+		rank = demoRank(rng.Intn(demoWeights[len(demoWeights)-1]))
+	}
+	return &demoCountries[m.order[rank]]
 }
 
 func demoConfig(value string) (bool, error) {
@@ -104,20 +232,16 @@ func (s *store) demoTick(rng *rand.Rand, now time.Time) {
 			dnsCount++
 			continue
 		}
-		c := demoCountries[rng.Intn(len(demoCountries))]
-		if s.demo.Country != "" {
-			for _, candidate := range demoCountries {
-				if candidate.code == s.demo.Country {
-					c = candidate
-					break
-				}
-			}
+		c := s.mix.pick(rng)
+		prefix := c.ipv4
+		if c.ipv6 != "" {
+			prefix = c.ipv6
 		}
-		addr := demoAddress(c, rng.Intn(6)+1)
+		addr := demoAddress(prefix, rng)
 		// IPS consumes its own simulated message, not a firewall match.
 		if rng.Intn(5) == 0 {
-			a := ipsAlert{Time: now.UTC(), GID: 1, SID: 9900001, Revision: 1, Signature: "DEMO: Simulated suspicious traffic", Category: "Simulated activity", Priority: 2, Action: "blocked", Protocol: "TCP", Source: addr, Destination: "192.0.2.250", Direction: "inbound", Peer: addr, Location: &locationInfo{Country: c.code, CountryName: c.name, ASN: c.asn, Org: "Demo Network " + c.code, Network: c.prefix}}
-			if netip.MustParseAddr(addr).Is6() {
+			a := ipsAlert{Time: now.UTC(), GID: 1, SID: 9900001, Revision: 1, Signature: "DEMO: Simulated suspicious traffic", Category: "Simulated activity", Priority: 2, Action: "blocked", Protocol: "TCP", Source: addr, Destination: "192.0.2.250", Direction: "inbound", Peer: addr, Location: &locationInfo{Country: c.code, CountryName: c.name, ASN: c.asn, Org: "Demo Network " + c.code, Network: prefix}}
+			if c.ipv6 != "" {
 				a.Destination = "2001:db8:ffff::250"
 			}
 			switch rng.Intn(6) {
@@ -130,7 +254,7 @@ func (s *store) demoTick(rng *rand.Rand, now time.Time) {
 			case 1:
 				a.SID, a.Signature, a.Direction = 9900003, "DEMO: Simulated internal alert", "internal"
 				a.Source = "192.0.2.251"
-				if netip.MustParseAddr(addr).Is6() {
+				if c.ipv6 != "" {
 					a.Source = "2001:db8:ffff::251"
 				}
 				a.Peer, a.Location = "", nil
@@ -148,15 +272,8 @@ func (s *store) demoTick(rng *rand.Rand, now time.Time) {
 		// Blocklists use their own simulated message and only IPv4, matching the
 		// verified IPFire implementation. Never look up or send a demo address.
 		if rng.Intn(4) == 0 {
-			prefix := c.prefix
-			if c.code == "FR" {
-				prefix = "192.0.2.128/28"
-			}
-			if c.code == "PL" {
-				prefix = "192.0.2.144/28"
-			}
-			c.prefix = prefix
-			peer := demoAddress(c, rng.Intn(6)+1)
+			prefix = c.ipv4
+			peer := demoAddress(prefix, rng)
 			lists := []string{"CIARMY", "DSHIELD", "BLOCKLIST_DE", "EMERGING_FWRULE", "BOGON"}
 			sp, dp := uint16(54321), uint16(443)
 			b := blocklistDrop{Time: now.UTC(), List: lists[rng.Intn(len(lists))], In: "red0", Source: peer, Destination: "192.0.2.250", Protocol: "TCP", SourcePort: &sp, DestinationPort: &dp, Direction: "inbound", Peer: peer, Location: &locationInfo{Country: c.code, CountryName: c.name, ASN: c.asn, Org: "Demo Network " + c.code, Network: prefix}}
@@ -165,7 +282,7 @@ func (s *store) demoTick(rng *rand.Rand, now time.Time) {
 				b.In, b.Out = "green0", "red0"
 				b.Direction = "outbound"
 			}
-			if b.List == "BOGON" && s.demo.Country == "" {
+			if b.List == "BOGON" {
 				b.Location = nil
 			}
 			s.addBlocklistLocked(b)
@@ -188,14 +305,14 @@ func (s *store) demoTick(rng *rand.Rand, now time.Time) {
 			port = []string{"53", "123", "500"}[rng.Intn(3)]
 		case 2:
 			proto = "ICMP"
-			if c.asn >= 64518 {
+			if c.ipv6 != "" {
 				proto = "ICMPv6"
 			}
 			port = ""
 		}
-		loc := &locationInfo{Country: c.code, CountryName: c.name, ASN: c.asn, Org: "Demo Network " + c.code, Network: c.prefix, Hostile: rng.Intn(5) == 0, Anycast: rng.Intn(12) == 0, Proxy: rng.Intn(10) == 0}
+		loc := &locationInfo{Country: c.code, CountryName: c.name, ASN: c.asn, Org: "Demo Network " + c.code, Network: prefix, Hostile: rng.Intn(5) == 0, Anycast: rng.Intn(12) == 0, Proxy: rng.Intn(10) == 0}
 		// Occasionally omit mapping metadata to exercise unknown-country handling.
-		if s.demo.Country == "" && rng.Intn(12) == 0 {
+		if rng.Intn(12) == 0 {
 			loc = nil
 		}
 		e := event{Time: now.UTC(), Rule: rule, Source: addr, Protocol: proto, Port: port, Location: loc}
@@ -207,9 +324,14 @@ func (s *store) demoTick(rng *rand.Rand, now time.Time) {
 	s.activity.recordProtection(uint64(n), matched, dnsCount, ipsCount, blocklistCount)
 }
 
-func demoAddress(c demoCountry, host int) string {
-	addr := netip.MustParsePrefix(c.prefix).Addr()
-	for i := 0; i < host; i++ {
+func demoAddress(prefix string, rng *rand.Rand) string {
+	network := netip.MustParsePrefix(prefix)
+	hosts := 6
+	if network.Bits() == 30 {
+		hosts = 2
+	}
+	addr := network.Addr()
+	for i := rng.Intn(hosts) + 1; i > 0; i-- {
 		addr = addr.Next()
 	}
 	return addr.String()
@@ -243,6 +365,7 @@ func (s *store) controlDemo(cmd demoCommand) bool {
 			s.ips = ipsState{}
 			s.blocklists = blocklistState{}
 			s.dns = dnsState{}
+			s.mix = demoMix{}
 			s.demo.Generation++
 		}
 	case "speed":
@@ -252,18 +375,6 @@ func (s *store) controlDemo(cmd demoCommand) bool {
 		default:
 			return false
 		}
-	case "country":
-		valid := cmd.Value == ""
-		for _, c := range demoCountries {
-			if c.code == cmd.Value {
-				valid = true
-				break
-			}
-		}
-		if !valid {
-			return false
-		}
-		s.demo.Country = cmd.Value
 	default:
 		return false
 	}

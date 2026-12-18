@@ -33,10 +33,10 @@ func TestSettingsReadOnlyAndIsolation(t *testing.T) {
 	if w.Code != 200 || d.Patch != developmentPatch || d.Live.Receiver.Port != 1514 || !d.Live.Status.UDPListening || d.Live.History.Enabled || d.Demo.Receiver != nil || d.Demo.GeoIP != nil || d.Demo.Status.Paused == nil || !*d.Demo.Status.Paused {
 		t.Fatal(w.Body.String())
 	}
-	if d.Live.Generator != nil || d.Demo.Generator == nil || !d.Demo.Generator.Paused || d.Demo.Generator.Speed != "normal" || d.Demo.Generator.Country != "" {
+	if d.Live.Generator != nil || d.Demo.Generator == nil || !d.Demo.Generator.Paused || d.Demo.Generator.Speed != "normal" {
 		t.Fatal("wrong generator snapshot", w.Body.String())
 	}
-	if strings.Contains(w.Body.String(), "events") || strings.Contains(w.Body.String(), "session") || strings.Contains(w.Body.String(), "/history") {
+	if strings.Contains(w.Body.String(), `"country"`) || strings.Contains(w.Body.String(), "events") || strings.Contains(w.Body.String(), "session") || strings.Contains(w.Body.String(), "/history") {
 		t.Fatal("unexpected private fields")
 	}
 	w = httptest.NewRecorder()
@@ -84,6 +84,12 @@ func TestSettingsPageNavigation(t *testing.T) {
 		body := w.Body.String()
 		if w.Code != 200 || strings.Count(body, `id="demo-controls"`) != 1 || strings.Count(body, `src="/assets/demo-controls.js"`) != 1 {
 			t.Fatal("missing or duplicate controls", view)
+		}
+		if strings.Contains(body, `id="demo-country"`) || !strings.Contains(body, `id="demo-speed"`) || !strings.Contains(body, `id="demo-reset"`) || !strings.Contains(body, `id="demo-pause"`) {
+			t.Fatal("wrong Demo generator controls", view)
+		}
+		if view != "settings" && !strings.Contains(body, `id="map-destination"`) {
+			t.Fatal("missing destination selection", view)
 		}
 		if view != "settings" {
 			if !strings.Contains(body, `href="?view=settings#`+view+`"`) {

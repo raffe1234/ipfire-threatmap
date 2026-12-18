@@ -92,19 +92,18 @@ func TestBlocklistGeoAndIsolation(t *testing.T) {
 		t.Fatal("demo accepted UDP")
 	}
 	demo.controlDemo(demoCommand{"speed", "burst"})
-	demo.controlDemo(demoCommand{"country", "FR"})
 	rng := rand.New(rand.NewSource(42))
 	now := time.Now()
 	for i := 0; i < 100; i++ {
 		demo.demoTick(rng, now.Add(time.Duration(i)*time.Second))
 	}
 	d := demo.snapshot()
-	if d.Blocklists.Total == 0 || d.Total+d.IPS.Total+d.Blocklists.Total > d.Received || d.Blocklists.Events[0].Location.Country != "FR" {
-		t.Fatal("demo counts/selection")
+	if d.Blocklists.Total == 0 || d.Total+d.IPS.Total+d.Blocklists.Total > d.Received {
+		t.Fatal("demo counts")
 	}
 	for _, a := range d.Blocklists.Events {
 		peer := netip.MustParseAddr(a.Peer)
-		if !netip.MustParsePrefix("192.0.2.0/24").Contains(peer) || a.Location == nil || !netip.MustParsePrefix(a.Location.Network).Contains(peer) {
+		if !peer.Is4() || (a.List == "BOGON") != (a.Location == nil) || (a.Location != nil && !netip.MustParsePrefix(a.Location.Network).Contains(peer)) {
 			t.Fatal(a)
 		}
 	}

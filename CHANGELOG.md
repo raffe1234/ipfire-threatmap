@@ -1,5 +1,12 @@
 # Changelog
 
+## Patch 012h.2 — Demo country mix
+
+- Generate synthetic traffic from 100 mapped countries; source countries are always randomly selected.
+- Shuffle synthetic country weights per Demo session, with occasional strong leaders. Reset reshuffles the mix and keeps saved history.
+- Preserve existing synthetic network assignments and keep blocklist peers IPv4-only.
+- Remove manual source-country selection and its API command in fix1; retain destination, pause, speed and reset controls.
+
 ## Patch 012h — Installation and first use
 
 - Guide new users from IPFire remote logging to their first verified event and a bookmarked wallboard.

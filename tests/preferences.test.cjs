@@ -79,7 +79,7 @@ test('dashboard uses Settings row count independently for both sources and close
   vm.runInNewContext(fs.readFileSync('web/demo-controls.js','utf8'),{window,document,AbortController,setTimeout,clearTimeout});
   vm.runInNewContext(script,{window,document,Option,setTimeout,clearTimeout,Date,AbortController});
   const events=Array.from({length:8},(_,i)=>({time:'2026-01-01T00:00:00Z',source:'192.0.2.'+(i+1),rule:'DROP_INPUT',protocol:'TCP',port:'443'}));
-  apply({received:8,total:8,events,...(source==='demo'?{demo:{paused:false,speed:'normal',country:''}}:{})},{reset:true,changed:true,fresh:[]});
+  apply({received:8,total:8,events,...(source==='demo'?{demo:{paused:false,speed:'normal'}}:{})},{reset:true,changed:true,fresh:[]});
   assert.equal(connects,1);document.hidden=true;document.handlers.visibilitychange();assert.equal(connects,1);assert.equal(stops,1);document.hidden=false;document.handlers.visibilitychange();assert.equal(connects,2);assert.equal(stops,1);
   apply({received:9,total:8,events},{reset:false,changed:false,freshDNS:true});assert.equal(dnsSignals.at(-1),true);
   assert.equal(el('shown').textContent,source==='live'?1:5);assert.equal(el('available').textContent,8);assert.equal(el('stats-size').textContent,8);
@@ -151,7 +151,7 @@ test('shared Demo controls guard Viewer, pending commands and expired Admin sess
     vm.runInNewContext(source,{window,document,fetch,AbortController,setTimeout,clearTimeout});
     let expired=0,refreshes=0;
     const controls=window.threatMapDemoControls({admin,expired:()=>expired++,refresh:()=>refreshes++});
-    controls.render({paused:true,speed:'normal',country:''});
+    controls.render({paused:true,speed:'normal'});
     assert.equal(el('demo-controls').disabled,!admin);
     const command=el('demo-pause').click();
     el('demo-reset').click();
@@ -164,9 +164,10 @@ test('shared Demo controls guard Viewer, pending commands and expired Admin sess
     assert.deepEqual(JSON.parse(first.options.body),{action:'resume',value:''});
     first.resolve({status:204,ok:true});await command;
     assert.equal(refreshes,1);
-    el('demo-country').value='DE';
-    const change=el('demo-country').change();
-    assert.deepEqual(JSON.parse(requests[1].options.body),{action:'country',value:'DE'});
+    assert.equal(nodes.has('demo-country'),false);
+    el('demo-speed').value='fast';
+    const change=el('demo-speed').change();
+    assert.deepEqual(JSON.parse(requests[1].options.body),{action:'speed',value:'fast'});
     requests[1].resolve({status:401,ok:false});await change;
     assert.equal(expired,1);
     assert.equal(el('demo-controls').disabled,true);
