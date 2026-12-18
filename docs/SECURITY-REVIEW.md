@@ -363,3 +363,53 @@ outside the normal input model. No CRITICAL findings were reported.
   [DISTRIBUTION.md](DISTRIBUTION.md).
 - Complete clean-install/rollback testing and authorize a separate publication
   workflow and release. No registry push is authorized by this review.
+
+## 012l preflight delta
+
+Reviewed 2026-12-18 against the downloaded, hash-verified
+[registry rehearsal run 50320859124](https://github.com/raffe1234/ipfire-threatmap/actions/runs/50320859124)
+at revision `79ea58209636e83d60b60e3b5d2cd7a91a25ea32`. The original
+012j.3 table remains an historical review; the following is its delta,
+not a new blanket vulnerability acceptance. See [DISTRIBUTION.md](DISTRIBUTION.md#verified-development-rehearsal-012l)
+for artifact identities and practical verification.
+
+The two architectures report the same package/ID findings. The runtime
+source/version inventories and libloc source manifest still match the
+verified retained collection (57 source/version pairs). The scanner
+database SHA-256 was
+`3e29090531c325ec46429200b8e695920a84c0843037e0853ad7bc9c84768b53`.
+There were 203 OS records and 103 distinct IDs, no Go findings reported
+and no scanner-reported available fixed version.
+
+| Severity | Previous records | 012l records | 012l distinct IDs |
+| --- | ---: | ---: | ---: |
+| Critical | 0 | 0 | 0 |
+| High | 48 | 50 | 14 |
+| Medium | 66 | 66 | 38 |
+| Low | 67 | 67 | 35 |
+| Unknown | 18 | 20 | 16 |
+| Total | 199 | 203 | 103 |
+
+No previously reported package/ID finding was removed. One previously
+reviewed ID changed classification from UNKNOWN to HIGH (two binary
+package records, glibc). Four new IDs affect the installed SQLite package
+and are reported as UNKNOWN. On review, Debian 13 stable's tracker still
+listed these installed library versions as vulnerable. The absence of a
+reported fix is not a permanent status.
+
+| ID | 012l severity | Records | Updated disposition |
+| --- | --- | ---: | --- |
+| [CVE-2026-146838](https://security-tracker.debian.org/tracker/CVE-2026-146838) | HIGH | 2 | **N**, unchanged rationale: no identified CP1255/CP1258 conversion of network input. Severity changed, not the underlying flaw. |
+| [CVE-2026-154739](https://security-tracker.debian.org/tracker/CVE-2026-154739) | UNKNOWN | 1 | **R** — FTS5 query memory-safety issue; no FTS5 queries or externally supplied SQL in normal operation. |
+| [CVE-2026-154740](https://security-tracker.debian.org/tracker/CVE-2026-154740) | UNKNOWN | 1 | **R** — FTS5 index memory-safety issue; normal schema uses no FTS5 tables. Malicious database replacement is a separate risk. |
+| [CVE-2026-154741](https://security-tracker.debian.org/tracker/CVE-2026-154741) | UNKNOWN | 1 | **R** — FTS5 auxiliary function memory-safety issue; normal history queries use neither FTS5 nor supplied views. Do not import untrusted databases. |
+| [CVE-2026-154742](https://security-tracker.debian.org/tracker/CVE-2026-154742) | UNKNOWN | 1 | **R** — FTS5 index/data handling issue; application does not create FTS5 indexes or expose arbitrary SQL. Private volumes remain necessary. |
+
+The combined review therefore accounts for all 103 IDs (85 N, 18 R).
+The added FTS5 findings are conservatively retained as residual risks,
+not considered patched or excluded by an ignore rule. The clean-install,
+backup/restore and compatible rollback tests have passed, but they are
+functional tests, not exploitability tests. Refresh the actual intended
+release candidate and repeat the source, vulnerability and image-identity
+review; explicit maintainer approval and a matching durable source-delivery
+and publication mechanism remain required.

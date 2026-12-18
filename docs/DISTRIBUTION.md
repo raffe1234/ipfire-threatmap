@@ -266,12 +266,76 @@ reviewed image blobs and corresponding source, and demonstrate that the
 published index resolves to those same manifests. The publication workflow
 and permission change require separate explicit approval.
 
+## Verified development rehearsal (012l)
+
+Evidence recorded on 2026-12-18; this is not approval of a public binary.
+The [manual preflight run 50320859124](https://github.com/raffe1234/ipfire-threatmap/actions/runs/50320859124)
+used revision `79ea58209636e83d60b60e3b5d2cd7a91a25ea32` and the rehearsal
+label `0.1.0-rc.1`. Both native runner tests and registry round trips
+passed. The downloaded ZIP files matched the run's artifact SHA-256 values:
+
+| Artifact | SHA-256 |
+| --- | --- |
+| linux/amd64 evidence | `45d517c9ac041aa11720860cead50073622595c42c80820835dff17462892828` |
+| linux/arm64 evidence | `e12851e38a6a96a76746bccc5e04176611004f4c362a68df8c75c9cc328f54c8` |
+| Offline index evidence | `a324b3271f5807529640e811c81554e9f285561204bcc4f662b73e3255c8ad48` |
+
+The downloaded two-platform index was independently regenerated from the
+native receipts and matched byte for byte
+(SHA-256 `3d48178c2fd73f49ec5519b37137f6e548e2f5b87a18d4791b0c55f8ff74c9f5`).
+Both project source archives matched all 120 files in the clean checkout.
+The prior retained source collection was successfully reverified against
+each architecture's exact 57 runtime source/version pairs and retained
+libloc manifest. The Go source archive matches the recorded Go 1.26.12
+toolchain. The build source audits were indexed-or-retained on both
+architectures (123/124 build-only pairs on amd64/arm64 respectively);
+this does not mean every build source has been downloaded. See the
+[security review update](SECURITY-REVIEW.md#012l-preflight-delta).
+
+Practical verification on Linux amd64 used a fresh Git clone and Docker
+Compose 2.26.1 on Debian 13:
+
+- Configuration checked and the stock service built successfully using
+  the same resolved base indexes as the CI rehearsal. All three named
+  volumes were created automatically. The missing GeoIP database was
+  downloaded in seven seconds in this test, then its signature and IPv4/
+  IPv6 lookups were verified. No manual data-directory setup was needed.
+- HTTP health, Admin-controlled Demo and Live UDP ingestion were checked.
+  The Live test used a loopback synthetic syslog datagram from inside the
+  container: this verifies parsing and storage, not external sender
+  preservation on every Docker network. Separately, the existing QNAP
+  amd64 test received actual IPFire syslog and passed health, GeoIP and
+  all eleven packaged checksum checks (steady sample: 0.22% CPU, 25.79 MiB).
+- A stopped Compose instance was backed up (about 40 MiB, config plus all
+  three data directories), checksums verified and restored to new local
+  named volumes. The offline archive comparison passed. The archive had
+  directory mode 0700, database mode 0600 and UID/GID 65532; the original
+  volumes were retained. Recovery started with one saved synthetic Live
+  record and 13 Demo records, no pending writes or write errors, and no
+  container restart. The immediate HTTP request before readiness was
+  retried after startup.
+- On the restored volumes, 012k opened both histories, saved a second
+  synthetic Live record, and 012l subsequently showed two Live records
+  and 13 Demo records with no pending writes or write errors. The test
+  used the known-compatible schema, not a destructive database downgrade.
+
+The locally built Debian image config was
+`sha256:02d42c9747e9e0f269934a5c6c6e45f5fab01d211f5ecc87e048022748c02bb3`;
+the NAS-tested local 012l config was
+`sha256:743d4d677e1ebaae1aadeb7b963323a1842a0197723cf97cf0193df73746d295`.
+These were separate builds, not the preflight registry image digests.
+The recovery procedure is documented in [HISTORY.md](HISTORY.md#example-backup-restore-and-rollback-with-compose).
+No private test archives or configuration files are published. ARM64 is
+native CI-tested, not separately operated on the maintainer's hardware.
+The rehearsal's image blobs were not retained or published in a registry;
+the offline index cannot be used to pull the release.
+
 ## Next distribution step (separate decision)
 
 Before any public image:
 
 - review each native CI result, source availability, complete required source collection and all material scanner findings;
-- perform a clean installation and recovery/rollback test, including history volumes;
+- confirm the exact release candidate against the successful clean-install and recovery/rollback baseline above; repeat relevant checks if application, storage or runtime behavior changes;
 - establish a separate explicitly triggered GHCR workflow with minimal registry permissions, immutable image/manifest digests, release-version labels, source materials, retention and rollback instructions;
 - confirm that development tags and ordinary main pushes cannot publish an image;
 - update the public quick-start instructions only when a verified image exists; approve the release and its platform claims separately.

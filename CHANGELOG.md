@@ -1,5 +1,11 @@
 # Changelog
 
+## Patch 012m — Document verified installation and recovery
+
+- Record the 012l two-platform registry rehearsal, retained source re-verification, clean Compose installation, automatic signed GeoIP bootstrap, offline three-volume restore and compatible 012k/012l rollback.
+- Document operator backup, separate-volume recovery and binary rollback commands; keep source histories, configuration, file ownership and previous images intact.
+- Record the security-review delta (103 distinct scanner IDs, including four new SQLite/FTS5 findings). No runtime, schema, version identifier or publication-permission change. Release approval remains separate.
+
 ## Patch 012l — Rehearse native registry distribution without publishing
 
 - Add a manually triggered preflight that reuses the full native CI build, integration tests, source audits and image scan. Ordinary CI still does not push an image.

@@ -44,6 +44,165 @@ Disable history to stop collecting, but this does not remove existing data. To p
 
 For backup/restore, stop the container cleanly and copy the dedicated history directory, including any remaining WAL file. Restore all files together while stopped, with the original permissions and matching mode. Never copy just the active main DB file while writes are in progress. For maintenance, use a trusted SQLite tool offline; a stopped database can be compacted with `VACUUM` if needed and sufficient temporary disk space is available. Do not share the database with another running instance. Recreate the container to change history environment variables.
 
+### Example: backup, restore and rollback with Compose
+
+This procedure was exercised on Debian 13 with 012l and the compatible 012k
+binary. Use it with a trusted, local Docker engine. Commands assume the stock
+Compose file, project name `ipfire-threatmap`, default named volumes, a
+running service and a fresh backup directory. If your project or volumes
+have different names, inspect the running container's mounts and adapt
+the names before proceeding. Never run these commands against unrelated
+volumes. Where Docker requires it, prefix Docker commands with `sudo`.
+
+First pause Demo if running, check your saved counts and write health in
+Settings → Data & Storage, and allow pending writes to finish. Record the
+running image ID (not just the tag), and tag **that exact image** for
+rollback. Replace `IMAGE_ID` in the following example with the ID printed
+by the first command. Keep the matching Compose file, private configuration,
+and image; optionally retain a local image archive for disaster recovery.
+
+```sh
+docker inspect ipfire-threatmap-threatmap-1 --format '{{.Image}}'
+docker image tag IMAGE_ID ipfire-threatmap:backup-1
+docker inspect ipfire-threatmap-threatmap-1 --format '{{json .Mounts}}'
+```
+
+Check that the mounts are the intended data, Live and Demo volumes. From
+the existing project directory, create a **new** private backup directory.
+If it already exists, choose another name rather than overwriting a backup.
+Copy any separately mounted certificates, password files and local override
+files to appropriately protected storage too; the volume archive does not
+include them.
+
+```sh
+mkdir -m 700 "$HOME/threatmap-backup"
+umask 077
+cp -p .env "$HOME/threatmap-backup/"
+chmod 600 "$HOME/threatmap-backup/.env"
+cp compose.yaml "$HOME/threatmap-backup/"
+docker compose -p ipfire-threatmap stop
+```
+
+Once all writers have stopped, archive the complete three directories using
+the saved image and read-only mounts. Root is used only by the temporary
+offline archive helper to preserve ownership and modes; the running
+ThreatMap service stays unprivileged.
+
+```sh
+docker run --rm --network none --read-only --user 0:0 \
+  --entrypoint /bin/tar \
+  -v ipfire-threatmap_threatmap-data:/data:ro \
+  -v ipfire-threatmap_threatmap-history:/history:ro \
+  -v ipfire-threatmap_threatmap-demo-history:/demo-history:ro \
+  ipfire-threatmap:backup-1 -C / -cpf - data history demo-history \
+  > "$HOME/threatmap-backup/volumes.tar"
+```
+
+Check that the archive command succeeded before continuing. From the backup
+directory, record and verify checksums, and list the archive contents.
+Expect the enabled source-specific databases, GeoIP data if downloaded,
+and any remaining SQLite recovery files. Preserve the entire archive and
+checksums securely, away from public repositories.
+
+```sh
+cd "$HOME/threatmap-backup"
+sha256sum volumes.tar .env compose.yaml > SHA256SUMS
+sha256sum -c SHA256SUMS
+tar -tf volumes.tar
+```
+
+Only restore a backup from a trusted source you control. Checksums detect
+accidental changes, not malicious replacements. Check that the **new**
+volume names below are not already used (`docker volume ls`). If any
+exist, select different names; do not overwrite existing data. The old
+installation stays stopped, with its volumes intact.
+
+```sh
+docker volume create threatmap-restored-data
+docker volume create threatmap-restored-history
+docker volume create threatmap-restored-demo-history
+
+docker run --rm -i --network none --read-only --user 0:0 \
+  --entrypoint /bin/tar \
+  -v threatmap-restored-data:/data \
+  -v threatmap-restored-history:/history \
+  -v threatmap-restored-demo-history:/demo-history \
+  ipfire-threatmap:backup-1 --numeric-owner -xpf - -C / < volumes.tar
+
+docker run --rm -i --network none --read-only --user 0:0 \
+  --entrypoint /bin/tar \
+  -v threatmap-restored-data:/data:ro \
+  -v threatmap-restored-history:/history:ro \
+  -v threatmap-restored-demo-history:/demo-history:ro \
+  ipfire-threatmap:backup-1 --numeric-owner -df - -C / < volumes.tar
+```
+
+The comparison should succeed without reporting differences. If extraction
+or comparison fails, stop and investigate before starting any application.
+
+Create `recovery.yaml` in the private backup directory:
+
+```yaml
+services:
+  threatmap:
+    image: ipfire-threatmap:backup-1
+    pull_policy: never
+
+volumes:
+  threatmap-data:
+    external: true
+    name: threatmap-restored-data
+  threatmap-history:
+    external: true
+    name: threatmap-restored-history
+  threatmap-demo-history:
+    external: true
+    name: threatmap-restored-demo-history
+```
+
+Return to the original source checkout (or a matching clean checkout);
+do not use the private backup directory as a Docker build context. Check
+that its Compose file matches the saved copy before starting with the
+saved configuration. For a custom installation, also restore the matching
+overrides and required bind mounts, checking all host paths, ports, IP
+addresses and file access. Do not start a second listener on the same
+host ports or attach a volume to two running writers.
+
+```sh
+cmp compose.yaml "$HOME/threatmap-backup/compose.yaml"
+```
+
+If the comparison succeeds:
+
+```sh
+docker compose -p threatmap-recovery --env-file "$HOME/threatmap-backup/.env" \
+  -f compose.yaml -f "$HOME/threatmap-backup/recovery.yaml" config --quiet
+
+docker compose -p threatmap-recovery --env-file "$HOME/threatmap-backup/.env" \
+  -f compose.yaml -f "$HOME/threatmap-backup/recovery.yaml" up -d --no-build
+
+docker compose -p threatmap-recovery --env-file "$HOME/threatmap-backup/.env" \
+  -f compose.yaml -f "$HOME/threatmap-backup/recovery.yaml" logs --tail=30
+```
+
+Wait for the HTTP listener, check `/healthz` at the configured address,
+check the signed GeoIP database and compare both history sources with the
+pre-backup counts (within the same retention window). Check that new events
+can be written and that both sources remain separate.
+
+For a **binary rollback**, stop the service cleanly, select its exact
+previous saved image in the private recovery override and recreate it
+with `up -d --no-build`. Reuse a database only if its schema is known to
+be compatible with that image. If not, restore the previous image and
+its matching pre-upgrade backup into separate volumes; this loses access
+to later collected rows in that restored copy. Do not delete the newer
+volumes. Snapshot restore and binary rollback are different operations.
+
+The test on 012l restored all three volumes, compared the archive contents,
+read both history databases on 012l and 012k, added a new Live record on
+012k, and upgraded to 012l without losing either source's history. This
+does not establish compatibility across unrelated schema versions, other
+storage drivers or future releases.
 
 ## Combined application (010)
 

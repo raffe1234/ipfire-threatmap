@@ -190,7 +190,7 @@ The stock Compose service does not pass these variables from `.env`.
 
 ## Apply changes
 
-For Compose, edit the private `.env` and run the following in the project directory. Rebuild first with `docker compose build threatmap` if you updated the source. Keep a backup of the existing configuration and [history](HISTORY.md) before upgrading.
+For Compose, edit the private `.env` and run the following in the project directory. Rebuild first with `docker compose build threatmap` if you updated the source. Keep a backup of the existing configuration and [history](HISTORY.md#example-backup-restore-and-rollback-with-compose) before upgrading. The history guide includes a tested separate-volume recovery example for Compose.
 
 ```sh
 docker compose config --quiet
