@@ -4,6 +4,7 @@
 set -eu
 script=$(pwd)/tools/archive-source.sh
 source_audit=$(pwd)/tools/dependency-sources.sh
+notice_audit=$(pwd)/tools/package-notices.sh
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 mkdir "$tmp/src"
@@ -146,3 +147,29 @@ rm "$loc/SHA256SUMS"
 make_descriptor "$loc" libloc "$version" "$dsc" "$original" "$packaging"
 verify_collection
 echo 'Offline dependency source collection verification: OK'
+
+# Runtime notice evidence includes each binary package, including multiarch
+# names and Debian's shared documentation directories.
+mkdir -p "$tmp/doc/sample" "$tmp/doc/libloc1"
+printf 'sample copyright\n' > "$tmp/doc/sample/copyright"
+printf 'libloc copyright\n' > "$tmp/doc/libloc1/copyright"
+ln -s sample "$tmp/doc/sample-dev"
+printf 'sample:amd64\t1:2.0-1\tsample\t1:2.0-1\tamd64\nsample-dev\t1:2.0-1\tsample\t1:2.0-1\tamd64\nlibloc1\t%s\tlibloc\t%s\tamd64\n' "$version" "$version" > "$tmp/notices-inventory"
+sh "$notice_audit" "$tmp/notices-inventory" "$tmp/doc" > "$tmp/notices"
+test "$(wc -l < "$tmp/notices")" -eq 4
+test "$(awk -F '\t' '$1 == "sample:amd64" {print $3}' "$tmp/notices")" = "$(sha256sum "$tmp/doc/sample/copyright" | cut -d ' ' -f1)"
+test "$(awk -F '\t' '$1 == "sample-dev" {print $3}' "$tmp/notices")" = "$(sha256sum "$tmp/doc/sample/copyright" | cut -d ' ' -f1)"
+reject_notices() {
+    if sh "$notice_audit" "$tmp/notices-inventory" "$tmp/doc"; then
+        echo 'Invalid notice inventory accepted' >&2
+        exit 1
+    fi
+}
+: > "$tmp/doc/libloc1/copyright"
+reject_notices
+rm "$tmp/doc/libloc1/copyright"
+reject_notices
+printf 'libloc copyright\n' > "$tmp/doc/libloc1/copyright"
+printf '../sample\t1\tsample\t1\tall\n' >> "$tmp/notices-inventory"
+reject_notices
+echo 'Runtime notice audit: valid and shared notices accepted, empty, missing and invalid entries rejected'

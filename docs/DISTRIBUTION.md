@@ -136,6 +136,92 @@ collection does not include every build-stage dependency or satisfy all
 corresponding-source, notices, provenance or other license obligations by
 itself.
 
+## 012k: only the delivered filesystem is distributed
+
+A final installed-package inventory can miss bytes in older OCI layers.
+Inspection of the saved 012j.2 NAS amd64 image
+(configuration digest `sha256:3a2a1a0cf5eb854385c9787f2f028573a4c63457562ea9d963b63c8d18fec006`)
+found 78 installed packages in the base layer and 82 in the final package
+database. Seven binary packages had been upgraded between those layers,
+including libc6/libc-bin, libssl3t64/openssl-provider-legacy, libzstd1,
+login.defs and passwd. The previous source versions (glibc
+2.41-12+deb13u5, openssl 3.5.9-1~deb13u1, libzstd
+1.5.7+dfsg-1 and shadow 1:4.17.4-2) remained in the original base
+layer; the final-image runtime inventory did not enumerate those old
+versions. Do not treat the 012j.3 runtime-source collection as covering
+all bytes of that older, layered development image.
+
+From 012k the Debian runtime is prepared in a named intermediate stage.
+The final scratch stage copies its complete final filesystem in one layer
+and re-establishes the runtime metadata. This is still a Debian-based
+CGO application with dynamic libraries, shell, APT, certificates, xz,
+copyright notices and the package database; it is not a statically linked
+scratch binary. Source archive, UID/GID, directory ownership/modes and
+read-only operation must remain intact. CI requires one root filesystem
+layer and verifies the native runtime, signed GeoIP, private volume
+ownership, complete source snapshot and package notices before accepting
+the build. The local Docker cache may retain earlier stages; those stages
+are not part of the final image. Do not publish intermediate build/test
+images or old development images as release artifacts.
+
+Native CI now also records:
+
+- `package-notices.tsv`: the exact copyright-file hash for every installed
+  runtime binary package (shared Debian documentation directories are
+  permitted; missing or empty notices fail the job). This is an integrity
+  and presence check, not an automated interpretation of license terms.
+- `build-source-availability.tsv`, `build-source-availability.log` and
+  `build-source-audit-status.txt`: the distinct exact source package/version
+  pairs in the build stage, using its own authenticated APT indexes and
+  internally retained libloc source.
+- `build-only-source-pairs.tsv`: differences between the build and runtime
+  source/version sets. Missing build inputs require review before release;
+  not every installed build-only package is a distributed component or
+  legally required corresponding source.
+
+To run the build-stage audit on the build host, using the matching
+native test image:
+
+```sh
+docker run --rm --user 0:0 --security-opt no-new-privileges:true \
+  --entrypoint /bin/sh threatmap-native-test:012k \
+  /src/tools/dependency-sources.sh check-build
+```
+
+The optional `download-build OUTPUT_DIRECTORY` mode collects those exact
+source packages into a fresh mounted directory in the same manner as
+the runtime collector. Verify the resulting collection offline with
+`verify` and the matching `build-packages.tsv` and libloc source manifest.
+This can be substantially larger than the runtime collection. Assess what
+is necessary for the release, rather than automatically distributing a
+build stage containing unrelated tooling. Preserve the original build
+recipe, toolchain version, native builds, base image digests, exact
+inventories and any relevant required sources or immutable package
+snapshots. An availability check is not a guarantee of later retrieval.
+
+### Retain and compare the candidate
+
+The maintainer's 012j.2 evidence collection verified all 57 runtime
+source/version pairs plus Go 1.26.12. It is a useful local archive,
+not approval of 012k or any later candidate. Compare exact source pairs
+and libloc manifest to a new candidate; reuse only unchanged source
+packages, verify the full candidate collection, collect changed or
+missing versions, and verify its actual Go toolchain. Retain the exact
+candidate OCI manifests/image digests, binary archives and per-platform
+evidence for the intended distribution; rebuilding after the review
+requires a new review. A saved Docker archive hash is not a registry
+manifest digest.
+
+For a final release, provide a durable matching source download next
+to the image (not just a CI artifact with 30-day retention or a link
+to main). Keep per-platform immutable identity, checksums, approved
+source materials and a reviewed security report. Use versioned releases,
+no automatically published development tags, and never distribute a
+copy of a test container with mounted user data. The separate GHCR
+workflow and exact publishing/availability mechanism remain a later
+explicit decision; current pushes and manual CI runs cannot publish.
+See [LICENSES.md](LICENSES.md) for the build-input and rights review.
+
 ## Next distribution step (separate decision)
 
 Before any public image:

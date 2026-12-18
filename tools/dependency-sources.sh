@@ -107,14 +107,30 @@ if [ "${1:-}" = verify-libloc ]; then
     verify_libloc_source "$2" "$3" "$4"
     exit
 fi
-[ "$#" -ge 1 ] && [ "$#" -le 2 ] || { echo "Usage: dependency-sources.sh check | download OUTPUT_DIRECTORY" >&2; exit 2; }
+[ "$#" -ge 1 ] && [ "$#" -le 2 ] || {
+    echo "Usage: dependency-sources.sh check | download OUTPUT_DIRECTORY | check-build | download-build OUTPUT_DIRECTORY" >&2
+    exit 2
+}
 mode=$1
 case "$mode" in
-    check) [ "$#" -eq 1 ] || exit 2 ;;
-    download) [ "$#" -eq 2 ] && [ -d "$2" ] || exit 2 ;;
+    check|check-build) [ "$#" -eq 1 ] || exit 2 ;;
+    download|download-build) [ "$#" -eq 2 ] && [ -d "$2" ] || exit 2 ;;
     *) exit 2 ;;
 esac
-inventory=/usr/share/threatmap/packages.tsv
+case "$mode" in
+    *-build)
+        # Exact build/test-stage inventory and locally generated source.
+        inventory=/build-packages.tsv
+        manifest=/libloc-source-SHA256SUMS
+        retained=/libloc-evidence/source
+        mode=${mode%-build}
+        ;;
+    *)
+        inventory=/usr/share/threatmap/packages.tsv
+        manifest=/usr/share/threatmap/libloc-source-SHA256SUMS
+        retained=/libloc-source
+        ;;
+esac
 [ -f /.dockerenv ] && [ "$(id -u)" -eq 0 ] && [ -s "$inventory" ] || {
     echo "Use a disposable ThreatMap container with its installed package inventory." >&2; exit 2;
 }
@@ -144,8 +160,6 @@ while IFS="$tab" read -r name version; do
     # indexes. Require the exact retained source package AND the image manifest;
     # neither a version assertion nor a matching upstream tag is sufficient.
     if [ "$name" = libloc ]; then
-        manifest=/usr/share/threatmap/libloc-source-SHA256SUMS
-        retained=/libloc-source
         if verify_libloc_source "$retained" "$manifest" "$version"; then
             if [ "$mode" = download ]; then
                 dir="$2/$name=$version"

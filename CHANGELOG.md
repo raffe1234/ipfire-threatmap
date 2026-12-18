@@ -1,5 +1,11 @@
 # Changelog
 
+## Patch 012k — Prepare a clean distribution filesystem and build evidence
+
+- Copy the fully installed Debian runtime into one final filesystem layer, leaving superseded base-layer binaries and removed installation files out of the delivered image. Preserve the native shared libraries, package database, copyright files, runtime user and volume ownership.
+- Audit every installed runtime package copyright notice; check exact runtime and build-stage source availability separately and record build-only source/version pairs in native CI. Exercise the shared-library replacement mount using the signed GeoIP database.
+- Review retained source and asset evidence and document the outstanding candidate, source-delivery and publication checks. No registry login, image push, new application dependency or database change.
+
 ## Patch 012j.3 — Review dependency security and verify retained sources
 
 - Record the 012j.2-fix1 native CI scan baseline and triage all 99 distinct vulnerability IDs against installed packages and application use, including residual native-library and stored-data risks. Keep all scanner findings visible and public release gated.

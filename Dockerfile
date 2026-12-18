@@ -17,7 +17,7 @@ RUN apt-get update -o APT::Update::Error-Mode=any && apt-get upgrade -y --with-n
 COPY go.mod *.go ./
 COPY web/country-flags.svg web/credits.html web/setup.html web/about.html web/situationroom.html web/situationroom.js web/situationroom.css web/index.html web/dashboard.js web/demo-controls.html web/demo-controls.js web/world-data.js web/map.js web/live.js web/stats.js web/history.js web/ips.js web/blocklists.js web/dns.js web/activity.js web/overview.js web/settings.html web/preferences.js web/settings.js web/theme.css ./web/
 COPY web/satellite/*.webp web/satellite/manifest.json ./web/satellite/
-COPY tools/prepare-sentinel-earth.py tools/archive-source.sh tools/dependency-sources.sh tools/build-libloc.sh ./tools/
+COPY tools/prepare-sentinel-earth.py tools/archive-source.sh tools/dependency-sources.sh tools/build-libloc.sh tools/package-notices.sh ./tools/
 COPY LICENSE README.md CHANGELOG.md Dockerfile compose.yaml .env.example .dockerignore .gitignore ./
 COPY docs/INSTALL.md docs/DEVELOPMENT.md docs/MAP-DATA.md docs/LICENSES.md docs/MIT-THROUGH-007.txt docs/HISTORY.md docs/DISTRIBUTION.md docs/SECURITY-REVIEW.md ./docs/
 COPY tests/situationroom.test.cjs tests/live.test.cjs tests/map.test.cjs tests/stats.test.cjs tests/preferences.test.cjs tests/activity.test.cjs tests/history.test.cjs tests/ips.test.cjs tests/blocklists.test.cjs tests/dns.test.cjs tests/overview.test.cjs tests/distribution.test.sh ./tests/
@@ -43,14 +43,10 @@ RUN mkdir -p /go-notices \
 FROM build AS test
 RUN test -z "$(gofmt -l .)" && go vet -tags libloc ./... && go test -race -tags libloc ./... && sh tests/distribution.test.sh
 
-FROM ${RUNTIME_BASE_IMAGE}
+FROM ${RUNTIME_BASE_IMAGE} AS runtime
 ARG GO_BASE_IMAGE
 ARG RUNTIME_BASE_IMAGE
 ARG SOURCE_REVISION=unknown
-LABEL io.github.raffe1234.ipfire-threatmap.license="AGPL-3.0-or-later" \
-      org.opencontainers.image.documentation="https://github.com/raffe1234/ipfire-threatmap/blob/main/docs/LICENSES.md" \
-      org.opencontainers.image.source="https://github.com/raffe1234/ipfire-threatmap" \
-      org.opencontainers.image.revision="$SOURCE_REVISION"
 COPY --from=build /sqlite-runtime-package /sqlite-runtime-package
 COPY --from=build /libloc-runtime.deb /tmp/libloc-runtime.deb
 COPY --from=build /libloc-build-metadata.txt /usr/share/threatmap/libloc-build-metadata.txt
@@ -65,7 +61,7 @@ RUN apt-get update -o APT::Update::Error-Mode=any && apt-get upgrade -y --with-n
     && printf 'runtime_deb_sha256\t%s\n' "$hash" > /usr/share/threatmap/libloc-runtime-metadata.txt \
     && grep -Fx "$(cat /usr/share/threatmap/libloc-runtime-metadata.txt)" /usr/share/threatmap/libloc-build-metadata.txt \
     && sha256sum -c /usr/share/threatmap/libloc-library-SHA256SUMS \
-    && rm -rf /var/lib/apt/lists/* /tmp/libloc-runtime.deb
+    && rm -rf /var/lib/apt/lists/* /tmp/libloc-runtime.deb /sqlite-runtime-package
 COPY --from=build /threatmap /threatmap
 COPY --from=build /threatmap-source.tar.gz /usr/share/threatmap/source.tar.gz
 COPY --from=build /src/LICENSE /usr/share/threatmap/LICENSE
@@ -84,6 +80,18 @@ RUN (test "$SOURCE_REVISION" = unknown || printf '%s\n' "$SOURCE_REVISION" | gre
     && sha256sum source.tar.gz LICENSE build-info.tsv build-packages.tsv packages.tsv licenses/go/build.txt \
        libloc-build-metadata.txt libloc-runtime-metadata.txt libloc-source-SHA256SUMS libloc-library-SHA256SUMS /threatmap > SHA256SUMS
 RUN mkdir -p /data /history /demo-history && chown 65532:65532 /data /history /demo-history && chmod 0700 /data /history /demo-history
+# Ship only the final root filesystem. Earlier Debian layers can still
+# contain upgraded binaries and deleted package files; neither those layers
+# nor build-stage artifacts should be distributed with the final image.
+# This is a Debian runtime copied into a single layer, not a static binary.
+FROM scratch
+ARG SOURCE_REVISION=unknown
+COPY --from=runtime / /
+ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+LABEL io.github.raffe1234.ipfire-threatmap.license="AGPL-3.0-or-later" \
+      org.opencontainers.image.documentation="https://github.com/raffe1234/ipfire-threatmap/blob/main/docs/LICENSES.md" \
+      org.opencontainers.image.source="https://github.com/raffe1234/ipfire-threatmap" \
+      org.opencontainers.image.revision="$SOURCE_REVISION"
 USER 65532:65532
 EXPOSE 1514/udp 8098/tcp
 ENTRYPOINT ["/threatmap"]

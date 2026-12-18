@@ -51,3 +51,116 @@ This is a technical inventory and attribution review of a development preview, n
 ## 012j distribution evidence
 
 Native amd64 and arm64 test builds now record the source revision (or unknown for local builds), base references, build and runtime package inventories, and file hashes. The project archive is normalized and verified in CI. The disposable APT source availability audit checks exact runtime source package versions; the optional maintainer collector attempts verified downloads. Missing or unavailable sources and unresolved material vulnerability findings remain release blockers. The complete necessary source collection, matching Go source, exact package/build inputs and rights review must still be retained for each release image. No registry publication takes place. See [DISTRIBUTION.md](DISTRIBUTION.md).
+
+## 012k build-input and asset review (development)
+
+This is a technical review of the preserved 012j.2 NAS image and the
+012j.2-fix1 native CI evidence, not clearance for publication or a new
+candidate. The old image includes superseded binaries in its base layer
+(see [DISTRIBUTION.md](DISTRIBUTION.md)); 012k changes the final image to
+a single runtime filesystem layer so its installed inventory better
+matches the distributed contents. It does not erase historical images.
+
+### Packages and build materials
+
+The preserved AMD64 and ARM64 build inventories contain 302 and 303
+binary-package rows respectively (180 and 181 unique source/version pairs).
+There are 57 runtime source/version pairs in each; all are included in
+both build inventories. The build-only difference is 123 and 124 pairs,
+respectively; the additional ARM64 source is binutils-gold. The union
+of 181 build source/version pairs was checked against the maintainer's
+cached Debian source indexes on 2026-12-18: 180 were present and libloc
+was separately retained and verified. This is historical evidence, not
+proof that those exact versions are still indexed at release time.
+The 57 runtime source packages and official Go 1.26.12 source archive
+were downloaded and verified on the build host, with a retained backup.
+All 82 installed runtime package names in the inspected AMD64 image
+had nonempty Debian copyright files that could be hashed (including shared documentation links).
+
+The [AGPLv3](https://www.gnu.org/licenses/agpl-3.0.html) corresponding
+source definition in section 1 includes necessary build/installation
+scripts and related sources, but distinguishes unmodified general-purpose
+tools and system libraries from the work's corresponding source. This
+distinction is not a blanket exemption for other packages distributed
+inside an image. Apply each distributed package's license separately.
+In particular:
+
+- Preserve exact ThreatMap source, Dockerfile, libloc preparation script,
+  project and third-party notices, exact libloc package source and its
+  original upstream archive, Debian packaging/patches and build inputs.
+- Preserve the exact Go source and its notices, native SQLite and libc
+  source (including headers), linked libraries and any applicable runtime
+  support code. GCC runtime components have their own licensing and
+  [runtime library exception](https://gcc.gnu.org/onlinedocs/libstdc%2B%2B/manual/license.html);
+  do not apply the exception indiscriminately to other files.
+- Keep the build inventory and base/platform digests, including compiler,
+  linker (binutils), Linux headers, make, autoconf, packaging and libloc
+  build/test dependencies. These are separately identifiable. The actual
+  compiler, test tools and ancillary build tools are not shipped in the
+  final runtime image. Preserve necessary material in the build recipe
+  and exact version records; verify source availability and any applicable
+  obligations for them. If a necessary input is missing, resolve it before
+  approval rather than silently substituting versions.
+- The [LGPL 2.1](https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html)
+  library distribution and combined-work terms (including sections 4 and
+  6) require appropriate notices, matching library source and appropriate
+  means to modify/relink or replace the shared library, as applicable.
+  ThreatMap links libloc dynamically and the full project build recipe is
+  included. The normal read-only runtime does not prevent the operator
+  from building a replacement image or mounting an interface-compatible
+  library over the actual installed library file. Do not impose restrictions
+  on debugging or replacement permitted by the library license. Native CI
+  exercises a read-only mount of a byte-identical compatible shared object
+  at its recorded library path with a real signed GeoIP lookup. This
+  demonstrates the mount mechanism, not compatibility with arbitrary
+  modified libraries.
+- For a replacement, determine the actual library file from
+  `/usr/share/threatmap/libloc-library-SHA256SUMS` in the exact image.
+  Build a compatible library for the same architecture and SONAME from
+  the matching sources, then use a read-only file bind mount targeting
+  that file with the normal container options, or rebuild the image from
+  the modified source and packaging. Do not treat a modified image as the
+  original verified image; its original file hashes no longer attest to
+  the replacement. Provide the modified version's corresponding source
+  when required. Never disable database signature verification for this.
+
+### Asset evidence
+
+The existing local credits identify the adapted artwork, including
+license links and changes. The following checks were performed on
+2026-12-18:
+
+- [Natural Earth terms](https://www.naturalearthdata.com/about/terms-of-use/)
+  identify its vector/raster data as public domain. The bundled geometry
+  origin is the pyogrio fixture described in [MAP-DATA.md](MAP-DATA.md).
+  The exact upstream geometry revision remains unrecorded; do not claim
+  reproducibility from an arbitrarily downloaded modern dataset.
+- [Mozilla twemoji-colr v0.7.0 release](https://github.com/mozilla/twemoji-colr/releases/tag/v0.7.0)
+  identifies the Twemoji 14 repertoire (tag commit prefix `c0460fd`);
+  its [visual-design license](https://github.com/mozilla/twemoji-colr/blob/master/LICENSE.md)
+  identifies CC BY 4.0. The transformed SVG artwork is attributed and
+  retains CC BY 4.0. The original exact local font bytes and conversion
+  input hash could not be independently recovered in this review. No
+  claim of byte-for-byte regeneration is made.
+- The original local day, night and cloud JPEGs matched all three input
+  hashes in `web/satellite/manifest.json`. The two NASA source pages
+  identify the Blue Marble and Black Marble maps. NASA's
+  [Earth science reuse FAQ](https://science.nasa.gov/earth/faq/) and
+  [media guidelines](https://www.nasa.gov/nasa-brand-center/images-and-media/)
+  describe reuse with acknowledgment and exceptions for protected
+  third-party material, and prohibit implying endorsement. Retain the
+  original credits, do not use NASA insignia and treat promotional use
+  separately from factual visualizations.
+- The [Wikimedia Commons cloud file record](https://commons.wikimedia.org/wiki/File:Solarsystemscope_texture_2k_earth_clouds.jpg)
+  identifies Solar System Scope and CC BY 4.0. Retain its license link,
+  creator credit and indication of changes; the nine derived textures
+  remain identified in their manifest and credits. The archived original
+  images are maintainer build materials, not extra runtime files.
+
+Retain the original asset files where available, including their recorded
+hashes, and review the exact candidate's media and source offer. If unresolved
+provenance prevents a confident rights decision, recover the matching input
+or replace the affected asset in a separate reviewed patch. No additional
+third-party branding, remote asset loading or data files are introduced here.
+The retained source collection and package notice checks do not substitute
+for a final per-component license decision or a durable public source offer.

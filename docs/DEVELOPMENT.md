@@ -414,3 +414,7 @@ Build and runtime stages upgrade already installed base packages using the confi
 ## 012j.3 — security review and source collection verification
 
 The [dependency review](SECURITY-REVIEW.md) is tied to the exact 012j.2-fix1 CI evidence, not a future image. Run `sh tests/distribution.test.sh` for the offline source verification and archive tests. Collect and verify candidate-specific source packages on the build host as described in [DISTRIBUTION.md](DISTRIBUTION.md). There is no runtime or database change in this maintenance patch.
+
+## 012k — distribution filesystem and build input checks
+
+The final image is a single filesystem layer copied from the installed Debian runtime, not a static binary. Keep its explicit runtime metadata and volume ownership; native CI checks both. The new package-notice test is part of `sh tests/distribution.test.sh`. Native CI emits runtime and build source availability separately. See [DISTRIBUTION.md](DISTRIBUTION.md) and [LICENSES.md](LICENSES.md). No registry publishing is enabled.

@@ -103,7 +103,8 @@ jobs:
             --build-arg "SOURCE_REVISION=$GITHUB_SHA" -t ipfire-threatmap:ci .
           docker image inspect ipfire-threatmap:ci | jq -e --arg arch "$EXPECTED_ARCH" --arg revision "$GITHUB_SHA" '
             .[0] | .Os == "linux" and .Architecture == $arch and .Config.User == "65532:65532" and
-            .Config.Entrypoint == ["/threatmap"] and .Config.Labels["org.opencontainers.image.revision"] == $revision'
+            .Config.Entrypoint == ["/threatmap"] and .Config.Labels["org.opencontainers.image.revision"] == $revision and
+            (.RootFS.Layers | length) == 1'
       - name: Verify exact build and runtime inventory
         run: |
           evidence="$RUNNER_TEMP/threatmap-evidence"
@@ -120,6 +121,12 @@ jobs:
             test ! -e /src
             test ! -e /usr/local/go
             test -z "$(find /history /demo-history -type f)"
+            for dir in /data /history /demo-history; do
+              test "$(stat -c "%u:%g %a" "$dir")" = "65532:65532 700"
+            done
+            test "$(stat -c "%a" /tmp)" = "1777"
+            test -x /usr/bin/xz
+            test -r /etc/os-release
           '
           printf 'source_revision\t%s\ngo_base\t%s\nruntime_base\t%s\nplatform\tlinux/%s\n' \
             "$GITHUB_SHA" "$GO_BASE_IMAGE" "$RUNTIME_BASE_IMAGE" "$EXPECTED_ARCH" > /tmp/expected-build-info.tsv
@@ -202,6 +209,14 @@ jobs:
             grep -Eq "^libsqlite3-0(:[^[:space:]]+)?[[:space:]]" /usr/share/threatmap/packages.tsv
             test "$(wc -l < /usr/share/threatmap/packages.tsv)" -eq "$(dpkg-query -W -f="\${db:Status-Status}\n" | grep -cx installed)"
           '
+          # Check and hash the actual copyright notice for every installed
+          # binary package, including shared Debian documentation links.
+          docker run --rm --network none --read-only \
+            -v "$PWD/tools/package-notices.sh:/notices.sh:ro" \
+            --entrypoint /bin/sh ipfire-threatmap:ci \
+            /notices.sh /usr/share/threatmap/packages.tsv /usr/share/doc \
+            > "$RUNNER_TEMP/threatmap-evidence/package-notices.tsv"
+          test "$(wc -l < "$RUNNER_TEMP/threatmap-evidence/package-notices.tsv")" -eq "$(( $(wc -l < "$RUNNER_TEMP/threatmap-evidence/packages.tsv") + 1 ))"
       - name: Verify isolated demo startup and controls
         run: |
           id=$(docker run -d --read-only --cap-drop ALL --security-opt no-new-privileges:true \
@@ -336,6 +351,16 @@ jobs:
             -e GEOIP_FILE=/location.db -v /tmp/location.db:/location.db:ro ipfire-threatmap:ci \
             --check-geoip 8.8.8.8 2001:4860:4860::8888 | tee /tmp/location-result.json
           jq -e '.geoip.verified and (.results["8.8.8.8"].asn > 0) and (.results["2001:4860:4860::8888"].asn > 0)' /tmp/location-result.json
+          # Demonstrate the shared-library replacement mechanism without
+          # distributing a modified library or weakening normal isolation.
+          libpath=$(awk '$2 ~ /\/libloc\.so\.[0-9]+\.[0-9]+\.[0-9]+$/ {print $2}' "$RUNNER_TEMP/threatmap-evidence/libloc-library-SHA256SUMS")
+          test -n "$libpath"
+          docker run --rm --network none --read-only --entrypoint /bin/cat ipfire-threatmap:ci "$libpath" > /tmp/compatible-libloc.so
+          chmod 644 /tmp/compatible-libloc.so
+          docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+            -e GEOIP_FILE=/location.db -v /tmp/location.db:/location.db:ro \
+            -v "/tmp/compatible-libloc.so:$libpath:ro" ipfire-threatmap:ci \
+            --check-geoip 8.8.8.8 | jq -e '.geoip.verified and (.results["8.8.8.8"].asn > 0)'
       - name: Verify native managed database bootstrap and rejection
         run: |
           docker run --rm --network none \
@@ -343,28 +368,41 @@ jobs:
             -v /tmp/location.db:/location.db:ro ipfire-threatmap:ci-test \
             go test -race -tags libloc -run '^TestNativeManagedBootstrap$' -v .
 
-      - name: Check exact dependency source availability (release evidence)
+      - name: Check exact runtime and build source availability (release evidence)
         run: |
           evidence="$RUNNER_TEMP/threatmap-evidence"
-          # APT may report that a historical package source or upstream source index is absent.
-          # Such gaps block an eventual release, not today's functional development build.
-          if docker run --rm --user 0:0 --security-opt no-new-privileges:true \
-            --entrypoint /bin/sh -v "$PWD/tools/dependency-sources.sh:/audit.sh:ro" \
-            -v "$evidence/libloc/source:/libloc-source:ro" ipfire-threatmap:ci \
-            /audit.sh check > "$evidence/source-availability.tsv" 2> "$evidence/source-availability.log"; then
-            cut -f3,4 "$evidence/packages.tsv" | LC_ALL=C sort -u > /tmp/expected-source-pairs
-            tail -n +2 "$evidence/source-availability.tsv" | cut -f1,2 > /tmp/actual-source-pairs
-            cmp /tmp/expected-source-pairs /tmp/actual-source-pairs
-            if grep -q $'\tmissing$' "$evidence/source-availability.tsv"; then
-              echo missing > "$evidence/source-audit-status.txt"
-              echo "::warning::Exact dependency source versions missing from indexes or retained sources; release blocked."
+          # Both audits are inventories of availability, not downloads.
+          # Build-only tools are reviewed separately from distributed binaries.
+          audit_sources() {
+            local image="$1" mode="$2" inventory="$3" prefix="$4" consequence
+            if [ -z "$prefix" ]; then
+              consequence="release blocked"
             else
-              echo indexed-or-retained > "$evidence/source-audit-status.txt"
+              consequence="release review required"
             fi
-          else
-            echo unavailable > "$evidence/source-audit-status.txt"
-            echo "::warning::Dependency source audit unavailable; release blocked. See the evidence log."
-          fi
+            if docker run --rm --user 0:0 --security-opt no-new-privileges:true \
+              --entrypoint /bin/sh -v "$PWD/tools/dependency-sources.sh:/audit.sh:ro" \
+              -v "$evidence/libloc/source:/libloc-source:ro" "$image" \
+              /audit.sh "$mode" > "$evidence/${prefix}source-availability.tsv" 2> "$evidence/${prefix}source-availability.log"; then
+              cut -f3,4 "$evidence/$inventory" | LC_ALL=C sort -u > /tmp/expected-source-pairs
+              tail -n +2 "$evidence/${prefix}source-availability.tsv" | cut -f1,2 > /tmp/actual-source-pairs
+              cmp /tmp/expected-source-pairs /tmp/actual-source-pairs
+              if grep -q $'\tmissing$' "$evidence/${prefix}source-availability.tsv"; then
+                echo missing > "$evidence/${prefix}source-audit-status.txt"
+                echo "::warning::Exact ${prefix:-runtime }dependency source versions missing; $consequence."
+              else
+                echo indexed-or-retained > "$evidence/${prefix}source-audit-status.txt"
+              fi
+            else
+              echo unavailable > "$evidence/${prefix}source-audit-status.txt"
+              echo "::warning::${prefix:-runtime }dependency source audit unavailable; $consequence."
+            fi
+          }
+          audit_sources ipfire-threatmap:ci check packages.tsv ""
+          audit_sources ipfire-threatmap:ci-test check-build build-packages.tsv build-
+          cut -f3,4 "$evidence/build-packages.tsv" | LC_ALL=C sort -u > /tmp/build-source-pairs
+          cut -f3,4 "$evidence/packages.tsv" | LC_ALL=C sort -u > /tmp/runtime-source-pairs
+          LC_ALL=C comm -23 /tmp/build-source-pairs /tmp/runtime-source-pairs > "$evidence/build-only-source-pairs.tsv"
       - name: Scan the exact local image without registry publication
         run: |
           evidence="$RUNNER_TEMP/threatmap-evidence"
@@ -395,7 +433,10 @@ jobs:
           ' "$evidence/vulnerabilities.json" | tee "$evidence/vulnerability-review.tsv"
           {
             echo "### linux/$EXPECTED_ARCH distribution evidence"
-            echo "Dependency source availability audit: $(cat "$evidence/source-audit-status.txt")"
+            echo "Runtime dependency source availability audit: $(cat "$evidence/source-audit-status.txt")"
+            echo "Build dependency source availability audit: $(cat "$evidence/build-source-audit-status.txt")"
+            echo "Build-only source/version pairs: $(wc -l < "$evidence/build-only-source-pairs.tsv")"
+            echo "Runtime package copyright notices: $(($(wc -l < "$evidence/package-notices.tsv") - 1))"
             echo 'Vulnerability findings (all severities; review required before release):'
             echo 'Severity | Findings | Unique IDs | With a fix | Unique IDs with a fix'
             echo '--- | ---: | ---: | ---: | ---:'
