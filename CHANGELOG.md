@@ -5,6 +5,7 @@
 - Build the verified libloc 0.9.20 release with its upstream Debian packaging and a distinct local rebuild revision. Install the same native shared-library package in both stages; retain its public GeoIP verification key and existing dynamic linking.
 - Preserve the exact corresponding Debian source package, native build records and SHA-256 manifests in CI evidence; verify them against the image. No upstream master APT repository, Python bindings or test database in the runtime image.
 - Distinguish retained local source from sources in authenticated APT indexes; missing or changed source materials remain release blockers. No application, database schema or public-release changes.
+- CI follow-up: compare the running settings API patch identifier against the checked-out Go source instead of retaining a previous development version. All other integration assertions are unchanged.
 
 ## Patch 012j.1 — Package security updates and history hardening
 
