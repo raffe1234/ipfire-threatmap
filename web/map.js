@@ -773,11 +773,35 @@
     renderGlobeSolar(Date.now());
     setView(...baseView);renderTarget();renderMarkers(current,currentIPS,currentBlocklists);
   }
-  function setView(x,y,w,h){const [bx,by,bw,bh]=baseView;el('map-reset').disabled=w===bw;view=[Math.max(bx,Math.min(bx+bw-w,x)),Math.max(by,Math.min(by+bh-h,y)),w,h];map.setAttribute('viewBox',view.join(' '));if(roomView){el('map-panel').classList.toggle('zoomed',w!==bw);el('map-motion-layer').setAttribute('viewBox',view.join(' '));}}
+  function setView(x,y,w,h){
+    const [bx,by,bw,bh]=baseView,zoomed=w!==bw,reset=el('map-reset');
+    if(!zoomed&&document.activeElement===reset)el('map-zoom-in').focus();
+    reset.disabled=!zoomed;
+    view=[Math.max(bx,Math.min(bx+bw-w,x)),Math.max(by,Math.min(by+bh-h,y)),w,h];
+    map.setAttribute('viewBox',view.join(' '));
+    map.setAttribute('tabindex',zoomed?'0':'-1');
+    el('map-panel').classList.toggle('zoomed',zoomed);
+    el('map-pan-help').hidden=!zoomed;
+    if(roomView)el('map-motion-layer').setAttribute('viewBox',view.join(' '));
+  }
   function zoom(factor){const [x,y,w,h]=view,nw=Math.max(baseView[2]/4,Math.min(baseView[2],w*factor)),nh=nw*baseView[3]/baseView[2];setView(x+(w-nw)/2,y+(h-nh)/2,nw,nh);}
   el('map-zoom-in').addEventListener('click',()=>zoom(.75));
   el('map-zoom-out').addEventListener('click',()=>zoom(1/.75));
   el('map-reset').addEventListener('click',()=>setView(...baseView));
+  map.addEventListener('keydown',e=>{
+    if(view[2]===baseView[2]||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return;
+    const [x,y,w,h]=view;
+    let dx=0,dy=0;
+    switch(e.key){
+      case 'ArrowLeft':dx=-w/10;break;
+      case 'ArrowRight':dx=w/10;break;
+      case 'ArrowUp':dy=-h/10;break;
+      case 'ArrowDown':dy=h/10;break;
+      default:return;
+    }
+    e.preventDefault();
+    setView(x+dx,y+dy,w,h);
+  });
   let drag=null;
   map.addEventListener('pointerdown',e=>{if(view[2]===baseView[2]||e.button!==0)return;drag=[e.clientX,e.clientY,...view];map.setPointerCapture(e.pointerId);});
   map.addEventListener('pointermove',e=>{if(!drag)return;const rect=map.getBoundingClientRect(),scale=Math.min(rect.width/drag[4],rect.height/drag[5]);setView(drag[2]-(e.clientX-drag[0])/scale,drag[3]-(e.clientY-drag[1])/scale,drag[4],drag[5]);});
@@ -787,7 +811,7 @@
   document.addEventListener('fullscreenchange',()=>{full.textContent=document.fullscreenElement?'Exit fullscreen':'Fullscreen';});
   document.addEventListener('visibilitychange',()=>{if(document.hidden){clearArcs();clearHeat();}});
   window.addEventListener('pagehide',()=>{clearArcs();clearHeat();});
-  el('map-reset').disabled=true;
+  setView(...baseView);
   renderTarget();renderMarkers([],[],[]);
   if(roomView){
     const solarMode=prefs.read(prefSource,'dayNight','shade');

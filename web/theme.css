@@ -55,3 +55,7 @@ button{cursor:pointer}button:disabled{cursor:default}
 }
 .screen-protection-dim{position:fixed;inset:0;z-index:2147483647;background:rgba(0,0,0,var(--screen-dim-strength,.3));pointer-events:none;forced-color-adjust:none}
 .screen-protection-dim[data-screen-blackout]{pointer-events:auto;touch-action:none}
+
+/* Keep page scrolling available until the map is zoomed for deliberate panning. */
+#map-panel.zoomed #world-map{touch-action:none;cursor:grab}
+#world-map[tabindex="0"]:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}

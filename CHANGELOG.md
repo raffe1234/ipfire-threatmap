@@ -1,5 +1,11 @@
 # Changelog
 
+## Patch 012o — Display usability and accessibility review
+
+- Clarify that changes to browser-local screen protection, including dimming strength, require reloading open Dashboard and Situation Room views.
+- Enable keyboard panning after zoom in all maps, preserve focus when resetting zoom and allow touch to pan a zoomed map without scrolling the page. Unzoomed maps leave normal page scrolling available.
+- Keep existing data, projections, motion limits, visual composition and deployment settings unchanged.
+
 ## Patch 012n — Optional screen protection
 
 - Add independent, browser-local pixel shift and inactivity dimming under Settings → General (both off by default). Apply to Live/Demo dashboards and all Situation Room Feels, including map-only fullscreen.

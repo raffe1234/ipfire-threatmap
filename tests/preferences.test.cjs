@@ -37,6 +37,10 @@ test('dimming strength is browser-global, bounded, defaults to thirty and resets
  p.reset('general');assert.equal(p.read('general','dimmingStrength','30'),'30');
  assert.equal(data.has('ipfire-threatmap.v1.dimmingStrength'),false);
 });
+test('General explicitly explains the reload requirement for screen protection',()=>{
+  const html=require('node:fs').readFileSync('web/settings.html','utf8');
+  assert.match(html,/<h3>Screen protection<\/h3>[^]*?Reload any open Dashboard or Situation Room after changing screen protection, including Dimming strength\./);
+});
 test('Settings renders controls, saves per source and does not open event streams',async()=>{
  const vm=require('node:vm'),fs=require('node:fs');
  const {p}=fixture();const elements=new Map();

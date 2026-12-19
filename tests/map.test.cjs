@@ -101,12 +101,14 @@ test('extreme synthetic corner and date-line chords remain bounded even when the
 // A small DOM/scheduler double checks the map's event lifecycle without
 // requiring a browser or adding a frontend dependency to the build.
 function mapHarness(room=false,thermalDuration='60',markerDuration='300',dayNight='shade',feel='command-center'){
-  function element(){
+  function element(tag){
     const handlers=new Map(), classes=new Set();
-    return {children:[],attrs:{},dataset:{},style:{setProperty(){}},value:'',checked:true,
+    return {tag,children:[],attrs:{},dataset:{},style:{setProperty(){}},value:'',checked:true,
       classList:{contains(c){return classes.has(c);},add(c){classes.add(c);},toggle(c,on){if(on)classes.add(c);else classes.delete(c);}},
-      setAttribute(k,v){this.attrs[k]=v;},getAttribute(k){return this.attrs[k]??null;},removeAttribute(k){delete this.attrs[k];},
-      get firstChild(){return this.children[0]||null;},get nextSibling(){return this.parent?.children[this.parent.children.indexOf(this)+1]||null;},
+      setAttribute(k,v){this.attrs[k]=v;if(k==='id')nodes.set(v,this);},getAttribute(k){return this.attrs[k]??null;},removeAttribute(k){delete this.attrs[k];},
+      get firstChild(){return this.children[0]||null;},get firstElementChild(){return this.firstChild;},get parentElement(){return this.parent||null;},
+      querySelector(selector){for(const node of this.children){if(selector.startsWith('.')?node.attrs.class?.split(' ').includes(selector.slice(1)):node.tag===selector)return node;const child=node.querySelector(selector);if(child)return child;}return null;},
+      get nextSibling(){return this.parent?.children[this.parent.children.indexOf(this)+1]||null;},
       insertBefore(node,before){node.remove();const i=before===null?this.children.length:this.children.indexOf(before);assert.ok(i>=0);node.parent=this;this.children.splice(i,0,node);},
       append(...nodes){for(const node of nodes)this.insertBefore(node,null);},
       replaceChildren(...nodes){for(const node of this.children)node.parent=null;this.children=[];this.append(...nodes);},
@@ -117,7 +119,12 @@ function mapHarness(room=false,thermalDuration='60',markerDuration='300',dayNigh
   }
   const nodes=new Map(), frames=new Map(), timers=new Map();let id=0;
   const el=name=>{if(!nodes.has(name))nodes.set(name,element());return nodes.get(name);};
-  const document=Object.assign(element(),{hidden:false,documentElement:{dataset:{source:'demo',view:room?'situationroom':'',density:'High Activity'}},getElementById:el,createElementNS:element,createElement:element});
+  if(feel==='sentinel'){
+    const map=el('world-map'),shade=element('g');
+    shade.append(el('map-night-shade'),el('map-terminator'));
+    map.append(element('defs'),el('map-land'),shade,el('map-markers'),el('map-target'),el('map-arcs'));
+  }
+  const document=Object.assign(element(),{hidden:false,documentElement:{dataset:{source:'demo',view:room?'situationroom':'',density:'High Activity'}},getElementById:name=>name==='sentinel-globe-background'?nodes.get(name)||null:el(name),querySelector:selector=>el(selector),createElementNS:(_ns,tag)=>element(tag),createElement:element});
   const motion=Object.assign(element(),{matches:false});
   const window=Object.assign(element(),{threatMapPreferences:()=>({read:(source,key,fallback)=>key==='thermalDuration'?thermalDuration:key==='markerDuration'?markerDuration:key==='dayNight'?dayNight:key==='feel'?feel:fallback,write:()=>true}),matchMedia:()=>motion,requestAnimationFrame:fn=>{frames.set(++id,fn);return id;},cancelAnimationFrame:i=>frames.delete(i)});
   vm.runInNewContext(fs.readFileSync('web/map.js','utf8'),{document,window,performance:{now:()=>1000},requestAnimationFrame:window.requestAnimationFrame,cancelAnimationFrame:window.cancelAnimationFrame,threatMapWorld:[['DE','Germany',530,110,'M0,0'],['PL','Poland',550,110,'M0,0']],localStorage:{getItem:()=>null,setItem(){}},setTimeout:(fn,delay)=>{fn.delay=delay;timers.set(++id,fn);return id;},clearTimeout:i=>timers.delete(i)});
@@ -158,6 +165,49 @@ test('zoom, pan and repeated reset preserve arc geometry and restore the world v
   map.fire('pointermove',{clientX:700,clientY:400});assert.equal(map.attrs.viewBox,'50 25 750 375');
   h.el('map-reset').fire('click');h.el('map-reset').fire('click');
   assert.equal(map.attrs.viewBox,'0 0 1000 500');assert.equal(path.attrs.d,d);
+});
+
+test('zoomed maps support bounded keyboard panning, touch and reset focus in every view',()=>{
+  for(const [room,feel] of [[false,''],[true,'command-center'],[true,'security-operations'],[true,'sentinel']]){
+    const h=mapHarness(room,'60','300','shade',feel),map=h.el('world-map'),reset=h.el('map-reset'),zoom=h.el('map-zoom-in');
+    const base=map.attrs.viewBox;
+    let prevented=0;
+    const press=(key,modifiers={})=>map.fire('keydown',{key,...modifiers,preventDefault(){prevented++;}});
+    assert.equal(map.attrs.tabindex,'-1');assert.equal(h.el('map-pan-help').hidden,true);
+    press('ArrowRight');assert.equal(prevented,0);assert.equal(map.attrs.viewBox,base);
+    zoom.fire('click');
+    assert.equal(map.attrs.tabindex,'0');assert.equal(h.el('map-panel').classList.contains('zoomed'),true);assert.equal(h.el('map-pan-help').hidden,false);
+    const [x,y,w,height]=map.attrs.viewBox.split(' ').map(Number);
+    for(const key of ['Tab','Escape'])press(key);
+    press('ArrowLeft',{ctrlKey:true});press('ArrowDown',{shiftKey:true});press('ArrowUp',{altKey:true});press('ArrowRight',{metaKey:true});
+    assert.equal(prevented,0);assert.equal(map.attrs.viewBox,[x,y,w,height].join(' '));
+    map.fire('pointerdown',{pointerType:'touch',button:0,pointerId:1,clientX:300,clientY:100});
+    map.fire('pointermove',{pointerType:'touch',clientX:350,clientY:150});
+    const scale=Math.min(1000/w,500/height);
+    assert.deepEqual(map.attrs.viewBox.split(' ').map(Number),[x-50/scale,y-50/scale,w,height]);
+    map.fire('pointermove',{pointerType:'touch',clientX:300,clientY:100});map.fire('pointerup');
+    assert.equal(map.attrs.viewBox,[x,y,w,height].join(' '));
+    press('ArrowRight');press('ArrowDown');
+    assert.equal(prevented,2);assert.equal(map.attrs.viewBox,[x+w/10,y+height/10,w,height].join(' '));
+    press('ArrowLeft');press('ArrowUp');assert.equal(map.attrs.viewBox,[x,y,w,height].join(' '));
+    for(let i=0;i<20;i++){press('ArrowRight');press('ArrowDown');}
+    const [bx,by,bw,bh]=base.split(' ').map(Number);
+    assert.equal(map.attrs.viewBox,[bx+bw-w,by+bh-height,w,height].join(' '));
+    if(room)assert.equal(h.el('map-motion-layer').attrs.viewBox,map.attrs.viewBox);
+    for(let i=0;i<20;i++){press('ArrowLeft');press('ArrowUp');}
+    assert.equal(map.attrs.viewBox,[bx,by,w,height].join(' '));
+    if(room)assert.equal(h.el('map-motion-layer').attrs.viewBox,map.attrs.viewBox);
+    h.document.activeElement=reset;zoom.focus=()=>{h.document.activeElement=zoom;};
+    reset.fire('click');assert.equal(h.document.activeElement,zoom);assert.equal(reset.disabled,true);
+    assert.equal(map.attrs.viewBox,base);assert.equal(map.attrs.tabindex,'-1');assert.equal(h.el('map-panel').classList.contains('zoomed'),false);assert.equal(h.el('map-pan-help').hidden,true);
+    if(room)assert.equal(h.el('map-motion-layer').attrs.viewBox,base);
+  }
+  for(const file of ['web/index.html','web/situationroom.html']){
+    const html=fs.readFileSync(file,'utf8');
+    assert.match(html,/<svg id="world-map"[^>]+tabindex="-1" aria-describedby="map-pan-help"/);
+    assert.match(html,/<p id="map-pan-help" hidden>[^<]+arrow keys/);
+  }
+  assert.match(fs.readFileSync('web/theme.css','utf8'),/#map-panel\.zoomed #world-map\{touch-action:none/);
 });
 
 test('only inbound IPS with external peer and country is eligible for the map',()=>{

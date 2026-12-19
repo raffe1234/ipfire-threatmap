@@ -471,9 +471,35 @@ the pointer or press a key. At 100%, focus a button before blackout and
 check that the first Enter/Space press (including release/repeat) only wakes;
 test a touch/click without preceding pointer movement and ensure the wake
 gesture does not zoom, navigate or activate the hidden control. Confirm that
-a subsequent visible gesture works and that 10% and 100% both persist. Repeat map fullscreen, zoom/pan (both
-projections for Sentinel), browser fullscreen, small/large viewports,
+a subsequent visible gesture works and that 10% and 100% both persist. Repeat map fullscreen, zoom/pan (including the Sentinel globe), browser fullscreen, small/large viewports,
 reduced motion, hidden tab/resume and both disabled. Check labels, DEMO
 marks, controls, map layers, contrast and lack of unintended scrollbars,
 and compare steady-state CPU/RAM. A physical display test is needed;
 this is not a burn-in guarantee or a substitute for panel protection.
+
+
+## Display usability review (012o)
+
+Screen protection preferences are read when a display loads; the General
+section explicitly reminds operators to reload any already-open Dashboard
+or Situation Room, including after changing only dimming strength.
+The browser-local storage model is unchanged.
+
+Zoom in, then Tab to the map and use the arrow keys to pan ten percent of
+the current view per keypress. The existing view bounds and synchronized
+Situation Room motion layer apply to keyboard and pointer panning alike.
+The map enters the tab order only while zoomed; Reset map returns focus
+to Zoom in when the reset button was focused. Touch dragging on a zoomed
+map pans it in both directions. An unzoomed map still permits normal page
+scrolling. Reduced motion is independent of these deliberate interactions.
+The map's zoomed state and pan hint also apply in fullscreen.
+
+Practical release check: use both Dashboard sources and each Situation
+Room Feel at 1920×1080 and narrow/mobile widths. Confirm DEMO labeling,
+legibility (including the Dashboard light/system themes), keyboard focus,
+zoom/pan/reset, map fullscreen and deep links. Verify UTC, destination
+and observation clocks with an active and paused source. Test reduced
+motion, and verify that the one-minute practical test of
+screen protection uses reloaded displays after preference changes.
+Physical TV checks and representative active Sentinel motion remain
+operator acceptance checks, not inferred from source tests.
