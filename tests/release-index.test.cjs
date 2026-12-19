@@ -8,6 +8,10 @@ const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { buildIndex } = require('../tools/release-index.cjs');
+const { createBundle, verifyBundle } = require('../tools/release-bundle.cjs');
+const { compareEvidence } = require('../tools/release-review.cjs');
+const { gzipSync } = require('node:zlib');
+const { execFileSync } = require('node:child_process');
 
 const version = '1.0.0-rc.1';
 const revision = 'a'.repeat(40);
@@ -20,7 +24,7 @@ function fixture(dir, arch, options = {}) {
     fs.mkdirSync(dir, { recursive: true });
     const write = (name, value) => fs.writeFileSync(path.join(dir, name), value);
     const json = (name, value) => write(name, JSON.stringify(value));
-    const diff = sha(arch);
+    const diff = sha(options.savedLayer || arch);
     const cfg = { os: 'linux', architecture: options.configArch || arch,
         config: { User: '65532:65532', Entrypoint: ['/threatmap'], Labels: {
             'org.opencontainers.image.version': options.version || version,
@@ -31,10 +35,23 @@ function fixture(dir, arch, options = {}) {
     const cfgBytes = JSON.stringify(cfg);
     const id = sha(cfgBytes);
     const manifest = { schemaVersion: 2, mediaType: options.media || oci,
-        config: { digest: id, size: Buffer.byteLength(cfgBytes) },
-        layers: [{ digest: sha('layer-' + arch), size: 12 }] };
+        config: { digest: id, size: Buffer.byteLength(cfgBytes),
+            mediaType: options.media === docker ? 'application/vnd.docker.container.image.v1+json' : 'application/vnd.oci.image.config.v1+json' },
+        layers: [{ digest: sha(options.registryLayer || 'layer-' + arch), size: options.registryLayer?.length || 12,
+            mediaType: options.media === docker ? 'application/vnd.docker.image.rootfs.diff.tar.gzip' : 'application/vnd.oci.image.layer.v1.tar+gzip' }] };
     const bytes = JSON.stringify(manifest);
-    const scan = sha('scan-' + arch).slice(7);
+    let scan = sha('scan-' + arch).slice(7);
+    if (options.archive) {
+        const archiveContents = path.join(path.dirname(options.archive), 'archive-contents');
+        fs.mkdirSync(path.join(archiveContents, 'blobs/sha256'), { recursive: true });
+        const configPath = 'blobs/sha256/' + id.slice(7);
+        const layerPath = 'blobs/sha256/' + diff.slice(7);
+        fs.writeFileSync(path.join(archiveContents, configPath), cfgBytes);
+        fs.writeFileSync(path.join(archiveContents, layerPath), options.archiveLayer || options.savedLayer);
+        fs.writeFileSync(path.join(archiveContents, 'manifest.json'), JSON.stringify([{ Config: configPath, Layers: [layerPath] }]));
+        execFileSync('tar', ['-cf', options.archive, '-C', archiveContents, 'manifest.json', configPath, layerPath]);
+        scan = sha(fs.readFileSync(options.archive)).slice(7);
+    }
     write('registry-config.json', cfgBytes);
     write('registry-manifest.json', bytes);
     json('registry-receipt.json', { version, revision, architecture: arch, manifest_digest: sha(bytes),
@@ -54,6 +71,12 @@ function fixture(dir, arch, options = {}) {
         '\nSource revision: ' + revision + '\nSource archive SHA-256: ' + hash + '\nPlatform: linux/' + arch + '\n');
     json('scanner-index.json', { digest: sha('scanner') });
     write('source.tar.gz', source);
+    if (!options.archive) json('retention-receipt.json', {
+        version, revision, architecture: arch, manifest_digest: sha(bytes), config_digest: id,
+        layer_digest: manifest.layers[0].digest, diff_id: diff, scanned_archive_sha256: scan,
+        vulnerability_report_sha256: sha(fs.readFileSync(path.join(dir, 'vulnerabilities.json'))).slice(7),
+        bundle_digest: sha('bundle-' + arch), files: 20, bytes: 10000,
+    });
 }
 
 function pair(t, a = {}, b = {}) {
@@ -130,4 +153,130 @@ test('rejects duplicate native input and invalid versions or revisions', t => {
         assert.throws(() => buildIndex(invalid, revision, ...dirs));
     }
     assert.throws(() => buildIndex(version, 'unknown', ...dirs));
+});
+
+test('rejects a missing retention receipt and an altered scan report or layer identity', t => {
+    const dirs = pair(t);
+    const file = path.join(dirs[1], 'retention-receipt.json');
+    const original = fs.readFileSync(file);
+    fs.unlinkSync(file);
+    assert.throws(() => buildIndex(version, revision, ...dirs));
+    fs.writeFileSync(file, original);
+    const receipt = JSON.parse(original);
+    receipt.layer_digest = sha('different layer');
+    fs.writeFileSync(file, JSON.stringify(receipt));
+    assert.throws(() => buildIndex(version, revision, ...dirs));
+    fs.writeFileSync(file, original);
+    fs.appendFileSync(path.join(dirs[1], 'vulnerabilities.json'), ' ');
+    assert.throws(() => buildIndex(version, revision, ...dirs));
+});
+
+function bundleFixture(t, opts = {}) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'threatmap-bundle-'));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const evidence = path.join(root, 'evidence'), archive = path.join(root, 'scanned.tar');
+    const layer = path.join(root, 'layer.gz'), bundle = path.join(root, 'bundle');
+    const savedLayer = Buffer.from('synthetic uncompressed layer');
+    const registryLayer = gzipSync(opts.badDiff ? 'different filesystem' : savedLayer);
+    fs.writeFileSync(layer, registryLayer);
+    fixture(evidence, 'amd64', { archive, savedLayer, registryLayer,
+        archiveLayer: opts.badArchiveLayer ? Buffer.from('different saved filesystem') : undefined, ...opts });
+    const create = (destination = bundle) => createBundle(destination, version, revision, 'amd64', evidence, archive, layer);
+    const verify = receipt => verifyBundle(bundle, version, revision, 'amd64', receipt.bundle_digest);
+    return { evidence, archive, layer, bundle, create, verify };
+}
+
+for (const media of [oci, docker]) {
+    test('seals and re-verifies exact retained bytes for ' + media, async t => {
+        const f = bundleFixture(t, { media });
+        const receipt = await f.create();
+        assert.deepEqual(await f.verify(receipt), receipt);
+        assert.equal(receipt.scanned_archive_sha256, sha(fs.readFileSync(f.archive)).slice(7));
+        const retained = path.join(f.bundle, 'blobs/sha256', receipt.layer_digest.slice(7));
+        assert.deepEqual(fs.readFileSync(retained), fs.readFileSync(f.layer));
+        assert(!fs.existsSync(path.join(f.evidence, 'blobs')));
+        await assert.rejects(() => f.create(), /EEXIST/);
+    });
+}
+
+for (const [label, opts] of [['registry diff ID mismatch', { badDiff: true }],
+    ['scanned archive diff ID mismatch', { badArchiveLayer: true }]]) {
+    test('refuses to seal ' + label, async t => {
+        const f = bundleFixture(t, opts);
+        await assert.rejects(() => f.create());
+        assert(!fs.existsSync(path.join(f.bundle, 'bundle.json')));
+    });
+}
+
+for (const mutation of ['layer', 'manifest', 'config', 'archive', 'report', 'extra-file', 'symlink', 'missing', 'seal']) {
+    test('rejects altered, added or missing bundle content: ' + mutation, async t => {
+        const f = bundleFixture(t);
+        const receipt = await f.create();
+        const blobs = path.join(f.bundle, 'blobs/sha256');
+        const targets = {
+            layer: path.join(blobs, receipt.layer_digest.slice(7)),
+            manifest: path.join(blobs, receipt.manifest_digest.slice(7)),
+            config: path.join(blobs, receipt.config_digest.slice(7)),
+            archive: path.join(f.bundle, 'scanned-image.tar'),
+            report: path.join(f.bundle, 'evidence/vulnerabilities.json'),
+            seal: path.join(f.bundle, 'bundle.json'),
+        };
+        if (targets[mutation]) fs.appendFileSync(targets[mutation], 'changed');
+        else if (mutation === 'extra-file') fs.writeFileSync(path.join(f.bundle, 'extra'), 'unexpected');
+        else if (mutation === 'symlink') fs.symlinkSync(f.archive, path.join(f.bundle, 'link'));
+        else fs.unlinkSync(targets.layer);
+        await assert.rejects(() => f.verify(receipt));
+    });
+}
+test('rejects scan archive changes and placement under public evidence', async t => {
+    const f = bundleFixture(t);
+    await assert.rejects(() => f.create(path.join(f.evidence, 'private-bundle')), /outside public evidence/);
+    fs.appendFileSync(f.archive, 'changed');
+    await assert.rejects(() => f.create());
+});
+
+function reviewPair(t) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'threatmap-review-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const baseline = path.join(dir, 'old'), candidate = path.join(dir, 'new');
+    for (const target of [baseline, candidate]) {
+        fixture(target, 'amd64');
+        for (const name of ['packages.tsv', 'build-packages.tsv']) {
+            fs.writeFileSync(path.join(target, name), 'sample\t1.0\tsample\t1.0\tamd64\n');
+        }
+        fs.writeFileSync(path.join(target, 'trivy-db-sha256.txt'), sha('scanner db').slice(7) + '  db\n');
+    }
+    function findings(dir, rows) {
+        const bytes = JSON.stringify({ Results: [{ Type: 'debian', Vulnerabilities: rows }, { Type: 'gobinary' }] });
+        fs.writeFileSync(path.join(dir, 'vulnerabilities.json'), bytes);
+        const file = path.join(dir, 'retention-receipt.json');
+        const receipt = JSON.parse(fs.readFileSync(file));
+        receipt.vulnerability_report_sha256 = sha(bytes).slice(7);
+        fs.writeFileSync(file, JSON.stringify(receipt));
+    }
+    return { baseline, candidate, findings };
+}
+test('review compares all record changes, duplicate records, packages and available fixes', t => {
+    const { baseline, candidate, findings } = reviewPair(t);
+    const original = { PkgName: 'sample', InstalledVersion: '1.0', VulnerabilityID: 'TEST-1', Severity: 'LOW' };
+    const newFinding = { ...original, Severity: 'HIGH', FixedVersion: '1.1' };
+    findings(baseline, [original, original]);
+    findings(candidate, [original, newFinding, { ...original, VulnerabilityID: 'TEST-2', Severity: 'UNKNOWN' }]);
+    fs.writeFileSync(path.join(candidate, 'packages.tsv'), 'sample\t1.1\tsample\t1.1\tamd64\n');
+    const review = compareEvidence(baseline, candidate);
+    assert.equal(review.status, 'manual-review-required');
+    assert.equal(review.findings.unchanged, 1);
+    assert.equal(review.findings.added.length, 2);
+    assert.equal(review.findings.removed.length, 1);
+    assert.equal(review.runtime_packages.added.length, 1);
+    assert.equal(review.current_high_critical_with_fix.length, 1);
+    assert.equal(review.current_findings.length, 3);
+});
+test('review remains manual even with identical reports, rejects altered candidate evidence', t => {
+    const { baseline, candidate } = reviewPair(t);
+    const review = compareEvidence(baseline, candidate);
+    assert.equal(review.status, 'manual-review-required');
+    assert.equal(review.findings.added.length, 0);
+    fs.appendFileSync(path.join(candidate, 'vulnerabilities.json'), ' ');
+    assert.throws(() => compareEvidence(baseline, candidate));
 });

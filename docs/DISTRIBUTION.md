@@ -366,9 +366,11 @@ the runtime image, a Git commit or an attestation.
 
 ### Exact-image and source hand-off plan
 
-The existing manual preflight intentionally discards registry layers after
-the loopback rehearsal. Its offline index cannot pull anything and cannot
-be promoted as-is. The next distribution step must preserve the **exact**
+The manual preflight before 012r intentionally discarded registry layers
+after the loopback rehearsal. Since 012r it seals a native bundle on each
+disposable runner (see below), but neither its uploaded receipt nor its
+offline index can pull anything or be promoted as-is. The next distribution
+step must durably preserve the **exact**
 tested/scanned manifests and blobs per platform, including their raw bytes,
 media types, lengths, SHA-256 digests, image configuration and layer
 digests, and the same two-platform index. Do not rebuild after review or
@@ -460,3 +462,99 @@ not include all the bytes of either runtime image or all dependency source
 archives; the CI rehearsal does not retain those images for later promotion.
 See [security review](SECURITY-REVIEW.md#012p-rehearsal-scan-delta) for the
 scanner delta. This run authorizes neither a release nor registry publication.
+
+## 012r — Exact native bundle verification (no publication)
+
+The manual **Release preflight (no publication)** workflow now builds a
+runner-local bundle after the native tests, scan and loopback registry
+round trip. It retains the original registry manifest, configuration and
+compressed layer bytes at their content-addressed paths, the exact saved
+Docker archive used by the scanner, and a copy of the native evidence.
+No image is rebuilt for the bundle. The verifier checks the manifest
+descriptors, SHA-256 digests, byte lengths and the uncompressed layer
+diff ID against both the saved archive and native image configuration.
+The supported formats are the current single-layer Docker v2 and OCI
+manifests with a gzip-compressed registry layer. Other formats fail closed.
+
+The bundle is stored separately from the evidence directory. A
+`bundle.json` inventory seals every regular file by relative path, length
+and SHA-256, including the unmodified scan report and project source.
+A second offline verification requires the expected bundle digest. Only
+after verification succeeds is the small `retention-receipt.json`
+copied to the public distribution-evidence artifact. The index job
+checks both receipts against the native manifest, image and scan
+identities before constructing the same two-platform index plan.
+
+**Important:** this is a retention rehearsal, not durable retention or
+release approval. The image bundle is still on a disposable Actions
+runner and is lost when that job ends. The artifact contains no runnable
+image archive or image layer and is not private image storage. The
+bundles must be transferred and verified against a separately approved
+private destination **during the same native run** before the runners
+are discarded. Do not retry a build and treat its new manifest as the
+previously reviewed one. Verification of a bundle with a trusted
+expected digest checks byte identity, not a cryptographic signature
+or the trustworthiness of the build runner.
+
+For later use on a trusted host with an already retained bundle, the
+offline verifier accepts the bundle directory, version, exact revision,
+architecture and the bundle digest from its independently retained
+receipt. Run `node tools/release-bundle.cjs` without arguments for the
+syntax. It does not import images, contact a registry or publish files.
+Keep the bundle outside source/build context and outside any public
+artifact. The existing `distribution-evidence/` ignore rules cover a
+local maintenance subdirectory of that name.
+
+### Verified existing source collection
+
+A maintainer-side inspection on 2026-12-19 of the saved 012q-fix1
+linux/amd64 development image (configuration digest
+`sha256:6d6c6fe8822ed2e3acf4ae628890fdb02f250367417ff389ddead2107059af95`)
+found that the runtime and build package inventories, Go build metadata
+and libloc source manifest were byte-identical to the inspected 012p
+amd64 evidence. Its 57 runtime source/version pairs match the retained
+012j.2 collection, which was verified again with
+`tools/dependency-sources.sh verify`. The saved Go 1.26.12 source
+archive SHA-256 also matched the previously recorded
+`7ba849c2d7d0c485c79be44670a3693106e6c16adb373d8d50f92f5bd1003c01`.
+These checks establish correspondence for that local inventory, not
+security clearance or source completeness for the next native/stable
+build. Do not fetch replacement archives merely because the development
+patch number changes; first compare exact version pairs and hashes.
+
+### Compare scanner and package evidence
+
+Use `node tools/release-review.cjs BASELINE_EVIDENCE CANDIDATE_EVIDENCE`
+with two extracted, independently verified per-platform evidence
+directories from the same architecture. The 012p rehearsal is the
+previous recorded comparison baseline (see its exact artifact identities
+above). For a candidate, the script requires its native retention
+receipt and verifies it against the scan report and manifest. Run it
+once per architecture. The JSON report records every added/removed
+package record, every added/removed vulnerability record (including
+changes in severity, fixed version, affected version or status), counts,
+all current findings and the corresponding source-audit states. Duplicate
+scanner records are preserved. Missing or changed evidence fails the
+comparison. This is a mechanical delta from a historical review, not a
+claim that unchanged findings are safe or removed findings are fixed.
+
+Before approval, inspect both current reports, upstream advisories,
+material package changes, fixes and residual risks, verify all necessary
+matching source materials, and retain the exact images and evidence.
+Record the actual candidate and stable-release decisions separately.
+The script always reports `manual-review-required`; it cannot authorize
+publication. See [SECURITY-REVIEW.md](SECURITY-REVIEW.md#012r-review-gate).
+
+### Private staging preparation
+
+A future separate manual workflow may transfer verified blobs to a
+dedicated private GHCR staging package. Before implementing/using the
+transfer, the maintainer must authorize that destination, establish and
+verify package visibility and permissions independently of this public
+repository, and confirm private retention of the sealed bundle and scan
+evidence. The staged package must never be made public. Its final
+manifest/index bytes must be preserved through any later promotion.
+Review GitHub's [package permissions and visibility documentation](https://docs.github.com/en/packages/learn-github-packages/about-permissions-for-github-packages).
+No new registry credentials, package-write permissions, GHCR push,
+Git tag or release are introduced by 012r. Until durable private
+retention is in place, the release gate remains closed.

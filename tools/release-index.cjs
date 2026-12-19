@@ -93,12 +93,38 @@ function nativeDescriptor(directory, arch, version, revision) {
     };
 }
 
+// Only a receipt can cross the public artifact boundary. The native job
+// has independently verified its runner-local bytes; this job verifies
+// that the receipt belongs to exactly the selected evidence, not that
+// the image is still available for promotion.
+function verifyRetentionReceipt(directory, descriptor, version, revision, arch) {
+    const read = name => fs.readFileSync(path.join(directory, name));
+    const json = name => JSON.parse(read(name));
+    const receipt = json('retention-receipt.json');
+    const manifest = json('registry-manifest.json');
+    const config = json('registry-config.json');
+    assert.equal(receipt.version, version);
+    assert.equal(receipt.revision, revision);
+    assert.equal(receipt.architecture, arch);
+    assert.equal(receipt.manifest_digest, descriptor.digest);
+    assert.equal(receipt.config_digest, manifest.config.digest);
+    assert.equal(receipt.layer_digest, manifest.layers[0].digest);
+    assert.equal(receipt.diff_id, config.rootfs.diff_ids[0]);
+    assert.equal(receipt.scanned_archive_sha256, json('registry-receipt.json').scanned_archive_sha256);
+    assert.equal(receipt.vulnerability_report_sha256, digest(read('vulnerabilities.json')).slice(7));
+    assert(isDigest(receipt.bundle_digest));
+    assert(Number.isSafeInteger(receipt.files) && receipt.files > 3);
+    assert(Number.isSafeInteger(receipt.bytes) && receipt.bytes > manifest.layers[0].size);
+}
+
 function buildIndex(version, revision, amd64, arm64) {
     assert(typeof version === 'string' && version.length <= 100 && versionPattern.test(version) &&
         !/\s/.test(version), 'Invalid candidate version');
     assert(typeof revision === 'string' && /^[0-9a-f]{40}$/.test(revision) && revision.length === 40, 'Invalid revision');
     const a = nativeDescriptor(amd64, 'amd64', version, revision);
     const b = nativeDescriptor(arm64, 'arm64', version, revision);
+    verifyRetentionReceipt(amd64, a.descriptor, version, revision, 'amd64');
+    verifyRetentionReceipt(arm64, b.descriptor, version, revision, 'arm64');
     assert.deepEqual(a.common, b.common, 'Native builds must share source and resolved inputs');
     assert.notEqual(a.descriptor.digest, b.descriptor.digest, 'Duplicate manifest');
     assert.equal(a.descriptor.mediaType, b.descriptor.mediaType, 'Mixed manifest types');
@@ -110,4 +136,4 @@ if (require.main === module) {
     process.stdout.write(JSON.stringify(buildIndex(...process.argv.slice(2))) + '\n');
 }
 
-module.exports = { buildIndex };
+module.exports = { buildIndex, nativeDescriptor, verifyRetentionReceipt };

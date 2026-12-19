@@ -525,8 +525,13 @@ jobs:
           REGISTRY_IMAGE: ${{ needs.inputs.outputs.registry_image }}
         run: |
           bash tools/registry-preflight.sh "$REGISTRY_IMAGE" "$IMAGE_VERSION" "$EXPECTED_ARCH" "$GITHUB_SHA" \
-            "$RUNNER_TEMP/threatmap-evidence" "$RUNNER_TEMP/threatmap-ci.tar"
-          echo "Registry round trip verified on linux/$EXPECTED_ARCH (not published)." >> "$GITHUB_STEP_SUMMARY"
+            "$RUNNER_TEMP/threatmap-evidence" "$RUNNER_TEMP/threatmap-ci.tar" \
+            "$RUNNER_TEMP/threatmap-native-bundle"
+          {
+            echo "Registry round trip verified on linux/$EXPECTED_ARCH (not published)."
+            echo "Runner-local bundle verified: $(jq -er '.bundle_digest' "$RUNNER_TEMP/threatmap-evidence/retention-receipt.json")"
+            echo 'Image bytes remain on the disposable runner; only evidence and receipts are uploaded.'
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Retain development evidence (not a release)
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0

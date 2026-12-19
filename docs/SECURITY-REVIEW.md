@@ -438,3 +438,26 @@ became MEDIUM rather than UNKNOWN. These are scanner classification changes
 to already-listed findings, not new security dispositions, fixes or
 exploitability evidence. Repeat the material risk and fix-availability
 review on the exact retained release images before approval.
+
+## 012r review gate
+
+The last independently inspected scanner evidence is the 012p
+rehearsal above. A newer development CI result alone is not a review
+of an exact retained candidate. Patch 012r adds a bundle verifier and a
+record-level comparison tool; it does not reduce the scanner count,
+change library versions, add vulnerability exceptions or approve risks.
+
+For the next native preflight, compare each architecture against its
+verified 012p evidence using `tools/release-review.cjs` (see
+[DISTRIBUTION.md](DISTRIBUTION.md#compare-scanner-and-package-evidence)).
+Inspect all added, removed and unchanged material records and the
+runtime/build inventory deltas. Review fix availability against Debian's
+security tracker and Go and IPFire upstream advisories for the actual
+versions; check that third-party scanner coverage is not assumed.
+Treat missing reports, a changed/missing bundle receipt, missing required
+source versions, available material fixes not evaluated, or unreviewed
+residual risks as release blockers. Recheck the previously recorded
+SQLite, libc, xz and libloc uncertainties even if the scanner records
+are unchanged. No final release decision is recorded until the exact
+retained image/index and corresponding complete source materials can
+be inspected and the maintainer explicitly approves them.

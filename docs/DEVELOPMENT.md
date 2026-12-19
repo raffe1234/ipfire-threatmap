@@ -547,3 +547,17 @@ changing headings, and verify that example shell commands are directly
 copyable. Private vulnerability reporting must be enabled and checked by
 the repository owner before publication. Source-build instructions remain
 the default until a public image has actually been approved and verified.
+
+## 012r — Exact-image retention rehearsal and review gate
+
+The manual preflight now seals and re-verifies exact native registry
+objects and the scanned archive outside the public evidence directory.
+The two-platform index checks the receipt identity against the scanner
+report. Normal CI still has read-only permissions and does not upload
+image bytes. Runner-local bundles are disposable; durable private
+staging remains a separately authorized step. Run
+`node --test tests/release-index.test.cjs` to test the seal, byte identity,
+wrong/missing/extra files, layer diff ID and scanner/package comparison
+logic on synthetic fixtures without Docker or network access. The full
+native preflight is required to exercise actual registry transfer.
+See [DISTRIBUTION.md](DISTRIBUTION.md#012r--exact-native-bundle-verification-no-publication).

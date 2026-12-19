@@ -4,13 +4,15 @@
 # Run only on a native CI runner. Never accept a destination registry as input.
 set -euo pipefail
 
-[ "$#" -eq 6 ] || { echo 'Usage: registry-preflight.sh REGISTRY_IMAGE VERSION ARCH REVISION EVIDENCE SCANNED_TAR' >&2; exit 2; }
+[ "$#" -eq 7 ] || { echo 'Usage: registry-preflight.sh REGISTRY_IMAGE VERSION ARCH REVISION EVIDENCE SCANNED_TAR BUNDLE' >&2; exit 2; }
 registry_image=$1
 version=$2
 arch=$3
 revision=$4
 evidence=$5
 archive=$6
+bundle=$7
+script_dir=$(cd "$(dirname "$0")" && pwd)
 [[ "$registry_image" =~ ^docker\.io/library/registry:3@sha256:[0-9a-f]{64}$ ]]
 [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-rc\.[1-9][0-9]*)?$ && ${#version} -le 100 ]]
 [[ "$arch" = amd64 || "$arch" = arm64 ]]
@@ -72,7 +74,7 @@ jq -e --arg arch "$arch" --arg version "$version" --arg revision "$revision" '
 ' registry-config.json >/dev/null
 test "$(jq -c '.rootfs.diff_ids' registry-config.json)" = "$(jq -c '.[0].RootFS.Layers' image-inspect.json)"
 # Verify the delivered compressed layer independently; the daemon may already
-# have the layer cached when pulling the digest. Never retain the layer in CI evidence.
+# have the layer cached when pulling the digest. Keep the layer outside the public evidence directory.
 layer_digest=$(jq -er '.layers[0].digest' registry-manifest.json)
 fetch "$endpoint/blobs/$layer_digest" > "$temporary/layer"
 test "$layer_digest" = "sha256:$(sha256sum "$temporary/layer" | cut -d ' ' -f1)"
@@ -88,3 +90,12 @@ jq -n --arg version "$version" --arg revision "$revision" --arg arch "$arch" \
     '{version:$version, revision:$revision, architecture:$arch, manifest_digest:$manifest,
       config_digest:$config, scanned_archive_sha256:$scan, registry_image:$registry}' > registry-receipt.json
 echo "Verified linux/$arch registry manifest $manifest_digest (loopback only)"
+# Seal the exact transferred bytes in a separate runner-local directory.
+# Only the small receipt is eligible for public evidence; no image files.
+node "$script_dir/release-bundle.cjs" create "$bundle" "$version" "$revision" "$arch" \
+    "$evidence" "$archive" "$temporary/layer" > "$temporary/bundle-receipt.json"
+seal=$(jq -er '.bundle_digest' "$temporary/bundle-receipt.json")
+node "$script_dir/release-bundle.cjs" verify "$bundle" "$version" "$revision" "$arch" "$seal" > "$temporary/verified-receipt.json"
+cmp "$temporary/bundle-receipt.json" "$temporary/verified-receipt.json"
+cp "$temporary/verified-receipt.json" "$evidence/retention-receipt.json"
+echo "Verified runner-local bundle $seal; no durable image storage or publication"

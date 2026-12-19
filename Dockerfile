@@ -19,7 +19,7 @@ RUN apt-get update -o APT::Update::Error-Mode=any && apt-get upgrade -y --with-n
 COPY go.mod *.go ./
 COPY web/country-flags.svg web/credits.html web/setup.html web/about.html web/situationroom.html web/situationroom.js web/situationroom.css web/index.html web/dashboard.js web/demo-controls.html web/demo-controls.js web/world-data.js web/map.js web/live.js web/stats.js web/history.js web/ips.js web/blocklists.js web/dns.js web/activity.js web/overview.js web/settings.html web/preferences.js web/screen-protection.js web/settings.js web/theme.css ./web/
 COPY web/satellite/*.webp web/satellite/manifest.json ./web/satellite/
-COPY tools/prepare-sentinel-earth.py tools/archive-source.sh tools/dependency-sources.sh tools/build-libloc.sh tools/package-notices.sh tools/registry-preflight.sh tools/release-index.cjs ./tools/
+COPY tools/prepare-sentinel-earth.py tools/archive-source.sh tools/dependency-sources.sh tools/build-libloc.sh tools/package-notices.sh tools/registry-preflight.sh tools/release-index.cjs tools/release-bundle.cjs tools/release-review.cjs ./tools/
 COPY LICENSE README.md CHANGELOG.md SECURITY.md CONTRIBUTING.md Dockerfile compose.yaml .env.example .dockerignore .gitignore ./
 COPY docs/INSTALL.md docs/DEVELOPMENT.md docs/MAP-DATA.md docs/LICENSES.md docs/MIT-THROUGH-007.txt docs/HISTORY.md docs/DISTRIBUTION.md docs/SECURITY-REVIEW.md docs/FAQ.md ./docs/
 COPY docs/screenshots/dashboard-demo.webp docs/screenshots/dashboard-events-demo.webp docs/screenshots/dashboard-history-demo.webp docs/screenshots/command-center-demo.webp docs/screenshots/security-operations-demo.webp docs/screenshots/sentinel-demo.webp ./docs/screenshots/

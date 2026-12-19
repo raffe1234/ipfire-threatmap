@@ -1,5 +1,10 @@
 # Changelog
 
+## Patch 012r — Exact-image retention rehearsal and security evidence
+
+- Seal and independently verify the exact native registry blobs, scanned image archive and evidence in a runner-local bundle; include only verified receipts in public Actions artifacts and validate them before assembling the index.
+- Add offline per-platform scanner/package comparisons with mandatory manual review. Durable private staging, full corresponding-source collection and release approval remain separate gates. No publication, runtime feature, new dependency or data schema change.
+
 ## Patch 012q — Project presentation and public documentation
 
 - Clarify the project overview, source-build quick start, tested platform coverage, FAQ, contribution guidelines and private vulnerability reporting policy. Fix copy/paste line continuations in the direct Docker example.
