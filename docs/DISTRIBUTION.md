@@ -658,3 +658,83 @@ tests cannot establish registry availability or package access.
 See [package access and visibility](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility)
 and [container authentication](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry).
 No public promotion mechanism or release approval is implemented here.
+
+## Offline source collection and exact-delivery rehearsal (012u)
+
+After a successful private retention run, use an ordinary maintainer host
+with Node.js (22 or later), GNU tar, unzip and the saved native bundles.
+No registry credential is required. Do not copy the candidate image
+archives to public CI artifacts.
+
+```sh
+node tools/release-delivery.cjs prepare BACKUP INDEX_ZIP sha256:INDEX_ARTIFACT_HASH \
+  RUNTIME_SOURCE_DIRECTORY GO_SOURCE_ARCHIVE sha256:GO_SOURCE_HASH \
+  ORIGINAL_EARTH_IMAGE_DIRECTORY NEW_DELIVERY_DIRECTORY
+node tools/release-delivery.cjs verify DELIVERY_DIRECTORY sha256:DELIVERY_SEAL
+```
+
+Supply the index ZIP hash from the independent Actions artifact record,
+and the exact Go source hash from the official Go distribution page.
+The backup must contain the two untouched native bundle directories
+(`amd64`, `arm64`). The retained runtime-source directory must contain
+the exact source/version pairs in both inventories, each in its own
+`source=version` directory with a descriptor, its payloads and checksums.
+The original Earth inputs must be named `day.jpg`, `night.jpg`, and
+`cloud.jpg`, matching the hashes in the embedded satellite manifest.
+A missing or mismatching input aborts collection. A new output directory
+is required; existing directories are never overwritten.
+
+The delivery contains:
+
+- `source-delivery.tar.gz`: the unchanged embedded project archive,
+  verified runtime Debian source packages (including locally built
+  libloc and its packaging), matching Go source, retained original Earth
+  inputs, two native inventories and offline verification records.
+- `registry/index.json` and `registry/blobs/sha256/`: original index,
+  native manifests, configs and compressed layers, all byte-for-byte
+  identical to the independently verified candidate.
+- `receipts/`: the original index artifact and extracted receipts,
+  checked against the native bundles. Preserve the original native
+  bundles and scan archives separately; the delivery does not replace them.
+- `bundle.json`: the sealed file inventory. Record the printed
+  `delivery_digest` independently of the directory and verify it before
+  each use. A self-generated hash is not an independent authorization.
+
+The Debian source descriptors/payloads and exact libloc package are
+validated using the offline source verifier. Authentication of Debian
+sources was established at their original signed-APT download, not by
+checking a locally regenerated checksum. Build-only source/version pairs
+are inventoried but not collected by this tool. Original Natural Earth
+revision and original Twemoji conversion/font inputs remain unresolved;
+the archived generated assets and notices are preserved. This is a
+candidate-specific source collection, **not** a determination that all
+corresponding-source or licensing obligations are satisfied.
+
+### Rehearse delivery without publication
+
+Start a fresh local registry with its port bound to 127.0.0.1 only,
+using the same registry image digest recorded in the native receipt.
+Then run:
+
+```sh
+node tools/release-delivery.cjs rehearse DELIVERY_DIRECTORY sha256:DELIVERY_SEAL \
+  http://127.0.0.1:5500
+```
+
+The maintainer-only tool refuses any non-loopback endpoint, redirect,
+foreign upload location or existing destination version tag. It uploads
+raw config and layer bytes, then their native manifests by digest, and
+finally the original multi-platform index. It retrieves each uploaded
+object and checks SHA-256 and length, including the index by both tag
+and immutable digest. No Docker load/save, rebuild or manifest conversion
+is used for this transfer. Pull each architecture by the resulting index
+digest and compare native config IDs against the receipts; no need to
+execute arm64 on an amd64 host. Stop the disposable registry after testing.
+
+A successful rehearsal is **not** a GHCR publication or guarantee that GHCR
+will accept the exact manifest format. A separate destination-specific,
+privately verified promotion step and explicit release approval remain
+required. Do not retag an RC image as a stable version: build and retain
+the exact stable-version images, repeat source and security review and
+then deliver those same bytes. This patch adds no external upload
+capability, credentials, Actions permissions or publication triggers.

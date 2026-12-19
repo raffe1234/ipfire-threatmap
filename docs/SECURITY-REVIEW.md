@@ -482,3 +482,29 @@ longer retain the actual image bytes.
 The 012t staging process only retains the exact future tested
 candidate. Repeat the material upstream advisory, fix and residual
 risk review for that candidate before any publication.
+
+## 012t privately retained RC1 (reviewed 2026-12-19)
+
+[Run 50517571215](https://github.com/raffe1234/ipfire-threatmap/actions/runs/50517571215)
+retained version `1.0.0-rc.1`, revision
+`af73f06dec820b741c9c0d80436d4b21c3915f64`, for both native
+architectures. The downloaded evidence and original native bundles
+matched the independently recorded receipts. The exact two-platform
+index digest is
+`sha256:4309ba49d5312f3a53a82927cc729bbd18b2b2d905d59d629ed72c45fadd7ef7`.
+The original source archive SHA-256 is
+`9cb08e31310ccf443f588d5a605c34fba64a2a73f984f876c6bfe4d37e7cd287`.
+
+Both architectures retain the same 203 scanner records (103 distinct
+IDs, 15 HIGH IDs, no CRITICAL records) and package/source versions as
+012s. No fix is reported by the scanner. The observed installed package
+versions and linked libraries were compared against the retained evidence;
+direct or transitive SQLite, libc, OpenSSL, zlib, zstd and xz library
+use must not be dismissed on the assumption that all findings are in
+unused utilities. In particular four HIGH SQLite IDs remain residual
+uncertainties, not accepted or proven unreachable vulnerabilities.
+The prior detailed review and release gate continue to apply.
+The owner confirmed functional Live/Demo operation on the retained
+amd64 RC image on QNAP. A green run and operational test are not a
+security clearance. Repeat upstream fix review and the explicit residual
+risk decision on the actual stable candidate before publication.

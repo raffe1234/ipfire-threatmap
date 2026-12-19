@@ -1,5 +1,11 @@
 # Changelog
 
+## Patch 012u — Offline delivery collection and exact registry rehearsal
+
+- Assemble a sealed candidate-specific source collection and byte-identical native registry objects from independently verified retained bundles.
+- Rehearse transferring the original blobs, manifests and two-platform index to a dedicated loopback registry only; verify downloaded bytes and refuse existing tags and external endpoints.
+- Record the RC1 evidence and remaining source and security review gates. No public promotion, external registry credentials, runtime feature, dependency, data schema or development build identifier change.
+
 ## Patch 012t — Prepare private candidate retention
 
 - Add a friendly README introduction explaining the wallboard's purpose as visibility and enjoyment, not additional protection.

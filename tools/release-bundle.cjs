@@ -196,4 +196,4 @@ if (require.main === module) {
     })().catch(error => { console.error(error); process.exitCode = 1; });
 }
 
-module.exports = { createBundle, verifyBundle };
+module.exports = { createBundle, verifyBundle, inventory };

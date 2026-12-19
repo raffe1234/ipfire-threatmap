@@ -581,3 +581,14 @@ Real bundle integrity is independently
 covered by `tests/release-index.test.cjs` and the registry rehearsal.
 See [DISTRIBUTION.md](DISTRIBUTION.md#012t--private-ghcr-bundle-retention-manual-no-public-release)
 for required maintainer setup and the separate private retrieval run.
+
+### 012u delivery tools
+
+The maintainer-side `tools/release-delivery.cjs` tool uses the retained
+native bundles, independently hashed index artifact and already downloaded
+source inputs. It does not rebuild or publish an image. Use the private
+backup and loopback registry rehearsal described in
+[DISTRIBUTION.md](DISTRIBUTION.md#offline-source-collection-and-exact-delivery-rehearsal-012u).
+The Node tests cover descriptor transfers and fail-closed paths with a
+mock registry transport; an actual local Docker registry round trip is a
+separate integration check. Ordinary CI still has no publication permissions.
