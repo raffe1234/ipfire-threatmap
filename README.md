@@ -1,5 +1,13 @@
 # IPFire ThreatMap
 
+**Your firewall works quietly in the background. Why not watch it at work?**
+
+IPFire ThreatMap is as much about the cool factor as it is about visibility.
+It brings otherwise invisible firewall activity to life on your desktop,
+a spare monitor or a TV. It doesn't add another layer of protection —
+it's simply a fun way to show others how hard your firewall works to help
+keep you safe.
+
 A self-hosted dashboard and TV wallboard for IPFire security logs. Watch
 firewall drops, IPS alerts, IP Address Blocklist drops and DNS Firewall
 activity as they arrive. One Docker container serves the Dashboard,

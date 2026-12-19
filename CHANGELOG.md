@@ -1,5 +1,11 @@
 # Changelog
 
+## Patch 012t — Prepare private candidate retention
+
+- Add a friendly README introduction explaining the wallboard's purpose as visibility and enjoyment, not additional protection.
+- Keep ordinary CI and no-publication preflight read-only; a separate owner-only manual workflow can retain exact sealed native bundles in an explicitly authorized existing private GHCR package. Store non-runnable carriers, then retrieve both immutable carrier digests on a separate runner and re-verify the original bundle bytes.
+- Record the 012s preflight evidence comparison. No public image, release tag, registry visibility changes or application behavior changes; complete source and security review and separate publication approval remain required.
+
 ## Patch 012s — Animated Sentinel README preview
 
 - Show a compact, looping Sentinel recording from synthetic Demo traffic, with a clearly labelled still-image alternative.

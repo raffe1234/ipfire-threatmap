@@ -558,3 +558,101 @@ Review GitHub's [package permissions and visibility documentation](https://docs.
 No new registry credentials, package-write permissions, GHCR push,
 Git tag or release are introduced by 012r. Until durable private
 retention is in place, the release gate remains closed.
+
+## 012t — Private GHCR bundle retention (manual, no public release)
+
+This section supersedes the future-staging preparation notes in 012r.
+
+The 012s preflight at revision
+`f7bf965b6232a9f2ed912d24aea0a0b991e37743` assembled a byte-identical
+offline index from the two native receipts. Both archives matched all
+136 tracked files and each other; the existing 57 runtime source/version
+pairs verified again for both architectures, as did the retained Go
+1.26.12 source archive. The downloaded artifacts contained evidence
+and receipts, not the actual retained native bytes.
+
+### One-time maintainer configuration (not automatic)
+
+Use the dedicated package `ghcr.io/raffe1234/ipfire-threatmap-staging`.
+It must exist before staging and must remain **private**, with separate
+package permissions (do not inherit access from the public source repo).
+If necessary, create the package manually with an entirely harmless
+placeholder image, not project binaries. Authenticate for this one-time
+bootstrap locally using a short-lived classic PAT limited to packages,
+never paste it into a workflow or commit it. An account owner can verify
+the package under GitHub Packages settings and grant the public source
+repository Actions **Write** access to this specific private package,
+without granting general public pull access. Check that unauthenticated
+pulls fail and that the package is explicitly Private. Do not convert
+this package to public, link it to a public visibility policy, or reuse
+the public distribution package name. Review the current package
+storage/transfer allowance before starting.
+
+Set repository Actions variable `THREATMAP_STAGING_PACKAGE_ID` to the
+numeric ID of the exact approved package returned by the authenticated
+GitHub Packages API (list the owner's container packages; verify owner,
+name and visibility). The staging workflow uses the short-lived
+`GITHUB_TOKEN` with package-write permission, **not** a stored PAT.
+If the token cannot list the private package, the guard fails closed;
+resolve package access rather than bypassing the check.
+
+### Manual retention
+
+1. Run ordinary CI on main and verify success. The small synthetic
+   local carrier test verifies the Docker import/create/copy format
+   without contacting any registry. The normal CI and existing
+   no-publication preflight wrappers grant only contents-read.
+2. On Actions select **Retain private candidate bundles (no public
+   release)**, branch main, version `1.0.0-rc.1`, and type
+   `STAGE PRIVATELY`. Only the repository owner can initiate this path.
+   Never change package visibility during the run. There is no push
+   trigger, public image tag, release, or Git tag in this workflow.
+3. The common native workflow reuses the full tests, scan, registry
+   rehearsal and bundle seal. For each architecture it checks the
+   authorized package identity and private visibility before building,
+   immediately before the transport push and after it. Non-runnable
+   carrier images hold the whole verified bundle directory; the carrier
+   digest is **not** the native image digest. Original registry blobs,
+   saved scan archive, evidence and seal remain unchanged inside.
+   Tags contain the unique Actions run ID, attempt and architecture,
+   never a public version or latest. The platform-specific receipts
+   bind the carrier digest to the corresponding existing bundle seal.
+4. The independent index runner pulls both carriers by immutable
+   digest (even the arm64 carrier is only copied, never executed),
+   extracts the sealed directories and re-runs the offline bundle
+   verifier. It also checks private visibility again. Only then does
+   the final index artifact include both staging and retention receipts.
+   A failed or partial run is not an approved candidate. Do not rerun
+   only failed jobs or reuse tags: start a new full manual run instead.
+5. Download and preserve the final index artifact, both evidence
+   artifacts and their hashes locally. It contains the exact index
+   and both private carrier digest references; keep this record
+   independent of the public Actions retention window. The index can
+   also be reconstructed byte-for-byte from the retrieved native
+   bundles plus the verified retention receipts. Keep the staging
+   package private and do not delete the carriers until the retained
+   bytes have been backed up and the release process is complete.
+
+For a later trusted-host backup, use the saved staging receipt's exact
+`repository@carrier_digest` and architecture with an authenticated
+`docker pull --platform`. Create, but never start, a container with
+`docker create --platform ... --entrypoint /not-a-runnable-image`,
+copy its `/threatmap-native-bundle/.` directory to a new private
+directory with `docker cp`, then remove the stopped container.
+Invoke `node tools/release-bundle.cjs verify DIR VERSION REVISION ARCH BUNDLE_DIGEST`
+using the independently retained receipt and compare the resulting
+receipt before treating it as a valid backup. There is no need to
+rebuild or execute a transported image.
+
+Only the receipts and existing evidence cross the public artifact
+boundary, not the carrier images or their original layer archives.
+A visibility check is a point-in-time guard; the package owner must
+maintain its privacy throughout and after the operation. Native jobs
+in the separately opted-in staging workflow inherit package-write
+permission; no PAT or package-write permission is supplied by the
+ordinary CI/preflight callers. The actual private GHCR round trip
+requires maintainer setup and a successful manual run; mocked local
+tests cannot establish registry availability or package access.
+See [package access and visibility](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility)
+and [container authentication](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry).
+No public promotion mechanism or release approval is implemented here.

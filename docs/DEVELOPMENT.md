@@ -566,3 +566,16 @@ wrong/missing/extra files, layer diff ID and scanner/package comparison
 logic on synthetic fixtures without Docker or network access. The full
 native preflight is required to exercise actual registry transfer.
 See [DISTRIBUTION.md](DISTRIBUTION.md#012r--exact-native-bundle-verification-no-publication).
+
+## 012t — Private staging verification
+
+The common native tests now live in `.github/workflows/native-ci.yml`.
+The CI and preflight wrappers call the same commit with read-only
+permissions; only the separate owner-confirmed staging wrapper grants
+package-write permission. The native workflow includes a synthetic local
+Docker carrier import/copy check. Run `node --test tests/private-staging.test.cjs`
+for offline command-boundary, privacy and receipt tests. These mock GitHub
+and Docker and never contact GHCR. Real bundle integrity is independently
+covered by `tests/release-index.test.cjs` and the registry rehearsal.
+See [DISTRIBUTION.md](DISTRIBUTION.md#012t--private-ghcr-bundle-retention-manual-no-public-release)
+for required maintainer setup and the separate private retrieval run.

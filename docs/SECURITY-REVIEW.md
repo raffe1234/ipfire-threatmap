@@ -461,3 +461,24 @@ SQLite, libc, xz and libloc uncertainties even if the scanner records
 are unchanged. No final release decision is recorded until the exact
 retained image/index and corresponding complete source materials can
 be inspected and the maintainer explicitly approves them.
+
+## 012s preflight evidence delta (reviewed 2026-12-19)
+
+The downloaded preflight reports identify revision
+`f7bf965b6232a9f2ed912d24aea0a0b991e37743`, version `1.0.0-rc.1`,
+development patch 012r (012s changed documentation only).
+The offline comparison via `tools/release-review.cjs` against the
+previous 012p artifacts found 203 unchanged vulnerability records,
+0 added, 0 removed, and no package inventory changes on either
+architecture (82 runtime packages each; 302/303 build packages).
+The 012p severity table and 103 distinct IDs therefore still apply;
+the scanner reports no available fixed versions. These are historical
+scan results, not a current upstream fix-availability determination or
+risk acceptance. Both runtime and build source audits were
+`indexed-or-retained`. The two native retention receipts and exact
+offline index were independently checked; the disposable runners no
+longer retain the actual image bytes.
+
+The 012t staging process only retains the exact future tested
+candidate. Repeat the material upstream advisory, fix and residual
+risk review for that candidate before any publication.
