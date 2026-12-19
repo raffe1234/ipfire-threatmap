@@ -590,11 +590,13 @@ storage/transfer allowance before starting.
 
 Set repository Actions variable `THREATMAP_STAGING_PACKAGE_ID` to the
 numeric ID of the exact approved package returned by the authenticated
-GitHub Packages API (list the owner's container packages; verify owner,
-name and visibility). The staging workflow uses the short-lived
+GitHub Packages API (`GET /user/packages/container/ipfire-threatmap-staging`;
+verify owner, name and visibility). The staging workflow uses the short-lived
 `GITHUB_TOKEN` with package-write permission, **not** a stored PAT.
-If the token cannot list the private package, the guard fails closed;
-resolve package access rather than bypassing the check.
+The first staging attempt returned HTTP 400 on the package list endpoint;
+012t-fix1 uses the exact package lookup instead. If the Actions token
+cannot read the private package metadata, the guard fails closed before
+building; resolve API access rather than bypassing the check.
 
 ### Manual retention
 

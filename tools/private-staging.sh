@@ -17,17 +17,25 @@ script_dir=$(cd "$(dirname "$0")" && pwd)
 test -n "${GH_TOKEN:-}"
 
 check_private() {
-    # GitHub's authenticated user-package listing includes accessible private
-    # packages. Require an exact, pre-authorized package ID, owner and visibility.
-    # An error, an inaccessible package, a recreated package or public visibility
-    # must never become permission to create/push a package.
-    if ! gh api --paginate 'users/raffe1234/packages?package_type=container&per_page=100' \
-        | jq -es --arg id "$STAGING_PACKAGE_ID" '
-          [ .[][] | select(.name == "ipfire-threatmap-staging") ] |
-          length == 1 and .[0].package_type == "container" and
-          .[0].owner.login == "raffe1234" and .[0].visibility == "private" and
-          (.[0].id | tostring) == $id' >/dev/null; then
-        echo 'Private staging package is missing, inaccessible, changed or not private; refusing transfer.' >&2
+    # Query the exact package instead of listing the user's packages. The
+    # container list endpoint returned HTTP 400 for the Actions installation
+    # token. A failed request must not be interpreted as a metadata response.
+    local metadata
+    if ! metadata=$(gh api --method GET 'user/packages/container/ipfire-threatmap-staging'); then
+        echo 'Unable to read staging package metadata with the Actions token; refusing transfer.' >&2
+        return 1
+    fi
+    # Require exactly one object, including its original numeric ID, owner,
+    # name, type and private visibility. Never create or push to a new package
+    # on an API or validation failure.
+    if ! printf '%s\n' "$metadata" | jq -es --arg id "$STAGING_PACKAGE_ID" '
+          if length == 1 and (.[0] | type == "object") then
+            .[0] | .name == "ipfire-threatmap-staging" and
+            .package_type == "container" and .visibility == "private" and
+            (.owner | type == "object") and .owner.login == "raffe1234" and
+            (.id | type == "number") and (.id | tostring) == $id
+          else false end' >/dev/null; then
+        echo 'Private staging package is missing, changed, not private or has invalid metadata; refusing transfer.' >&2
         return 1
     fi
 }

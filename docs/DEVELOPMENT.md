@@ -575,7 +575,9 @@ permissions; only the separate owner-confirmed staging wrapper grants
 package-write permission. The native workflow includes a synthetic local
 Docker carrier import/copy check. Run `node --test tests/private-staging.test.cjs`
 for offline command-boundary, privacy and receipt tests. These mock GitHub
-and Docker and never contact GHCR. Real bundle integrity is independently
+and Docker and never contact GHCR. The exact metadata API request and
+its error and response-shape handling are tested offline (012t-fix1).
+Real bundle integrity is independently
 covered by `tests/release-index.test.cjs` and the registry rehearsal.
 See [DISTRIBUTION.md](DISTRIBUTION.md#012t--private-ghcr-bundle-retention-manual-no-public-release)
 for required maintainer setup and the separate private retrieval run.

@@ -4,6 +4,7 @@
 
 - Add a friendly README introduction explaining the wallboard's purpose as visibility and enjoyment, not additional protection.
 - Keep ordinary CI and no-publication preflight read-only; a separate owner-only manual workflow can retain exact sealed native bundles in an explicitly authorized existing private GHCR package. Store non-runnable carriers, then retrieve both immutable carrier digests on a separate runner and re-verify the original bundle bytes.
+- Fix the private staging metadata lookup after the container package list API returned HTTP 400 for the Actions token. Query the exact package, distinguish request failures from invalid metadata and retain all fail-closed checks.
 - Record the 012s preflight evidence comparison. No public image, release tag, registry visibility changes or application behavior changes; complete source and security review and separate publication approval remain required.
 
 ## Patch 012s — Animated Sentinel README preview

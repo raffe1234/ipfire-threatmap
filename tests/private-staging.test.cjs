@@ -26,7 +26,7 @@ function setup(t) {
     for (const p of [bin, evidence, bundle]) fs.mkdirSync(p);
     const write = (name, value) => fs.writeFileSync(name, value);
     const pkg = path.join(dir, 'packages.json'), log = path.join(dir, 'docker.log');
-    write(pkg, JSON.stringify([privatePackage]));
+    write(pkg, JSON.stringify(privatePackage));
     write(log, '');
     const expected = JSON.stringify({ bundle_digest: seal }) + '\n';
     write(path.join(evidence, 'retention-receipt.json'), expected);
@@ -37,7 +37,7 @@ function setup(t) {
         write(f, '#!/bin/bash\nset -euo pipefail\n' + contents + '\n');
         fs.chmodSync(f, 0o700);
     };
-    exe('gh', 'test "$1" = api; cat "$PACKAGE_FIXTURE"; test "${FAIL_API:-}" != yes');
+    exe('gh', 'test "$#" = 4; test "$1 $2 $3 $4" = "api --method GET user/packages/container/ipfire-threatmap-staging"; cat "$PACKAGE_FIXTURE"; test "${FAIL_API:-}" != yes');
     // Keep the real bundle verifier covered by release-index.test.cjs; this
     // mock additionally requires the copied payload and returns its receipt.
     exe('node', 'test "$2" = verify; test "$(cat "$3/payload")" = "exact bytes"; cat "$3/receipt.json"');
@@ -82,14 +82,23 @@ test('private staging guard rejects ordinary CI, wrong actor, branch or confirma
 
 test('missing, public, changed ID, wrong owner and API failure all fail before upload', t => {
     const f = setup(t);
-    for (const packages of [[], [{ ...privatePackage, visibility: 'public' }],
-        [{ ...privatePackage, visibility: 'internal' }], [{ ...privatePackage, id: 124 }],
-        [{ ...privatePackage, owner: { login: 'other' } }], [privatePackage, privatePackage]]) {
-        fs.writeFileSync(f.pkg, JSON.stringify(packages));
+    for (const metadata of [null, [], [privatePackage], { message: 'Invalid argument' },
+        { ...privatePackage, visibility: 'public' }, { ...privatePackage, visibility: 'internal' },
+        { ...privatePackage, id: 124 }, { ...privatePackage, id: '123' },
+        { ...privatePackage, owner: { login: 'other' } }, { ...privatePackage, owner: null },
+        { ...privatePackage, name: 'other' }, { ...privatePackage, package_type: 'npm' }]) {
+        fs.writeFileSync(f.pkg, JSON.stringify(metadata));
         assert.notEqual(f.run(f.store).status, 0);
     }
-    fs.writeFileSync(f.pkg, JSON.stringify([privatePackage]));
-    assert.notEqual(f.run(f.store, { FAIL_API: 'yes' }).status, 0);
+    for (const invalid of ['', 'not JSON', JSON.stringify(privatePackage) + '\n' + JSON.stringify(privatePackage)]) {
+        fs.writeFileSync(f.pkg, invalid);
+        assert.notEqual(f.run(f.store).status, 0);
+    }
+    fs.writeFileSync(f.pkg, JSON.stringify(privatePackage));
+    const failed = f.run(f.store, { FAIL_API: 'yes' });
+    assert.notEqual(failed.status, 0);
+    assert.match(failed.stderr, /Unable to read staging package metadata/);
+    assert.doesNotMatch(failed.stderr, /jq: error/);
     assert.equal(fs.readFileSync(f.log, 'utf8'), '');
 });
 
@@ -125,8 +134,8 @@ test('rejects altered carrier receipt, lost privacy and changed extracted payloa
         assert.equal(fs.existsSync(f.restored), false);
     }
     fs.writeFileSync(file, JSON.stringify(receipt));
-    fs.writeFileSync(f.pkg, JSON.stringify([{ ...privatePackage, visibility: 'public' }]));
+    fs.writeFileSync(f.pkg, JSON.stringify({ ...privatePackage, visibility: 'public' }));
     assert.notEqual(f.run(f.retrieve).status, 0);
-    fs.writeFileSync(f.pkg, JSON.stringify([privatePackage]));
+    fs.writeFileSync(f.pkg, JSON.stringify(privatePackage));
     assert.notEqual(f.run(f.retrieve, { ALTER_PAYLOAD: 'yes' }).status, 0);
 });
