@@ -47,6 +47,8 @@ function nativeDescriptor(directory, arch, version, revision) {
     assert.equal(inspect[0].Os, 'linux');
     assert.equal(config.config.Labels['org.opencontainers.image.version'], version);
     assert.equal(config.config.Labels['org.opencontainers.image.revision'], revision);
+    assert.equal(config.config.Labels['org.opencontainers.image.source'], 'https://github.com/raffe1234/ipfire-threatmap');
+    assert.equal(config.config.Labels['org.opencontainers.image.title'], 'IPFire ThreatMap');
     assert.equal(config.config.User, '65532:65532');
     assert.deepEqual(config.config.Entrypoint, ['/threatmap']);
     assert.equal(config.rootfs.diff_ids.length, 1);
@@ -62,9 +64,19 @@ function nativeDescriptor(directory, arch, version, revision) {
     for (const type of ['debian', 'gobinary']) {
         assert(scan.Results.some(result => result.Type === type), 'Missing scanner result: ' + type);
     }
-    const info = Object.fromEntries(read('build-info.tsv').toString().trimEnd().split('\n').map(line => line.split('\t')));
+    const infoRows = read('build-info.tsv').toString().trimEnd().split('\n').map(line => line.split('\t'));
+    assert(infoRows.every(row => row.length === 2), 'Malformed build identity');
+    const info = Object.fromEntries(infoRows);
+    assert.equal(infoRows.length, 7);
+    assert.equal(Object.keys(info).length, infoRows.length, 'Duplicate build identity field');
+    assert.equal(info.version, version);
+    assert.match(info.patch, /^\d{3}[a-z][a-z0-9.-]*$/);
     assert.equal(info.source_revision, revision);
     assert.equal(info.platform, 'linux/' + arch);
+    const sourceDigest = digest(read('source.tar.gz'));
+    assert.equal(info.source_sha256, sourceDigest.slice(7));
+    const expectedVersion = `IPFire ThreatMap ${version}\nDevelopment patch: ${info.patch}\nSource revision: ${revision}\nSource archive SHA-256: ${info.source_sha256}\nPlatform: linux/${arch}\n`;
+    assert.equal(read('version.txt').toString(), expectedVersion, 'CLI identity differs from evidence');
     assert.match(info.go_base, /^golang:1\.26-trixie@sha256:[0-9a-f]{64}$/);
     assert.match(info.runtime_base, /^debian:trixie-slim@sha256:[0-9a-f]{64}$/);
     const scanner = json('scanner-index.json');
@@ -77,7 +89,7 @@ function nativeDescriptor(directory, arch, version, revision) {
             platform: { architecture: arch, os: 'linux' },
         },
         common: { go: info.go_base, runtime: info.runtime_base, scanner: scanner.digest,
-            registry: receipt.registry_image, source: digest(read('source.tar.gz')) },
+            registry: receipt.registry_image, source: sourceDigest, patch: info.patch },
     };
 }
 

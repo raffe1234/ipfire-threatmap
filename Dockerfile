@@ -2,6 +2,8 @@
 # Mutable defaults remain convenient for local development and Compose.
 ARG GO_BASE_IMAGE=golang:1.26-trixie
 ARG RUNTIME_BASE_IMAGE=debian:trixie-slim
+ARG SOURCE_REVISION=unknown
+ARG IMAGE_VERSION=1.0.0-dev
 FROM ${GO_BASE_IMAGE} AS build
 WORKDIR /src
 # Debian stable currently ships libloc 0.9.18, which has a known lookup bug.
@@ -25,7 +27,22 @@ COPY .github/workflows/ci.yml .github/workflows/release-preflight.yml ./.github/
 # Archive only the project source/build files; never include .env, .git or runtime data.
 RUN awk '/^(#|$|THREATMAP_IP=$|IPFIRE_IP=$)/ { next } { print "Keep local values in .env, not .env.example"; exit 1 }' .env.example
 RUN sh tools/archive-source.sh /threatmap-source.tar.gz
-RUN CGO_ENABLED=1 go build -buildvcs=false -tags libloc -trimpath -ldflags="-s -w" -o /threatmap .
+# Introduce identity arguments after the expensive dependency/archive layers.
+ARG SOURCE_REVISION
+ARG IMAGE_VERSION
+ARG GO_BASE_IMAGE
+ARG RUNTIME_BASE_IMAGE
+RUN set -eu; \
+    case "$IMAGE_VERSION" in ''|*[!0-9a-z.-]*) exit 1 ;; esac; \
+    case "$SOURCE_REVISION" in unknown) ;; ''|*[!0-9a-f]*) exit 1 ;; esac; \
+    source_hash=$(sha256sum /threatmap-source.tar.gz | cut -d ' ' -f1); \
+    CGO_ENABLED=1 go build -buildvcs=false -tags libloc -trimpath \
+       -ldflags="-s -w -X main.buildVersion=$IMAGE_VERSION -X main.buildRevision=$SOURCE_REVISION -X main.buildSourceSHA256=$source_hash" -o /threatmap .; \
+    /threatmap --version > /version.txt; \
+    patch=$(sed -n 's/^Development patch: //p' /version.txt); \
+    test -n "$patch"; \
+    printf 'version\t%s\npatch\t%s\nsource_revision\t%s\nsource_sha256\t%s\ngo_base\t%s\nruntime_base\t%s\nplatform\tlinux/%s\n' \
+       "$IMAGE_VERSION" "$patch" "$SOURCE_REVISION" "$source_hash" "$GO_BASE_IMAGE" "$RUNTIME_BASE_IMAGE" "$(dpkg --print-architecture)" > /build-info.tsv
 # Record the build toolchain and installed packages separately from runtime packages.
 RUN dpkg-query -W -f='${db:Status-Status}\t${binary:Package}\t${Version}\t${source:Package}\t${source:Version}\t${Architecture}\n' \
     | awk -F '\t' '$1 == "installed" {sub(/^[^\t]*\t/, ""); print}' \
@@ -44,9 +61,6 @@ FROM build AS test
 RUN test -z "$(gofmt -l .)" && go vet -tags libloc ./... && go test -race -tags libloc ./... && sh tests/distribution.test.sh
 
 FROM ${RUNTIME_BASE_IMAGE} AS runtime
-ARG GO_BASE_IMAGE
-ARG RUNTIME_BASE_IMAGE
-ARG SOURCE_REVISION=unknown
 COPY --from=build /sqlite-runtime-package /sqlite-runtime-package
 COPY --from=build /libloc-runtime.deb /tmp/libloc-runtime.deb
 COPY --from=build /libloc-build-metadata.txt /usr/share/threatmap/libloc-build-metadata.txt
@@ -67,16 +81,16 @@ COPY --from=build /threatmap-source.tar.gz /usr/share/threatmap/source.tar.gz
 COPY --from=build /src/LICENSE /usr/share/threatmap/LICENSE
 COPY --from=build /go-notices/ /usr/share/threatmap/licenses/go/
 COPY --from=build /build-packages.tsv /usr/share/threatmap/build-packages.tsv
+COPY --from=build /build-info.tsv /usr/share/threatmap/build-info.tsv
 # Binary package, version, source package, source version, architecture (TSV).
 RUN dpkg-query -W -f='${db:Status-Status}\t${binary:Package}\t${Version}\t${source:Package}\t${source:Version}\t${Architecture}\n' \
     | awk -F '\t' '$1 == "installed" {sub(/^[^\t]*\t/, ""); print}' \
     | LC_ALL=C sort > /usr/share/threatmap/packages.tsv \
     && test -s /usr/share/threatmap/packages.tsv
 # Internal inspection files only; no runtime configuration, secrets or history.
-RUN (test "$SOURCE_REVISION" = unknown || printf '%s\n' "$SOURCE_REVISION" | grep -Eq '^[0-9a-f]{40}$') \
-    && printf 'source_revision\t%s\ngo_base\t%s\nruntime_base\t%s\nplatform\tlinux/%s\n' \
-       "$SOURCE_REVISION" "$GO_BASE_IMAGE" "$RUNTIME_BASE_IMAGE" "$(dpkg --print-architecture)" > /usr/share/threatmap/build-info.tsv \
-    && cd /usr/share/threatmap \
+RUN cd /usr/share/threatmap \
+    && test "$(awk -F '\t' '$1 == "platform" {print $2}' build-info.tsv)" = "linux/$(dpkg --print-architecture)" \
+    && test "$(awk -F '\t' '$1 == "source_sha256" {print $2}' build-info.tsv)" = "$(sha256sum source.tar.gz | cut -d ' ' -f1)" \
     && sha256sum source.tar.gz LICENSE build-info.tsv build-packages.tsv packages.tsv licenses/go/build.txt \
        libloc-build-metadata.txt libloc-runtime-metadata.txt libloc-source-SHA256SUMS libloc-library-SHA256SUMS /threatmap > SHA256SUMS
 RUN mkdir -p /data /history /demo-history && chown 65532:65532 /data /history /demo-history && chmod 0700 /data /history /demo-history
@@ -85,11 +99,12 @@ RUN mkdir -p /data /history /demo-history && chown 65532:65532 /data /history /d
 # nor build-stage artifacts should be distributed with the final image.
 # This is a Debian runtime copied into a single layer, not a static binary.
 FROM scratch
-ARG SOURCE_REVISION=unknown
-ARG IMAGE_VERSION=development
+ARG SOURCE_REVISION
+ARG IMAGE_VERSION
 COPY --from=runtime / /
 ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 LABEL io.github.raffe1234.ipfire-threatmap.license="AGPL-3.0-or-later" \
+      org.opencontainers.image.title="IPFire ThreatMap" \
       org.opencontainers.image.documentation="https://github.com/raffe1234/ipfire-threatmap/blob/main/docs/LICENSES.md" \
       org.opencontainers.image.source="https://github.com/raffe1234/ipfire-threatmap" \
       org.opencontainers.image.revision="$SOURCE_REVISION" \

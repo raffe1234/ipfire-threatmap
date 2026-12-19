@@ -17,13 +17,14 @@ The Dockerfile accepts these build arguments:
 | `GO_BASE_IMAGE` | `golang:1.26-trixie` | Multi-platform index digest |
 | `RUNTIME_BASE_IMAGE` | `debian:trixie-slim` | Multi-platform index digest |
 | `SOURCE_REVISION` | `unknown` | Checked-out full Git commit |
+| `IMAGE_VERSION` | `1.0.0-dev` | Development version or explicit preflight candidate |
 
 Do not label a modified or uncommitted source tree with a clean commit hash. The archive is authoritative for the actual project files in a local build. Build arguments containing base references must be exact immutable references for release builds; a tag alone is not a recorded digest.
 
 The following files are stored under `/usr/share/threatmap/` in every runtime image:
 
 - `source.tar.gz`: project files, tests, build and installation instructions and license notices, independently checked against the Git tree in CI. The archive uses sorted paths within directories, fixed mtime and owner/group, normalized write permissions and gzip without a timestamp. This normalizes source-archive metadata; the archive changes when the source bytes change. CI rebuilds the archive from its extracted contents using the same build tools and compares it byte for byte. `/source` serves the same bytes.
-- `build-info.tsv`: source revision, build and runtime base references, and native platform. The OCI source and revision labels identify the Git repository and recorded revision.
+- `build-info.tsv`: product version, development patch, source revision, SHA-256 of the exact project archive, build and runtime base references, and native platform. The OCI source, version and revision labels agree with the executable and inventory. The custom project-license label describes the application; third-party notices and licenses remain separate.
 - `build-packages.tsv` and `packages.tsv`: installed build-stage and runtime binary packages, binary version, source package, source version, architecture. These are inventories, not source bundles.
 - `licenses/go/build.txt`: the executable's Go toolchain and build metadata. The Go and runtime package license notices remain in the image.
 - `libloc-build-metadata.txt` and `libloc-runtime-metadata.txt`: the pinned source URL, upstream and local package version, architecture and hashes of the actual native packages built from source, including the identical library package installed in both stages.
@@ -33,6 +34,7 @@ The following files are stored under `/usr/share/threatmap/` in every runtime im
 Run these against the exact image you intend to examine:
 
 ```sh
+docker run --rm --network none --read-only ipfire-threatmap:local --version
 docker run --rm --network none --read-only --entrypoint /bin/cat ipfire-threatmap:local /usr/share/threatmap/build-info.tsv
 docker run --rm --network none --read-only --entrypoint /bin/sh ipfire-threatmap:local -ec 'cd /usr/share/threatmap && sha256sum -c SHA256SUMS'
 ```
@@ -225,9 +227,8 @@ See [LICENSES.md](LICENSES.md) for the build-input and rights review.
 ## Manual registry rehearsal (012l)
 
 In GitHub Actions, choose **Release preflight (no publication)**, select
-the main branch and enter a candidate version such as `0.1.0-rc.1`.
-The version is an OCI image label and a temporary registry tag only, not a
-Git tag or a release. Ordinary main pushes and ordinary manual CI do not
+the main branch and enter a candidate version such as `1.0.0-rc.1`.
+The version is embedded in the binary, OCI image label and temporary registry tag, not a Git tag or a release. This applies from 012p; the 012l evidence below predates embedded versions. Ordinary main pushes and ordinary manual CI do not
 perform this transfer. The preflight uses the full native CI test and scan
 workflow at the same commit, with the same base and scanner indexes across
 both architectures. Each runner also resolves the same pinned registry index.
@@ -251,8 +252,8 @@ The per-platform evidence additionally includes:
   version, revision, architecture, registry input and scan archive SHA-256.
 
 The final job reads both native artifacts from the same workflow run and
-checks the receipts, manifest/config digests, platform, version, source
-revision, shared inputs and identical project source. `release-preflight-index`
+checks the receipts, manifest/config digests, platform, binary/OCI/TSV version and source
+revision, shared development patch, shared inputs and identical project source. From 012p, it also compares the recorded source SHA-256 with the actual retained archive and the CLI output (`version.txt`). `release-preflight-index`
 contains the offline OCI index or Docker manifest list and its checksum.
 It is an index plan, not an index stored in a registry. Both registry
 instances are separate and temporary; their image blobs and scan archives
@@ -329,6 +330,102 @@ No private test archives or configuration files are published. ARM64 is
 native CI-tested, not separately operated on the maintainer's hardware.
 The rehearsal's image blobs were not retained or published in a registry;
 the offline index cannot be used to pull the release.
+
+## 012p: build identities and release procedure (not authorization)
+
+The intended first stable release is **1.0.0**. Development builds currently
+report `1.0.0-dev`, along with the independent patch identifier (for example
+`012p`), full source revision when supplied, archive SHA-256 when packaged,
+and Go platform. About and Settings → System Status use the same immutable
+metadata as `/threatmap --version`; the latter returns before reading any
+runtime configuration, starting listeners or opening data stores. No host
+name, paths, secrets, IP addresses or runtime settings enter the public
+build identity. A direct, non-Docker Go build can report unknown archive
+hash and revision; a release-labelled build must supply both. An arbitrary
+build argument is an assertion by the builder, not proof of Git provenance.
+Native CI compares the actual archived files against the clean checked-out
+commit and verifies that the exact executable built in the test stage is
+in the scanned runtime image. A source hash identifies project bytes, not
+the runtime image, a Git commit or an attestation.
+
+### Version and candidate policy
+
+- Keep development builds and ordinary CI labelled `1.0.0-dev`. A modified
+  working tree uses `SOURCE_REVISION=unknown`, never the parent commit.
+- Manually rehearse `1.0.0-rc.1` (or later `-rc.N`) from an exact clean
+  commit. This gives a candidate label, not a release or publication.
+- The intended final immutable release tag is `v1.0.0` in Git and
+  `ghcr.io/raffe1234/ipfire-threatmap:1.0.0` in GHCR. A stable version
+  requires a fresh build labelled `1.0.0`, even if the source commit is
+  identical to the accepted RC. Changing the embedded version changes the
+  binary: repeat the complete identity, test, source and security gates
+  for the exact stable image. Never simply retag an RC as stable.
+- Subsequent maintenance: compatible fixes use 1.0.1, compatible features
+  use 1.1.0 and breaking changes use 2.0.0. Do not overwrite an existing
+  public version tag. A `latest` alias is optional and separately approved.
+
+### Exact-image and source hand-off plan
+
+The existing manual preflight intentionally discards registry layers after
+the loopback rehearsal. Its offline index cannot pull anything and cannot
+be promoted as-is. The next distribution step must preserve the **exact**
+tested/scanned manifests and blobs per platform, including their raw bytes,
+media types, lengths, SHA-256 digests, image configuration and layer
+digests, and the same two-platform index. Do not rebuild after review or
+assume re-pushing a Docker archive reproduces the manifest. Keep the
+scanned image archive hash and manifest/config correspondence as evidence;
+if any transfer rewrites a manifest, stop and review the new identity.
+
+Proposed controlled procedure, requiring separate operator approval:
+
+1. Use a manual, narrowly scoped GHCR staging workflow on the chosen clean
+   commit, with package-write permission only in the explicitly authorized
+   publishing job. Normal CI and this preflight remain read-only and have
+   no registry credentials. Verify the staging destination is private
+   before any transfer; never use public repository Actions artifacts as
+   private binary storage. Use a dedicated staging package rather than
+   accumulating candidate images in a package that will become public.
+2. Run native amd64/arm64 builds, tests, scan, source audits and loopback
+   verification on the exact bytes to retain. Transfer those blobs, not
+   a rebuilt image, to the private staging destination and verify both
+   platform manifests, configs and layers by digest and byte length.
+   Preserve the checked two-platform index, per-platform receipts, sealed
+   inventory, exact project and dependency materials and scan evidence.
+3. Before release, collect and verify complete matching source materials:
+   the exact project archive, required upstream Go source, exact Debian
+   runtime source packages, retained libloc rebuild source package,
+   necessary build/install and replacement materials, applicable notices
+   and asset/license evidence. Record hashes and version pairs; review
+   what additional corresponding source is necessary. A successful
+   index-availability audit or the application's `/source` endpoint
+   alone does not establish that the dependency-source obligations are
+   satisfied. Retain the full reviewed materials outside short-lived CI
+   artifacts. Plan a durable versioned source download alongside the
+   release, with source checksums and platform inventory mapped to the
+   exact published index and manifests.
+4. Review the freshly captured vulnerability reports, package versions,
+   upstream libloc coverage and residual risks in [SECURITY-REVIEW.md](SECURITY-REVIEW.md).
+   Missing evidence, missing corresponding source, unresolved material
+   risks or unreviewed changes are blockers. Do not suppress findings to
+   make a release gate green. Record the operator's explicit approval
+   of the exact stable index and source collection.
+5. After approval, copy the exact reviewed manifest/config/layer bytes
+   and index into the final package by digest and verify they remain
+   identical. Do not expose earlier staging images. Verify final package
+   access and visibility explicitly before any public transition. After
+   public approval, pull anonymously by version and digest for both
+   platforms, compare digests and repeat relevant installation checks.
+   Publish the matching durable source materials and documentation.
+   Promotion, Git tag, GitHub Release and a version alias are separate
+   intentional actions, not consequences of pushing main.
+
+Refer to GitHub's [Container registry documentation](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry)
+and [package visibility and access controls](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility)
+when implementing and reviewing that later workflow. Public container
+packages support anonymous pulls; the entire package's visibility and
+permissions must be verified, not assumed from repository visibility.
+No credentials, package-write permissions, uploads to GHCR, stable tags
+or publication have been added by 012p.
 
 ## Next distribution step (separate decision)
 

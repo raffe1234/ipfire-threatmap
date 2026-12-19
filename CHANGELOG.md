@@ -1,5 +1,11 @@
 # Changelog
 
+## Patch 012p — Consistent build identity and versioned release plan
+
+- Report the intended product development version (1.0.0-dev), independent development patch, build-supplied source revision, source-archive SHA-256 and platform in About, System Status and the configuration-independent `--version` command.
+- Embed identity in the exact native executable, align OCI metadata and packaged inspection records, and verify the corresponding source and binary identity in CI and both preflight receipts. Set the manual rehearsal default to 1.0.0-rc.1.
+- Document the exact-image/source-retention, security review and separately approved GHCR staging/publication procedure. No publication workflow, registry credentials, package-write permission, new protection source or data schema changes.
+
 ## Patch 012o — Display usability and accessibility review
 
 - Clarify that changes to browser-local screen protection, including dimming strength, require reloading open Dashboard and Situation Room views.

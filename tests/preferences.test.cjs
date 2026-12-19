@@ -53,11 +53,12 @@ test('Settings renders controls, saves per source and does not open event stream
  const location={hash:'#system'},listeners={};
  const window={threatMapPreferences:()=>p,matchMedia:()=>({matches:false}),scrollTo(){},addEventListener(k,v){listeners[k]=v}};
  const requests=[];
- const fetch=async path=>{requests.push(path);return {ok:true,json:async()=>({patch:'010b',http_port:8098,live:{status:{enabled:true,udp_listening:true},receiver:{port:1514,wan_interface:'red0'},geoip:{enabled:false},history:{enabled:false}},demo:{status:{enabled:true,paused:true},history:{enabled:false}}})};};
+ const fetch=async path=>{requests.push(path);return {ok:true,json:async()=>({version:'1.0.0-dev',patch:'012p',source_revision:'unknown',source_sha256:'b'.repeat(64),platform:'linux/amd64',http_port:8098,live:{status:{enabled:true,udp_listening:true},receiver:{port:1514,wan_interface:'red0'},geoip:{enabled:false},history:{enabled:false}},demo:{status:{enabled:true,paused:true},history:{enabled:false}}})};};
  vm.runInNewContext(fs.readFileSync('web/demo-controls.js','utf8'),{window,document,fetch,AbortController,setTimeout,clearTimeout});
  vm.runInNewContext(fs.readFileSync('web/settings.js','utf8'),{window,document,location,threatMapWorld:[['SE','Sweden'],['DE','Germany']],fetch,AbortController,setTimeout,clearTimeout,Date});
  await new Promise(resolve=>setImmediate(resolve));
- assert.deepEqual(requests,['/api/settings']);assert.match(el('status-message').textContent,/Snapshot received/);assert.equal(el('live-preferences').children.length,7);
+ assert.deepEqual(requests,['/api/settings']);assert.match(el('status-message').textContent,/Snapshot received/);
+ assert.deepEqual(el('build-status').children.slice(0,10).map(n=>n.textContent),['Version','1.0.0-dev','Development patch','012p','Source revision','unknown','Source archive SHA-256','b'.repeat(64),'Platform','linux/amd64']);assert.equal(el('live-preferences').children.length,7);
  for(const link of links){
    const before=requests.length;
    location.hash=link.hash;listeners.hashchange();

@@ -24,13 +24,13 @@ func TestSettingsReadOnlyAndIsolation(t *testing.T) {
 	r.AddCookie(cookie)
 	mux.ServeHTTP(w, r)
 	var d struct {
-		Patch      string
+		buildIdentity
 		Live, Demo settingsSource
 	}
 	if err := json.Unmarshal(w.Body.Bytes(), &d); err != nil {
 		t.Fatal(err)
 	}
-	if w.Code != 200 || d.Patch != developmentPatch || d.Live.Receiver.Port != 1514 || !d.Live.Status.UDPListening || d.Live.History.Enabled || d.Demo.Receiver != nil || d.Demo.GeoIP != nil || d.Demo.Status.Paused == nil || !*d.Demo.Status.Paused {
+	if w.Code != 200 || d.buildIdentity != currentBuild() || d.Live.Receiver.Port != 1514 || !d.Live.Status.UDPListening || d.Live.History.Enabled || d.Demo.Receiver != nil || d.Demo.GeoIP != nil || d.Demo.Status.Paused == nil || !*d.Demo.Status.Paused {
 		t.Fatal(w.Body.String())
 	}
 	if d.Live.Generator != nil || d.Demo.Generator == nil || !d.Demo.Generator.Paused || d.Demo.Generator.Speed != "normal" {

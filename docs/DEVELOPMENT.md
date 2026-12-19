@@ -503,3 +503,25 @@ motion, and verify that the one-minute practical test of
 screen protection uses reloaded displays after preference changes.
 Physical TV checks and representative active Sentinel motion remain
 operator acceptance checks, not inferred from source tests.
+
+
+## Build identity (012p)
+
+`version.go` defines the development patch and default development version
+(`1.0.0-dev`). Docker embeds its version argument, source revision and exact
+project-source archive SHA-256 using the Go linker. Version reporting is
+independent of environment variables, GeoIP, storage and server startup.
+The build validates version/revision/hash syntax and requires a known
+revision and hash for release-labelled executables. It does not infer a
+clean Git commit from a dirty tree.
+
+In a local development container, run `/threatmap --version` and inspect
+`/usr/share/threatmap/build-info.tsv`; the archive SHA-256 must match
+`source.tar.gz`. About (public and Admin) and System Status (Admin) must
+show matching version, patch, revision, archive hash and platform.
+For a source-only Go build the archive hash and revision may be unknown.
+CI compares both binary identities, their exact executable hash, image
+labels, TSV, HTTP responses and the actual source archive. The offline
+index verification additionally requires the same source hash and patch
+across both architectures. See [DISTRIBUTION.md](DISTRIBUTION.md) for the
+separate future staging and release gates.

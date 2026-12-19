@@ -494,6 +494,9 @@ func TestPublicInformationSharesSettingsContent(t *testing.T) {
 				strings.Count(body, section.body) != 1 {
 				t.Fatal("wrong public title, navigation or shared content")
 			}
+			if section.id == "about" && !strings.Contains(body, buildIdentityHTML(currentBuild())) {
+				t.Fatal("public About is missing its immutable build identity")
+			}
 			if strings.Contains(body, "<script>") || strings.Contains(body, "/api/settings") ||
 				strings.Contains(body, `id="live-storage"`) || strings.Contains(body, `id="shared-generator"`) ||
 				strings.Contains(body, `src="https://`) || strings.Contains(body, `src="http://`) {

@@ -47,7 +47,7 @@
   const storage=h=>!h?.enabled?[['History',h?'Disabled':'Source unavailable']]:[['History','Enabled'],['Retention',h.retention_days+' days'],['Maximum rows',h.max_rows],['Approximate size',typeof h.bytes==='number'?(h.bytes/1048576).toFixed(2)+' MiB':'Unavailable'],['Pending writes',h.pending],['Dropped since startup',h.dropped_since_start],['Write error',yes(h.write_error)]];
   function render(d){
     const l=d.live.status,m=d.demo.status,g=d.live.geoip,u=g?.updates,r=d.live.receiver;
-    list('build-status',[['Development patch',d.patch],['HTTP listener port',d.http_port],['Configuration','Environment-based · read-only']]);
+    list('build-status',[['Version',d.version],['Development patch',d.patch],['Source revision',d.source_revision],['Source archive SHA-256',d.source_sha256],['Platform',d.platform],['HTTP listener port',d.http_port],['Configuration','Environment-based · read-only']]);
     list('live-status',l.enabled?[['Source','Enabled'],['UDP listener',l.udp_listening?'Active':'Inactive'],['Container UDP port',r.port],['Sender filter','One configured transport sender (firewall or upstream relay)'],['WAN interface',r.wan_interface],['Last accepted syslog',date(l.last_received)]]:[['Source','Disabled']]);
     const p=d.live.protected_networks,c=p?.candidate;
     list('protected-status',p?[['Configured WAN addresses',p.wan_addresses.join(', ')||'Not configured'],['Protected networks',p.networks.join(', ')||'Not configured'],['Observed WAN destination (hint)',c?.address||'Not observed'],['Consecutive matching observations',c?.consecutive??'—'],['Last observed',date(c?.last)],['External IP lookup','Disabled · no external service']]:[['Source','Unavailable']]);

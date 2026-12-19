@@ -6,6 +6,7 @@ package main
 import (
 	_ "embed"
 	"fmt"
+	"html"
 	"net/http"
 	"strings"
 )
@@ -28,12 +29,27 @@ type informationSection struct {
 
 var informationSections = []informationSection{
 	{"setup", "Setup Guide", setupHTML},
-	{"about", "About", aboutHTML},
+	{"about", "About", strings.Replace(aboutHTML, "<!-- build identity -->", buildIdentityHTML(currentBuild()), 1)},
 	{"credits", "Licenses and credits", creditsHTML},
 }
 
-// Only the fixed IDs and titles above are interpolated into HTML. No request
-// parameters, credentials or runtime data are used by the information pages.
+// Only immutable build metadata is shown; escape it even though the binary
+// validates its version at startup. Never include runtime configuration.
+func buildIdentityHTML(b buildIdentity) string {
+	var out strings.Builder
+	out.WriteString(`<dl class="build-identity">`)
+	for _, row := range [][2]string{
+		{"Version", b.Version}, {"Development patch", b.Patch}, {"Source revision", b.SourceRevision},
+		{"Source archive SHA-256", b.SourceSHA256}, {"Platform", b.Platform},
+	} {
+		fmt.Fprintf(&out, "<dt>%s</dt><dd><code>%s</code></dd>", row[0], html.EscapeString(row[1]))
+	}
+	out.WriteString("</dl>")
+	return out.String()
+}
+
+// Only fixed IDs and titles are interpolated into the navigation. No request
+// parameters, credentials or runtime configuration are used by these pages.
 func informationNavigation(active string) string {
 	var links []string
 	for _, section := range informationSections {

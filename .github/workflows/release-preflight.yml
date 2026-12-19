@@ -5,7 +5,7 @@ on:
       version:
         description: Candidate version for rehearsal only (not a release or Git tag)
         required: true
-        default: '0.1.0-rc.1'
+        default: '1.0.0-rc.1'
         type: string
 permissions:
   contents: read

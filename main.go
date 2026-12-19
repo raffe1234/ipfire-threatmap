@@ -330,6 +330,17 @@ func main() {
 }
 
 func run() error {
+	build := currentBuild()
+	if err := build.validate(); err != nil {
+		return err
+	}
+	// Version reporting needs no configuration, filesystem, network or stores.
+	if len(os.Args) == 2 && os.Args[1] == "--version" {
+		return build.writeVersion(os.Stdout)
+	}
+	if len(os.Args) > 1 && os.Args[1] == "--version" {
+		return fmt.Errorf("use --version without additional arguments")
+	}
 	liveEnabled, demoEnabled, err := applicationMode(os.Getenv)
 	if err != nil {
 		return err
@@ -337,7 +348,7 @@ func run() error {
 	check := len(os.Args) == 2 && os.Args[1] == "--check-config"
 	diagnostic := len(os.Args) > 1 && !check
 	if diagnostic && os.Args[1] != "--check-geoip" {
-		return fmt.Errorf("use --check-config or --check-geoip [IP ...]")
+		return fmt.Errorf("use --version, --check-config or --check-geoip [IP ...]")
 	}
 	if !liveEnabled && diagnostic {
 		return fmt.Errorf("DEMO_MODE cannot be combined with diagnostic arguments")

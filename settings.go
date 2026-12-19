@@ -8,8 +8,6 @@ import (
 	"time"
 )
 
-const developmentPatch = "012o"
-
 type receiverSettings struct {
 	Port        int    `json:"port"`
 	WAN         string `json:"wan_interface"`
@@ -145,10 +143,10 @@ func sourceSettings(s *store, live bool) settingsSource {
 func settingsHandler(live, demo *store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, struct {
-			Patch    string         `json:"patch"`
+			buildIdentity
 			HTTPPort int            `json:"http_port"`
 			Live     settingsSource `json:"live"`
 			Demo     settingsSource `json:"demo"`
-		}{developmentPatch, 8098, sourceSettings(live, true), sourceSettings(demo, false)})
+		}{currentBuild(), 8098, sourceSettings(live, true), sourceSettings(demo, false)})
 	}
 }

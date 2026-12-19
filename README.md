@@ -4,6 +4,8 @@ Watch firewall drops, IPS alerts, IP Address Blocklist drops and DNS Firewall ac
 
 **Development preview · Build from source · Trusted LAN only.** This is an independent community project. No prebuilt multi-architecture image is published yet.
 
+The current development version is `1.0.0-dev`, not a stable release. Identify the exact build in About, Settings → System Status or with `/threatmap --version` inside the container. See [distribution preparation](docs/DISTRIBUTION.md) for the version and release policy.
+
 [Try Demo](#try-demo) · [Install](#quick-start-docker-compose) · [First use](#quick-start-usage) · [Direct links](#direct-links) · [Docker manual](docs/INSTALL.md) · [Scope and safety](#scope-and-safety)
 
 <!-- Future animated previews: use short, locally stored Demo recordings with visible DEMO labels and descriptive alt text. -->

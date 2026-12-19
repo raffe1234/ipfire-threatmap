@@ -9,7 +9,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { buildIndex } = require('../tools/release-index.cjs');
 
-const version = '0.1.0-rc.1';
+const version = '1.0.0-rc.1';
 const revision = 'a'.repeat(40);
 const sha = bytes => 'sha256:' + crypto.createHash('sha256').update(bytes).digest('hex');
 const oci = 'application/vnd.oci.image.manifest.v1+json';
@@ -25,6 +25,8 @@ function fixture(dir, arch, options = {}) {
         config: { User: '65532:65532', Entrypoint: ['/threatmap'], Labels: {
             'org.opencontainers.image.version': options.version || version,
             'org.opencontainers.image.revision': options.revision || revision,
+            'org.opencontainers.image.source': 'https://github.com/raffe1234/ipfire-threatmap',
+            'org.opencontainers.image.title': 'IPFire ThreatMap',
         } }, rootfs: { diff_ids: [diff] } };
     const cfgBytes = JSON.stringify(cfg);
     const id = sha(cfgBytes);
@@ -42,10 +44,16 @@ function fixture(dir, arch, options = {}) {
     write('source-audit-status.txt', 'indexed-or-retained\n');
     write('build-source-audit-status.txt', 'missing\n');
     json('vulnerabilities.json', { Results: [{ Type: 'debian' }, { Type: 'gobinary' }] });
-    write('build-info.tsv', 'source_revision\t' + revision + '\ngo_base\tgolang:1.26-trixie@' + sha(options.go || 'go') +
+    const patch = options.patch || '012p';
+    const source = options.source || 'same bytes';
+    const hash = sha(source).slice(7);
+    write('build-info.tsv', 'version\t' + (options.infoVersion || version) + '\npatch\t' + patch +
+        '\nsource_revision\t' + revision + '\nsource_sha256\t' + (options.infoHash || hash) + '\ngo_base\tgolang:1.26-trixie@' + sha(options.go || 'go') +
         '\nruntime_base\tdebian:trixie-slim@' + sha('debian') + '\nplatform\tlinux/' + arch + '\n');
+    write('version.txt', 'IPFire ThreatMap ' + version + '\nDevelopment patch: ' + patch +
+        '\nSource revision: ' + revision + '\nSource archive SHA-256: ' + hash + '\nPlatform: linux/' + arch + '\n');
     json('scanner-index.json', { digest: sha('scanner') });
-    write('source.tar.gz', options.source || 'same bytes');
+    write('source.tar.gz', source);
 }
 
 function pair(t, a = {}, b = {}) {
@@ -80,6 +88,9 @@ for (const [label, opts] of [
     ['wrong revision label', { revision: 'b'.repeat(40) }],
     ['different base', { go: 'different' }],
     ['different project source', { source: 'changed' }],
+    ['different development patch', { patch: '012q' }],
+    ['wrong build-info version', { infoVersion: '1.0.0' }],
+    ['wrong source archive hash', { infoHash: '0'.repeat(64) }],
     ['mixed manifest types', { media: docker }],
     ['unsupported media type', { media: 'application/json' }],
 ]) {
@@ -98,6 +109,18 @@ for (const name of ['registry-manifest.json', 'registry-config.json', 'scanned-i
 test('rejects missing scan evidence', t => {
     const dirs = pair(t);
     fs.unlinkSync(path.join(dirs[1], 'vulnerabilities.json'));
+    assert.throws(() => buildIndex(version, revision, ...dirs));
+});
+test('rejects changed or missing CLI identity and duplicate build-info fields', t => {
+    const dirs = pair(t);
+    const file = path.join(dirs[1], 'version.txt');
+    const original = fs.readFileSync(file);
+    fs.appendFileSync(file, 'changed\n');
+    assert.throws(() => buildIndex(version, revision, ...dirs));
+    fs.unlinkSync(file);
+    assert.throws(() => buildIndex(version, revision, ...dirs));
+    fs.writeFileSync(file, original);
+    fs.appendFileSync(path.join(dirs[1], 'build-info.tsv'), 'version\t' + version + '\n');
     assert.throws(() => buildIndex(version, revision, ...dirs));
 });
 test('rejects duplicate native input and invalid versions or revisions', t => {

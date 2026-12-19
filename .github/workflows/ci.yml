@@ -83,7 +83,7 @@ jobs:
       SCANNER_IMAGE: ${{ needs.inputs.outputs.scanner_image }}
       EXPECTED_ARCH: ${{ matrix.arch }}
       EXPECTED_MACHINE: ${{ matrix.machine }}
-      IMAGE_VERSION: ${{ inputs.candidate_version || 'development' }}
+      IMAGE_VERSION: ${{ inputs.candidate_version }}
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
@@ -93,6 +93,12 @@ jobs:
           test "$(uname -m)" = "$EXPECTED_MACHINE"
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test -z "$(git status --porcelain)"
+          development_version=$(sed -n 's/^const developmentVersion = "\([^"]*\)"$/\1/p' version.go)
+          test -n "$development_version"
+          test "$development_version" = "$(sed -n 's/^ARG IMAGE_VERSION=//p' Dockerfile)"
+          if [ -z "$IMAGE_VERSION" ]; then
+            printf 'IMAGE_VERSION=%s\n' "$development_version" >> "$GITHUB_ENV"
+          fi
           mkdir -p "$RUNNER_TEMP/threatmap-evidence"
       - uses: actions/setup-go@4b73464bb391d4059bd26b0524d20df3927bd417 # v6.3.0
         with:
@@ -128,6 +134,7 @@ jobs:
         run: |
           docker build --platform "linux/$EXPECTED_ARCH" --target test \
             --build-arg "GO_BASE_IMAGE=$GO_BASE_IMAGE" --build-arg "RUNTIME_BASE_IMAGE=$RUNTIME_BASE_IMAGE" \
+            --build-arg "SOURCE_REVISION=$GITHUB_SHA" --build-arg "IMAGE_VERSION=$IMAGE_VERSION" \
             -t ipfire-threatmap:ci-test .
           docker build --platform "linux/$EXPECTED_ARCH" \
             --build-arg "GO_BASE_IMAGE=$GO_BASE_IMAGE" --build-arg "RUNTIME_BASE_IMAGE=$RUNTIME_BASE_IMAGE" \
@@ -136,6 +143,8 @@ jobs:
             .[0] | .Os == "linux" and .Architecture == $arch and .Config.User == "65532:65532" and
             .Config.Entrypoint == ["/threatmap"] and .Config.Labels["org.opencontainers.image.revision"] == $revision and
             .Config.Labels["org.opencontainers.image.version"] == $version and
+            .Config.Labels["org.opencontainers.image.source"] == "https://github.com/raffe1234/ipfire-threatmap" and
+            .Config.Labels["org.opencontainers.image.title"] == "IPFire ThreatMap" and
             (.RootFS.Layers | length) == 1'
       - name: Verify exact build and runtime inventory
         run: |
@@ -160,9 +169,23 @@ jobs:
             test -x /usr/bin/xz
             test -r /etc/os-release
           '
-          printf 'source_revision\t%s\ngo_base\t%s\nruntime_base\t%s\nplatform\tlinux/%s\n' \
-            "$GITHUB_SHA" "$GO_BASE_IMAGE" "$RUNTIME_BASE_IMAGE" "$EXPECTED_ARCH" > /tmp/expected-build-info.tsv
+          expected_patch=$(sed -n 's/^const developmentPatch = "\([^"]*\)"$/\1/p' version.go)
+          test -n "$expected_patch"
+          source_hash=$(awk '$2 == "source.tar.gz" { print $1 }' "$evidence/SHA256SUMS")
+          printf '%s\n' "$source_hash" | grep -Ex '[0-9a-f]{64}'
+          printf 'version\t%s\npatch\t%s\nsource_revision\t%s\nsource_sha256\t%s\ngo_base\t%s\nruntime_base\t%s\nplatform\tlinux/%s\n' \
+            "$IMAGE_VERSION" "$expected_patch" "$GITHUB_SHA" "$source_hash" "$GO_BASE_IMAGE" "$RUNTIME_BASE_IMAGE" "$EXPECTED_ARCH" > /tmp/expected-build-info.tsv
           cmp /tmp/expected-build-info.tsv "$evidence/build-info.tsv"
+          # The CLI must report immutable build identity even with invalid
+          # runtime configuration, no network and a read-only filesystem.
+          printf 'IPFire ThreatMap %s\nDevelopment patch: %s\nSource revision: %s\nSource archive SHA-256: %s\nPlatform: linux/%s\n' \
+            "$IMAGE_VERSION" "$expected_patch" "$GITHUB_SHA" "$source_hash" "$EXPECTED_ARCH" > /tmp/expected-version.txt
+          docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+            -e DEMO_MODE=invalid -e IPFIRE_IP=invalid ipfire-threatmap:ci --version > "$evidence/version.txt"
+          cmp /tmp/expected-version.txt "$evidence/version.txt"
+          docker run --rm --network none --read-only --entrypoint /threatmap ipfire-threatmap:ci-test --version | cmp - "$evidence/version.txt"
+          docker run --rm --network none --read-only --entrypoint /usr/bin/sha256sum ipfire-threatmap:ci-test /threatmap \
+            | grep -Fx "$(grep '  /threatmap$' "$evidence/SHA256SUMS")"
           # The exact shared libraries used by CGO must have matching binary versions.
           for package in libsqlite3-0 libloc1; do
             awk -F '\t' -v p="$package" '$1 ~ ("^" p "(t64)?(:.*)?$") {print $1 "\t" $2}' "$evidence/build-packages.tsv" > /tmp/build-lib
@@ -228,6 +251,7 @@ jobs:
             -v /tmp/threatmap-source:/snapshot:ro -w /snapshot --entrypoint /bin/sh ipfire-threatmap:ci-test \
             -ec 'sh tools/archive-source.sh /tmp/rebuilt.tar.gz && cat /tmp/rebuilt.tar.gz' > /tmp/threatmap-source-rebuilt.tar.gz
           cmp /tmp/threatmap-source.tar.gz /tmp/threatmap-source-rebuilt.tar.gz
+          test "$(sha256sum /tmp/threatmap-source.tar.gz | cut -d ' ' -f1)" = "$(awk -F '\t' '$1 == "source_sha256" {print $2}' "$RUNNER_TEMP/threatmap-evidence/build-info.tsv")"
           cp /tmp/threatmap-source.tar.gz "$RUNNER_TEMP/threatmap-evidence/source.tar.gz"
       - name: Verify runtime licensing notices and package inventory
         run: |
@@ -266,7 +290,12 @@ jobs:
             curl -fsS "$base/$section" >/dev/null
           done
           curl -fsS "$base/setup" | grep -F 'docker compose config' >/dev/null
-          curl -fsS "$base/about" | grep -F 'Supported protection sources' >/dev/null
+          curl -fsS "$base/about" > /tmp/threatmap-about
+          grep -F 'Supported protection sources' /tmp/threatmap-about >/dev/null
+          grep -F "<dt>Version</dt><dd><code>$IMAGE_VERSION</code></dd>" /tmp/threatmap-about >/dev/null
+          grep -F "<dt>Source revision</dt><dd><code>$GITHUB_SHA</code></dd>" /tmp/threatmap-about >/dev/null
+          source_hash=$(awk -F '\t' '$1 == "source_sha256" {print $2}' "$RUNNER_TEMP/threatmap-evidence/build-info.tsv")
+          grep -F "<dt>Source archive SHA-256</dt><dd><code>$source_hash</code></dd>" /tmp/threatmap-about >/dev/null
           curl -fsS "$base/credits" | grep -F 'Solar System Scope' >/dev/null
           curl -fsS "$base/source" > /tmp/threatmap-served-source.tar.gz
           cmp /tmp/threatmap-source.tar.gz /tmp/threatmap-served-source.tar.gz
@@ -346,9 +375,11 @@ jobs:
           grep -F 'id="dimming-strength"' /tmp/threatmap-settings >/dev/null
           # Compare the image's reported patch with the checked-out source,
           # not a literal that must be updated for every development milestone.
-          expected_patch=$(sed -n 's/^const developmentPatch = "\([^"]*\)"$/\1/p' settings.go)
+          expected_patch=$(sed -n 's/^const developmentPatch = "\([^"]*\)"$/\1/p' version.go)
           test -n "$expected_patch"
-          curl -fsS -b /tmp/threatmap-ci-cookies "$base/api/settings" | jq -e --arg patch "$expected_patch" '.patch == $patch and (.demo.generator | has("country") | not) and (.live.dns.domain_details | not) and (.live.dns.client_details | not) and .demo.dns.domain_details and .demo.dns.client_details and (.live.relay.enabled | not) and (.demo | has("relay") | not) and .live.receiver.port == 15149 and .demo.status.paused and .live.history.enabled and .demo.history.enabled and (.demo | has("receiver") | not)'
+          source_hash=$(awk -F '\t' '$1 == "source_sha256" {print $2}' "$RUNNER_TEMP/threatmap-evidence/build-info.tsv")
+          grep -F "<dt>Version</dt><dd><code>$IMAGE_VERSION</code></dd>" /tmp/threatmap-settings >/dev/null
+          curl -fsS -b /tmp/threatmap-ci-cookies "$base/api/settings" | jq -e --arg patch "$expected_patch" --arg version "$IMAGE_VERSION" --arg revision "$GITHUB_SHA" --arg source "$source_hash" --arg platform "linux/$EXPECTED_ARCH" '.patch == $patch and .version == $version and .source_revision == $revision and .source_sha256 == $source and .platform == $platform and (.demo.generator | has("country") | not) and (.live.dns.domain_details | not) and (.live.dns.client_details | not) and .demo.dns.domain_details and .demo.dns.client_details and (.live.relay.enabled | not) and (.demo | has("relay") | not) and .live.receiver.port == 15149 and .demo.status.paused and .live.history.enabled and .demo.history.enabled and (.demo | has("receiver") | not)'
           curl -fsS "$base/api/live/activity?period=1h" | jq -e '.mode == "live" and .persistent and .requested_seconds == 3600 and .dns_observed_seconds == 0 and (.buckets | length == 12)'
           curl -fsS "$base/api/demo/activity?period=7d" | jq -e '.mode == "demo" and .persistent and .requested_seconds == 604800 and (.buckets | length == 28)'
           curl -fsS "$base/?view=demo" | grep 'data-source="demo"' >/dev/null
