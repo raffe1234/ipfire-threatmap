@@ -430,3 +430,50 @@ scanned image, and a final job assembles an offline index plan. Run
 There is no package-write permission, GHCR authentication, image upload
 or change to database, security configuration or runtime dependencies.
 See [DISTRIBUTION.md](DISTRIBUTION.md).
+
+
+## Screen protection (012n)
+
+Two independent General browser preferences, `pixelShift` and `idleDimming`,
+store validated minute intervals (zero = off) under the existing versioned
+local storage namespace. Fix1 adds `dimmingStrength` (10–100% in steps of
+10, default 30%). Reset General clears all three. No API/server state
+or cross-device sync; reload other views after saving.
+
+The shared controller is loaded only by Dashboard and Situation Room.
+It cycles nine positions within ±3 CSS pixels by changing opposite
+padding edges with a constant total. This preserves the map projection,
+SVG layer alignment and hit testing; Dashboard reserves an extra 3px at
+each vertical edge while enabled. The underlying body or fullscreen map
+has its own base padding. No full-page transform, filter or animation.
+An idle guard defers moving for ten seconds after interaction; sustained
+pointer gestures also defer both protections. A fixed black overlay dims the visible surface without changing data
+processing. Below 100%, trusted input restores brightness and the original
+event still reaches its target. At 100% the blank overlay intercepts hit
+testing and window capture consumes trusted wake events and their associated
+release, repeated key and compatibility click events. A fresh deliberate
+gesture works normally after the display has had a short paint grace period.
+No extra timer is required. This is a browser-level blackout, not hardware
+display power control. Hidden/BFCache pages clear protection state and timers, then
+start a fresh inactivity interval when shown. Reduced-motion suppresses
+pixel shifting but not independently enabled dimming. With both off,
+no protection timer or event listener is installed; with either on,
+at most one scheduled timer is used, no additional HTTP requests.
+The settings persist only for this browser/origin.
+
+Automated acceptance: `node --test tests/*.test.cjs` includes simulated
+timers, preference validation/reset, event handling, fullscreen target
+changes, visibility and page lifecycle. Native integration CI checks the
+asset and view entry points. Practical acceptance: use the one-minute
+choices for both options; reload Live and Demo, then each Situation Room
+Feel. Wait without input; confirm the small shift and dimming, then move
+the pointer or press a key. At 100%, focus a button before blackout and
+check that the first Enter/Space press (including release/repeat) only wakes;
+test a touch/click without preceding pointer movement and ensure the wake
+gesture does not zoom, navigate or activate the hidden control. Confirm that
+a subsequent visible gesture works and that 10% and 100% both persist. Repeat map fullscreen, zoom/pan (both
+projections for Sentinel), browser fullscreen, small/large viewports,
+reduced motion, hidden tab/resume and both disabled. Check labels, DEMO
+marks, controls, map layers, contrast and lack of unintended scrollbars,
+and compare steady-state CPU/RAM. A physical display test is needed;
+this is not a burn-in guarantee or a substitute for panel protection.

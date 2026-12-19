@@ -337,6 +337,13 @@ jobs:
           grep -F 'href="#credits"' /tmp/threatmap-settings >/dev/null
           grep -F 'Solar System Scope' /tmp/threatmap-settings >/dev/null
           curl -fsS "$base/assets/theme.css" | grep 'data-theme=light' >/dev/null
+          curl -fsS "$base/assets/screen-protection.js" | grep 'startScreenProtection' >/dev/null
+          curl -fsS "$base/?view=live" | grep 'src="/assets/screen-protection.js"' >/dev/null
+          curl -fsS "$base/?view=demo" | grep 'src="/assets/screen-protection.js"' >/dev/null
+          curl -fsS "$base/?view=situationroom&source=live" | grep 'src="/assets/screen-protection.js"' >/dev/null
+          curl -fsS "$base/?view=situationroom&source=demo" | grep 'src="/assets/screen-protection.js"' >/dev/null
+          curl -fsS -b /tmp/threatmap-ci-cookies "$base/?view=settings" | grep 'id="pixel-shift"' >/dev/null
+          grep -F 'id="dimming-strength"' /tmp/threatmap-settings >/dev/null
           # Compare the image's reported patch with the checked-out source,
           # not a literal that must be updated for every development milestone.
           expected_patch=$(sed -n 's/^const developmentPatch = "\([^"]*\)"$/\1/p' settings.go)

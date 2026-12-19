@@ -8,7 +8,7 @@
   function preferences(storage, countries) {
     const validSource=s=>['live','demo','room-live','room-demo'].includes(s);
     const key=(source,field)=>{
-      if(source==='general'&&['theme','wallboardLabel'].includes(field))return 'ipfire-threatmap.v1.'+field;
+      if(source==='general'&&['theme','wallboardLabel','pixelShift','idleDimming','dimmingStrength'].includes(field))return 'ipfire-threatmap.v1.'+field;
       if(!validSource(source))throw Error('Invalid preference source');
       if(source.startsWith('room-')){
         if(!['destination','animate','activityPeriod','rateUnit','thermalDuration','markerDuration','briefingInterval','dayNight','feel'].includes(field))throw Error('Invalid Situation Room preference');
@@ -23,6 +23,9 @@
     function valid(field,value){
       if(field==='theme')return themes.includes(value);
       if(field==='wallboardLabel')return validWallboardLabel(value);
+      if(field==='pixelShift')return ['0','1','5','10'].includes(value);
+      if(field==='idleDimming')return ['0','1','5','15','30','60'].includes(value);
+      if(field==='dimmingStrength')return ['10','20','30','40','50','60','70','80','90','100'].includes(value);
       if(field==='overviewExpanded')return /^(?:[0-9]|1[0-5])$/.test(value);
       if(field==='rows')return rows.includes(value);
       if(field==='period')return periods.includes(value);
@@ -39,7 +42,7 @@
     }
     function read(source,field,fallback){const k=key(source,field);try{const v=storage.getItem(k);return valid(field,v)?v:fallback;}catch{return fallback;}}
     function write(source,field,value){const k=key(source,field);if(!valid(field,value))return false;try{storage.setItem(k,value);return true;}catch{return false;}}
-    function reset(source){const fields=source==='general'?['theme','wallboardLabel']:source.startsWith('room-')?['destination','animate','activityPeriod','rateUnit','thermalDuration','markerDuration','briefingInterval','dayNight','feel']:['destination','animate','rows','period','activityPeriod','rateUnit','statisticsInterval','overviewExpanded'];let ok=true;for(const field of fields){const k=key(source,field);try{storage.removeItem(k);}catch{ok=false;}}return ok;}
+    function reset(source){const fields=source==='general'?['theme','wallboardLabel','pixelShift','idleDimming','dimmingStrength']:source.startsWith('room-')?['destination','animate','activityPeriod','rateUnit','thermalDuration','markerDuration','briefingInterval','dayNight','feel']:['destination','animate','rows','period','activityPeriod','rateUnit','statisticsInterval','overviewExpanded'];let ok=true;for(const field of fields){const k=key(source,field);try{storage.removeItem(k);}catch{ok=false;}}return ok;}
     return {read,write,reset,validWallboardLabel};
   }
   if(typeof module!=='undefined'&&module.exports){module.exports={preferences,themes,rows,periods,statisticsIntervals};return;}

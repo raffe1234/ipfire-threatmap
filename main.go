@@ -84,6 +84,9 @@ var settingsPage []byte
 //go:embed web/preferences.js
 var preferencesScript []byte
 
+//go:embed web/screen-protection.js
+var screenProtectionScript []byte
+
 //go:embed web/settings.js
 var settingsScript []byte
 
@@ -558,7 +561,7 @@ func run() error {
 	applicationRoutes(mux, live, demo, liveHub, demoHub, admin)
 	registerSatelliteAssets(mux)
 	mux.Handle("GET /source", sourceHandler("/usr/share/threatmap/source.tar.gz"))
-	for path, asset := range map[string][]byte{"/assets/demo-controls.js": demoControlsScript, "/assets/dashboard.js": dashboardScript, "/assets/situationroom.js": situationRoomScript, "/assets/world-data.js": worldData, "/assets/map.js": mapScript, "/assets/live.js": liveScript, "/assets/stats.js": statsScript, "/assets/ips.js": ipsScript, "/assets/blocklists.js": blocklistScript, "/assets/dns.js": dnsScript, "/assets/history.js": historyScript, "/assets/activity.js": activityScript, "/assets/overview.js": overviewScript, "/assets/preferences.js": preferencesScript, "/assets/settings.js": settingsScript} {
+	for path, asset := range map[string][]byte{"/assets/demo-controls.js": demoControlsScript, "/assets/dashboard.js": dashboardScript, "/assets/situationroom.js": situationRoomScript, "/assets/world-data.js": worldData, "/assets/map.js": mapScript, "/assets/live.js": liveScript, "/assets/stats.js": statsScript, "/assets/ips.js": ipsScript, "/assets/blocklists.js": blocklistScript, "/assets/dns.js": dnsScript, "/assets/history.js": historyScript, "/assets/activity.js": activityScript, "/assets/overview.js": overviewScript, "/assets/preferences.js": preferencesScript, "/assets/screen-protection.js": screenProtectionScript, "/assets/settings.js": settingsScript} {
 		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 			w.Header().Set("Cache-Control", "no-cache")

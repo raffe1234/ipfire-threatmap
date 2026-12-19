@@ -1,5 +1,12 @@
 # Changelog
 
+## Patch 012n — Optional screen protection
+
+- Add independent, browser-local pixel shift and inactivity dimming under Settings → General (both off by default). Apply to Live/Demo dashboards and all Situation Room Feels, including map-only fullscreen.
+- Move content within bounded padding offsets without transforming map layers. Respect reduced motion, defer during interaction, and suspend protection timers while hidden. Dimming uses a configurable 10–100% black overlay (30% default) and restores brightness on user input.
+- Test preference persistence/reset, bounded timing, input, fullscreen and page lifecycle. No server settings, database, new network requests or runtime dependencies; these options reduce risk but do not guarantee prevention of burn-in.
+- Fix1: allow independent dimming strength; the fully black setting intercepts the wake gesture and its release/click to avoid activating hidden controls.
+
 ## Patch 012m — Document verified installation and recovery
 
 - Record the 012l two-platform registry rehearsal, retained source re-verification, clean Compose installation, automatic signed GeoIP bootstrap, offline three-volume restore and compatible 012k/012l rollback.

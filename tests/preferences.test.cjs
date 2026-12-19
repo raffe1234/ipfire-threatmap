@@ -16,6 +16,27 @@ test('invalid values and denied storage fall back safely',()=>{
 test('theme and history period have independent resets',()=>{
  const {p}=fixture();p.write('general','theme','system');p.write('live','period','7d');p.write('demo','period','1h');p.reset('general');assert.equal(p.read('live','period','24h'),'7d');p.reset('live');assert.equal(p.read('demo','period','24h'),'1h');assert.equal(p.read('live','period','24h'),'24h');
 });
+test('screen protection is shared, validated, independently selectable and reset with General',()=>{
+ const {p,data}=fixture([['ipfire-threatmap.v1.pixelShift','999'],['ipfire-threatmap.v1.idleDimming','true']]);
+ assert.equal(p.read('general','pixelShift','0'),'0');assert.equal(p.read('general','idleDimming','0'),'0');
+ assert.equal(p.write('general','pixelShift','5'),true);assert.equal(p.write('general','idleDimming','15'),true);
+ assert.equal(p.write('general','idleDimming','999'),false);assert.equal(p.read('general','idleDimming','0'),'15');
+ assert.throws(()=>p.write('live','pixelShift','1'));p.reset('demo');assert.equal(p.read('general','pixelShift','0'),'5');
+ p.reset('general');assert.equal(p.read('general','pixelShift','0'),'0');assert.equal(p.read('general','idleDimming','0'),'0');
+ assert.equal(data.has('ipfire-threatmap.v1.pixelShift'),false);
+});
+test('dimming strength is browser-global, bounded, defaults to thirty and resets independently',()=>{
+ const {p,data}=fixture([['ipfire-threatmap.v1.dimmingStrength','101']]);
+ assert.equal(p.read('general','dimmingStrength','30'),'30');
+ for(const v of ['0','5','11','-10','110','1e2','100.0','true','<img>'])assert.equal(p.write('general','dimmingStrength',v),false);
+ for(let v=10;v<=100;v+=10)assert.equal(p.write('general','dimmingStrength',String(v)),true);
+ assert.equal(p.read('general','dimmingStrength','30'),'100');
+ assert.equal(p.read('general','idleDimming','0'),'0');
+ p.reset('room-demo');assert.equal(p.read('general','dimmingStrength','30'),'100');
+ assert.throws(()=>p.write('live','dimmingStrength','10'));
+ p.reset('general');assert.equal(p.read('general','dimmingStrength','30'),'30');
+ assert.equal(data.has('ipfire-threatmap.v1.dimmingStrength'),false);
+});
 test('Settings renders controls, saves per source and does not open event streams',async()=>{
  const vm=require('node:vm'),fs=require('node:fs');
  const {p}=fixture();const elements=new Map();
@@ -60,6 +81,10 @@ test('Settings renders controls, saves per source and does not open event stream
  const solar=el('room-live-preferences').children[8];assert.equal(solar.children[0],'Day & Night Earth');assert.equal(solar.children[1].value,'shade');assert.equal(solar.children[1].children.length,3);solar.children[1].value='line';solar.children[1].handlers.change();assert.equal(p.read('room-live','dayNight','shade'),'line');assert.equal(p.read('room-demo','dayNight','shade'),'shade');
  const feel=el('room-live-preferences').children[0];assert.equal(feel.children[0],'Feel');assert.equal(feel.children[1].value,'command-center');feel.children[1].value='security-operations';feel.children[1].handlers.change();assert.equal(p.read('room-live','feel','command-center'),'security-operations');assert.equal(p.read('room-demo','feel','command-center'),'command-center');
  assert.equal(el('room-live-preferences').children.length,9);el('reset-room-live').handlers.click();assert.equal(thermal.children[1].value,'300');assert.equal(marker.children[1].value,'15');assert.equal(solar.children[1].value,'shade');assert.equal(feel.children[1].value,'command-center');
+ const shift=el('pixel-shift'),dim=el('idle-dimming'),strength=el('dimming-strength');assert.equal(shift.value,'0');assert.equal(dim.value,'0');assert.equal(strength.value,'30');
+ shift.value='5';shift.handlers.change();dim.value='15';dim.handlers.change();strength.value='100';strength.handlers.change();
+ assert.equal(p.read('general','pixelShift','0'),'5');assert.equal(p.read('general','idleDimming','0'),'15');assert.equal(p.read('general','dimmingStrength','30'),'100');
+ el('reset-general').handlers.click();assert.equal(shift.value,'0');assert.equal(dim.value,'0');assert.equal(strength.value,'30');
  const label=el('wallboard-label');assert.equal(label.value,'IPFire');
  label.value='My Network';label.handlers.change();assert.equal(p.read('general','wallboardLabel','IPFire'),'My Network');
  label.value='<img>';label.handlers.change();assert.equal(label.value,'My Network');assert.match(el('preference-message').textContent,/1–10/);

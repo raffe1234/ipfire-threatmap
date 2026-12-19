@@ -20,7 +20,12 @@
     }
     message(prefs.write('general','wallboardLabel',value));loadLabel();
   });
-  el('reset-general').addEventListener('click',()=>{message(prefs.reset('general'));theme();loadLabel();});
+  const protectionControls=[['pixel-shift','pixelShift','0'],['idle-dimming','idleDimming','0'],['dimming-strength','dimmingStrength','30']].map(([id,field,fallback])=>{
+    const select=el(id),load=()=>{select.value=prefs.read('general',field,fallback);};
+    load();select.addEventListener('change',()=>{message(prefs.write('general',field,select.value));load();});
+    return load;
+  });
+  el('reset-general').addEventListener('click',()=>{message(prefs.reset('general'));theme();loadLabel();protectionControls.forEach(load=>load());});
   for(const source of ['live','demo','room-live','room-demo']){
     const controls=[];
     for(const [field,label,options,fallback] of fields){
