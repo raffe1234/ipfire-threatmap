@@ -1,8 +1,27 @@
 # Install and operate IPFire ThreatMap
 
-[Quick start](../README.md#quick-start-docker-compose) · [Without Compose](#run-without-compose) · [Variables](#configuration-reference) · [Troubleshooting](#troubleshooting)
+[Quick start](../README.md#quick-start-docker-compose) · [Platform status](#platform-status) · [Without Compose](#run-without-compose) · [Variables](#configuration-reference) · [Troubleshooting](#troubleshooting) · [FAQ](FAQ.md)
 
 Choose one installation method. Use a trusted LAN address with a stable lease. In the examples, `192.168.1.10` is the Docker host and `192.168.1.1` is the firewall. Replace both before starting. Never use your public WAN address as the Docker bind address.
+
+## Platform status
+
+The following is development-test coverage, not a compatibility guarantee.
+The distributed application targets Linux containers. Build from source until
+an actual public release image is available.
+
+| Environment | Evidence so far |
+| --- | --- |
+| Debian 13, linux/amd64 | Source builds, clean Compose installation, signed GeoIP bootstrap, separate history volumes, offline backup/restore and rollback tested on the development host. |
+| QNAP TS-653A, linux/amd64 | Repeated practical Docker runs using Qnet, real IPFire syslog, signed GeoIP and persistent history. |
+| Native linux/arm64 | Native CI builds, application tests and registry rehearsal passed. No independent physical ARM device installation verified yet. |
+| Ubuntu, other Linux distributions, other NAS hosts | Installation starting points; not independently validated on each platform. |
+| Windows 11 / WSL 2, macOS | Docker Desktop starting points; application installation and Live UDP sender preservation not independently verified. |
+| linux/arm/v7, 32-bit or other CPU targets | No supported build target or test coverage established. |
+
+A recent successful run of native CI does not establish compatibility with a
+particular NAS, TV browser or firewall configuration. Test your own UDP
+sender path and saved-volume permissions before relying on Live data.
 
 ## Prepare the host
 
@@ -84,17 +103,17 @@ docker build -t ipfire-threatmap:local .
 Adjust both occurrences of the Docker host address in the port mappings, the host environment value and the sender address. Use the IPFire settings in [step 1](../README.md#1-prepare-ipfire).
 
 ```sh
-docker run -d --name ipfire-threatmap \\
-  --restart unless-stopped --stop-timeout 30 \\
-  --read-only --cap-drop ALL --security-opt no-new-privileges:true \\
-  -p 192.168.1.10:514:1514/udp \\
-  -p 192.168.1.10:8098:8098/tcp \\
-  -e THREATMAP_IP=192.168.1.10 \\
-  -e IPFIRE_IP=192.168.1.1 \\
-  -e GEOIP_AUTO_UPDATE=true \\
-  -v threatmap-data:/data \\
-  -v threatmap-history:/history \\
-  -v threatmap-demo-history:/demo-history \\
+docker run -d --name ipfire-threatmap \
+  --restart unless-stopped --stop-timeout 30 \
+  --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+  -p 192.168.1.10:514:1514/udp \
+  -p 192.168.1.10:8098:8098/tcp \
+  -e THREATMAP_IP=192.168.1.10 \
+  -e IPFIRE_IP=192.168.1.1 \
+  -e GEOIP_AUTO_UPDATE=true \
+  -v threatmap-data:/data \
+  -v threatmap-history:/history \
+  -v threatmap-demo-history:/demo-history \
   ipfire-threatmap:local
 docker logs --tail=30 ipfire-threatmap
 docker exec ipfire-threatmap /threatmap --check-config

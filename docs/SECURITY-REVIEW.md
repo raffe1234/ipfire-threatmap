@@ -413,3 +413,28 @@ functional tests, not exploitability tests. Refresh the actual intended
 release candidate and repeat the source, vulnerability and image-identity
 review; explicit maintainer approval and a matching durable source-delivery
 and publication mechanism remain required.
+
+## 012p rehearsal scan delta
+
+The reports downloaded from [run 50478980295](https://github.com/raffe1234/ipfire-threatmap/actions/runs/50478980295)
+list the same package/version/ID tuples as the preceding 012l rehearsal
+and the same severity classifications on amd64 and arm64. The captured
+scanner classifications changed as follows (per architecture):
+
+| Severity | 012p records | 012p distinct IDs | Reported fixes |
+| --- | ---: | ---: | ---: |
+| Critical | 0 | 0 | 0 |
+| High | 50 | 15 | 0 |
+| Medium | 72 | 42 | 0 |
+| Low | 67 | 35 | 0 |
+| Unknown | 14 | 11 | 0 |
+| Total | 203 | 103 | 0 |
+
+Compared with 012l, both records for CVE-2026-146838 became MEDIUM rather
+than HIGH; both records for CVE-2026-146837 became MEDIUM rather than
+UNKNOWN. The previously recorded SQLite findings CVE-2026-154739 and
+CVE-2026-154740 became HIGH, and CVE-2026-154741 and CVE-2026-154742
+became MEDIUM rather than UNKNOWN. These are scanner classification changes
+to already-listed findings, not new security dispositions, fixes or
+exploitability evidence. Repeat the material risk and fix-availability
+review on the exact retained release images before approval.

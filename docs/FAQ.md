@@ -1,0 +1,80 @@
+# Frequently asked questions
+
+[Project overview](../README.md) · [Installation guide](INSTALL.md) · [History and recovery](HISTORY.md)
+
+## Can I try it without an IPFire firewall?
+
+Yes. Use [Try Demo](../README.md#try-demo) for a standalone synthetic
+installation with no Live receiver or GeoIP download. In a combined
+installation, Demo starts paused; resume it in the Demo dashboard. The
+generator is shared across Demo viewers, but it never uses Live data.
+
+## Is there a Docker image I can pull?
+
+Not yet. Build from the project source using the documented Docker or Compose
+commands. The version is currently a development preview. Native amd64 and
+arm64 CI and registry rehearsals are not public image releases. See
+[platform status](INSTALL.md#platform-status) and [distribution preparation](DISTRIBUTION.md).
+
+## Does ThreatMap change my firewall or block attacks?
+
+No. It observes received syslog datagrams. It does not configure rules,
+scan remote IPs, access IPFire through SSH or manage its protection features.
+A firewall drop, IPS alert, blocklist drop and DNS Firewall rule hit are
+different measurements; none proves that an attacker is present.
+
+## Why is the map blank, or a protection feed quiet?
+
+Check **Settings → System Status** for a fresh accepted syslog timestamp and
+a signed GeoIP database, then select a destination country in the relevant
+display settings. Only eligible events with geographic data draw map paths.
+Ensure IPFire logs the desired feed, the transport sender matches
+`IPFIRE_IP` and the configured WAN interface matches the records.
+UDP logging may be incomplete; quiet feeds do not prove protection is disabled
+or that no activity occurred. See [troubleshooting](INSTALL.md#troubleshooting)
+and the [supported protection sources](../README.md#scope-and-safety).
+Location Block counters have no verified native syslog export and are not
+supported as a separate feed.
+
+## What do the arcs and origin countries mean?
+
+GeoIP estimates the network's geographic association using a local signed
+IPFire Location database. Arcs are symbolic, not measured network routes.
+A country association does not identify an attacker or their real location.
+Demo country weights and addresses are fictional and do not represent a
+country's real-world threat level.
+
+## Can I use a TV or a different browser?
+
+Use the [direct links](../README.md#direct-links) to open the desired
+Situation Room source. In Settings, choose its Feel, destination country and
+other display preferences. Preferences are stored in that browser for the
+server address; reload the open view after changes. Optional pixel shift and
+automatic dimming reduce some risks of long-running displays but do not
+guarantee protection from screen wear. Use the display's own protection and
+sleep schedule too.
+
+## Is it safe to expose ThreatMap to the public internet?
+
+No. The intended deployment is a trusted LAN or management VLAN. Viewer
+access is anonymous: anyone who can reach the app can view events and enabled
+history. An Admin password protects Settings and shared Demo controls, not
+Viewer data. HTTP is unencrypted; configure appropriate network access
+restrictions and HTTPS where needed. See [access configuration](INSTALL.md#access)
+and [scope and safety](../README.md#scope-and-safety).
+
+## Where is historical data kept?
+
+History is optional and disabled by default. When enabled, Live and Demo
+write to distinct local SQLite storage with retention and row limits.
+Compose automatically creates separate named data and history volumes.
+Preserve those volumes and your private configuration when updating; back
+up before replacing a version. See [history, backup and recovery](HISTORY.md).
+Never publish real event histories, even when requesting support.
+
+## Why does About show an unknown source revision?
+
+Local builds may not supply a Git revision. The source archive hash identifies
+the packaged project source; it is not the container image digest.
+A build-labelled release candidate or stable version requires both a full
+source revision and the source archive hash. See [build identity](DEVELOPMENT.md#build-identity-012p).

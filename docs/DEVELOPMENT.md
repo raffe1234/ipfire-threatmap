@@ -525,3 +525,25 @@ labels, TSV, HTTP responses and the actual source archive. The offline
 index verification additionally requires the same source hash and patch
 across both architectures. See [DISTRIBUTION.md](DISTRIBUTION.md) for the
 separate future staging and release gates.
+
+## Project presentation (012q)
+
+README images depict the synthetic Demo only. Do not capture Live views or
+publish private addresses, hostnames, firewall logs, credentials or other
+operator information. Keep the visible DEMO marker and describe actual
+screen content in alt text. Promotional captures are documentation assets,
+not application assets; they must not be added to the web embed or served
+by the runtime asset routes. Store the six WebP files in `docs/screenshots/`:
+three wallboard captures and three consecutive Dashboard sections. Retain
+DEMO labels, source attribution and image proportions. The README uses
+Sentinel as its main image and groups the other captures in an expandable
+section, with the remaining Dashboard details under a second expandable
+section. Preserve the existing map, flag and satellite
+credits in [LICENSES.md](LICENSES.md) and [MAP-DATA.md](MAP-DATA.md).
+
+The new FAQ, contribution guidelines and security policy are included in
+the build's source archive. Check the README and documentation links after
+changing headings, and verify that example shell commands are directly
+copyable. Private vulnerability reporting must be enabled and checked by
+the repository owner before publication. Source-build instructions remain
+the default until a public image has actually been approved and verified.

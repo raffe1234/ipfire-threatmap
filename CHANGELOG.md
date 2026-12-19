@@ -1,5 +1,10 @@
 # Changelog
 
+## Patch 012q — Project presentation and public documentation
+
+- Clarify the project overview, source-build quick start, tested platform coverage, FAQ, contribution guidelines and private vulnerability reporting policy. Fix copy/paste line continuations in the direct Docker example.
+- Add six compact, genuine Demo screenshots covering the full Dashboard and all three Situation Room Feels to the README. Include the documentation and captures in the exact build source archive. No new runtime feature, dependency, access permission, publication or data schema change.
+
 ## Patch 012p — Consistent build identity and versioned release plan
 
 - Report the intended product development version (1.0.0-dev), independent development patch, build-supplied source revision, source-archive SHA-256 and platform in About, System Status and the configuration-independent `--version` command.

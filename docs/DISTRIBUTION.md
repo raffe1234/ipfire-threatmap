@@ -438,3 +438,25 @@ Before any public image:
 - update the public quick-start instructions only when a verified image exists; approve the release and its platform claims separately.
 
 No public image build or publication is authorized by this document.
+
+### Verified 012p rehearsal (development evidence only)
+
+[Run 50478980295](https://github.com/raffe1234/ipfire-threatmap/actions/runs/50478980295)
+completed native amd64/arm64 tests and verified the versioned registry
+round trip for `1.0.0-rc.1` at revision
+`c578f2f23dade4467072501791c21e47ca72de6f`. All three downloaded ZIP hashes
+matched the run's artifact digests. Both source archives matched all 124
+tracked project files byte for byte and shared SHA-256
+`a2eaffdeba76184500eca741912d32429e70e1539046108b20f4fc21f8c673bf`.
+The same source hash was reported by the NAS-tested local
+`1.0.0-dev` build; this is not a claim that the executable or images match.
+
+The version reports, registry manifests, configuration hashes and offline
+two-platform index matched the downloaded evidence. Index SHA-256:
+`e36fd8c6561bfef84490c70cdd0f4f0a250bcc04cd9fc11ca88433f83f845937`.
+Both architecture jobs reported indexed-or-retained runtime and build source
+availability, and 82 runtime package notices. The collected evidence does
+not include all the bytes of either runtime image or all dependency source
+archives; the CI rehearsal does not retain those images for later promotion.
+See [security review](SECURITY-REVIEW.md#012p-rehearsal-scan-delta) for the
+scanner delta. This run authorizes neither a release nor registry publication.

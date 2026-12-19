@@ -1,14 +1,70 @@
 # IPFire ThreatMap
 
-Watch firewall drops, IPS alerts, IP Address Blocklist drops and DNS Firewall activity on a second monitor or a TV. ThreatMap receives IPFire syslog, draws a live map and can keep a local history. One container serves the Dashboard, Situation Room and an independent synthetic Demo.
+A self-hosted dashboard and TV wallboard for IPFire security logs. Watch
+firewall drops, IPS alerts, IP Address Blocklist drops and DNS Firewall
+activity as they arrive. One Docker container serves the Dashboard,
+Situation Room and a completely separate synthetic Demo.
 
-**Development preview · Build from source · Trusted LAN only.** This is an independent community project. No prebuilt multi-architecture image is published yet.
+**Development preview · Build from source · Trusted LAN only.**
+IPFire ThreatMap is an independent community project, not an official IPFire
+component. The current version is `1.0.0-dev`; no prebuilt public container
+image or stable release is available yet.
 
-The current development version is `1.0.0-dev`, not a stable release. Identify the exact build in About, Settings → System Status or with `/threatmap --version` inside the container. See [distribution preparation](docs/DISTRIBUTION.md) for the version and release policy.
+[Try Demo](#try-demo) · [Install](#quick-start-docker-compose) · [First use](#quick-start-usage) · [Direct links](#direct-links) · [Installation guide](docs/INSTALL.md) · [FAQ](docs/FAQ.md) · [Support](#support-and-contributing)
 
-[Try Demo](#try-demo) · [Install](#quick-start-docker-compose) · [First use](#quick-start-usage) · [Direct links](#direct-links) · [Docker manual](docs/INSTALL.md) · [Scope and safety](#scope-and-safety)
+## What it does
 
-<!-- Future animated previews: use short, locally stored Demo recordings with visible DEMO labels and descriptive alt text. -->
+- **Dashboard:** geographic visualization, recent events, activity rates and per-source reports for supported native IPFire syslog formats.
+- **Situation Room:** three wallboard Feels (Command Center, Security Operations and Sentinel / Futuristic), with direct links for a second monitor or TV.
+- **Demo:** explore synthetic activity without a firewall or GeoIP download. Live and Demo data stay separate.
+- **Local operation:** optional bounded SQLite history, automatic signed GeoIP database updates, browser-local preferences and optional screen protection. No external frontend, telemetry, SSH access to the firewall or firewall-rule control.
+
+Locations are estimates, not actual network routes or attacker locations;
+a logged drop is not proof of an attack. See [scope and safety](#scope-and-safety)
+before installing.
+
+## See it in action
+
+[![Sentinel Situation Room with a satellite-style globe, simulated event paths, counters and activity charts.](docs/screenshots/sentinel-demo.webp)](docs/screenshots/sentinel-demo.webp)
+
+*Situation Room — Sentinel / Futuristic. All screenshots show synthetic Demo activity, not real firewall data or country threat rankings.*
+
+<details>
+<summary>See Command Center, Security Operations and Dashboard</summary>
+
+### Command Center
+
+![Command Center Situation Room with a flat world map, recent simulated events and protection activity counters.](docs/screenshots/command-center-demo.webp)
+
+### Security Operations
+
+![Security Operations Situation Room with a glowing world map, observation coverage, event feed and protection trend charts.](docs/screenshots/security-operations-demo.webp)
+
+### Dashboard
+
+[![Demo Dashboard with the synthetic activity overview, per-minute rates and world map.](docs/screenshots/dashboard-demo.webp)](docs/screenshots/dashboard-demo.webp)
+
+The scrollable Dashboard also includes recent event details, stored history
+and reports for individual protection sources. The following two captures
+continue down the same Demo page.
+
+<details>
+<summary>See the rest of the Dashboard</summary>
+
+**Recent firewall events and statistics (Demo)**
+
+[![Demo Dashboard showing recent synthetic firewall events, protocol and port filters, country and network statistics, and the start of stored history.](docs/screenshots/dashboard-events-demo.webp)](docs/screenshots/dashboard-events-demo.webp)
+
+**Period statistics and protection feeds (Demo)**
+
+[![Demo Dashboard showing stored firewall statistics for the selected period, followed by recent synthetic IPS, blocklist and DNS Firewall activity.](docs/screenshots/dashboard-history-demo.webp)](docs/screenshots/dashboard-history-demo.webp)
+
+</details>
+
+</details>
+
+Screenshots are real application captures, resized or cropped to remove blank margins for documentation.
+See [map and flag credits](docs/LICENSES.md#third-party-components) and [Sentinel imagery credits](docs/LICENSES.md#sentinel-satellite-imagery-fix21).
 
 ## Try Demo
 
@@ -27,7 +83,7 @@ Open [Demo](http://127.0.0.1:8099/?view=demo) or [Situation Room Demo](http://12
 
 ## Quick start (Docker Compose)
 
-Use a Linux Docker host on a trusted LAN. Reserve its LAN address and keep UDP 514 and TCP 8098 free. Builds and automatic location updates need DNS and outbound HTTPS. New to Docker or missing Compose? See the [installation guide for Debian, Ubuntu, Windows, macOS and QNAP](docs/INSTALL.md) or [use docker run](docs/INSTALL.md#run-without-compose).
+Build from the project source for now. Use a Linux Docker host on a trusted LAN. Reserve its LAN address and keep UDP 514 and TCP 8098 free. Builds and automatic location updates need DNS and outbound HTTPS. New to Docker or missing Compose? See the [installation guide for Debian, Ubuntu, Windows, macOS and QNAP](docs/INSTALL.md) or [use docker run](docs/INSTALL.md#run-without-compose).
 
 ### 1. Prepare IPFire
 
@@ -65,7 +121,7 @@ docker compose build threatmap
 docker compose run --rm --no-deps threatmap --check-config
 ```
 
-The first command should be silent. Wait for a successful build and `Configuration OK`. A warning is expected if you chose open administration. Fix errors before continuing.
+The first command should be silent. Wait for a successful build and `Configuration OK`. On the first build, Docker downloads the Go and Debian bases and builds the native location library; this can take several minutes. A warning is expected if you chose open administration. Fix errors before continuing.
 
 ```sh
 docker compose up -d --no-build
@@ -197,7 +253,17 @@ node --test tests/*.test.cjs
 docker build --target test -t threatmap-native-test .
 ```
 
-Go and Node tests require no live firewall; native history tests require CGO and the SQLite development library (`libsqlite3-dev` on Debian/Ubuntu); the Docker target tests native libloc integration. See [development notes](docs/DEVELOPMENT.md), [changelog](CHANGELOG.md) and [map data provenance](docs/MAP-DATA.md). Issues and contributions are welcome; use synthetic or anonymized log examples and never commit `.env`, secrets or local databases.
+Go and Node tests require no live firewall; native history tests require CGO and the SQLite development library (`libsqlite3-dev` on Debian/Ubuntu); the Docker target tests native libloc integration. See [development notes](docs/DEVELOPMENT.md), [changelog](CHANGELOG.md) and [map data provenance](docs/MAP-DATA.md).
+
+## Support and contributing
+
+- For installation questions, start with the [FAQ](docs/FAQ.md), [tested platform status](docs/INSTALL.md#platform-status) and [troubleshooting](docs/INSTALL.md#troubleshooting).
+- Report ordinary bugs or suggest improvements through [GitHub Issues](https://github.com/raffe1234/ipfire-threatmap/issues). Include the version, development patch, source revision and platform from About, reproduction steps and expected/actual behavior. Use synthetic examples only; remove credentials, addresses, domain names and private logs.
+- For suspected vulnerabilities, follow the [security policy](SECURITY.md) rather than posting exploit details in a public issue.
+- Read [contributing guidelines](CONTRIBUTING.md) before proposing changes. Community support is best effort; there is no guaranteed response time.
+
+For an exact build identity use About, Settings → System Status or
+`/threatmap --version` inside the container. See [distribution preparation](docs/DISTRIBUTION.md) for versioning and release evidence.
 
 ## License and data attribution
 
