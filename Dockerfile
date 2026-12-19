@@ -22,7 +22,7 @@ COPY web/satellite/*.webp web/satellite/manifest.json ./web/satellite/
 COPY tools/prepare-sentinel-earth.py tools/archive-source.sh tools/dependency-sources.sh tools/build-libloc.sh tools/package-notices.sh tools/registry-preflight.sh tools/release-index.cjs tools/release-bundle.cjs tools/release-review.cjs ./tools/
 COPY LICENSE README.md CHANGELOG.md SECURITY.md CONTRIBUTING.md Dockerfile compose.yaml .env.example .dockerignore .gitignore ./
 COPY docs/INSTALL.md docs/DEVELOPMENT.md docs/MAP-DATA.md docs/LICENSES.md docs/MIT-THROUGH-007.txt docs/HISTORY.md docs/DISTRIBUTION.md docs/SECURITY-REVIEW.md docs/FAQ.md ./docs/
-COPY docs/screenshots/dashboard-demo.webp docs/screenshots/dashboard-events-demo.webp docs/screenshots/dashboard-history-demo.webp docs/screenshots/command-center-demo.webp docs/screenshots/security-operations-demo.webp docs/screenshots/sentinel-demo.webp ./docs/screenshots/
+COPY docs/screenshots/dashboard-demo.webp docs/screenshots/dashboard-events-demo.webp docs/screenshots/dashboard-history-demo.webp docs/screenshots/command-center-demo.webp docs/screenshots/security-operations-demo.webp docs/screenshots/sentinel-demo.webp docs/screenshots/sentinel-demo-preview.gif ./docs/screenshots/
 COPY tests/situationroom.test.cjs tests/live.test.cjs tests/map.test.cjs tests/stats.test.cjs tests/preferences.test.cjs tests/screen-protection.test.cjs tests/activity.test.cjs tests/history.test.cjs tests/ips.test.cjs tests/blocklists.test.cjs tests/dns.test.cjs tests/overview.test.cjs tests/distribution.test.sh tests/release-index.test.cjs ./tests/
 COPY .github/workflows/ci.yml .github/workflows/release-preflight.yml ./.github/workflows/
 # Archive only the project source/build files; never include .env, .git or runtime data.

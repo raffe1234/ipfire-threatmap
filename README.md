@@ -25,9 +25,11 @@ before installing.
 
 ## See it in action
 
-[![Sentinel Situation Room with a satellite-style globe, simulated event paths, counters and activity charts.](docs/screenshots/sentinel-demo.webp)](docs/screenshots/sentinel-demo.webp)
+*Situation Room — Sentinel / Futuristic. Animated Demo recording (9-second loop), not a live feed.* [View the still image instead.](docs/screenshots/sentinel-demo.webp)
 
-*Situation Room — Sentinel / Futuristic. All screenshots show synthetic Demo activity, not real firewall data or country threat rankings.*
+[![Animated Sentinel Situation Room showing a satellite-style globe, simulated event paths, counters and activity charts.](docs/screenshots/sentinel-demo-preview.gif)](docs/screenshots/sentinel-demo.webp)
+
+All captures show synthetic Demo activity, not real firewall data or country threat rankings.
 
 <details>
 <summary>See Command Center, Security Operations and Dashboard</summary>
@@ -63,7 +65,7 @@ continue down the same Demo page.
 
 </details>
 
-Screenshots are real application captures, resized or cropped to remove blank margins for documentation.
+Screenshots and the animated preview are real application captures, resized or cropped for documentation.
 See [map and flag credits](docs/LICENSES.md#third-party-components) and [Sentinel imagery credits](docs/LICENSES.md#sentinel-satellite-imagery-fix21).
 
 ## Try Demo

@@ -536,9 +536,14 @@ not application assets; they must not be added to the web embed or served
 by the runtime asset routes. Store the six WebP files in `docs/screenshots/`:
 three wallboard captures and three consecutive Dashboard sections. Retain
 DEMO labels, source attribution and image proportions. The README uses
-Sentinel as its main image and groups the other captures in an expandable
-section, with the remaining Dashboard details under a second expandable
-section. Preserve the existing map, flag and satellite
+a nine-second looping Sentinel Demo GIF (1280 × 686, 12 frames/s) as its
+main image, linked to the original still WebP. The clip is visibly labelled
+as a recording, not live traffic. Keep the still-image alternative and
+avoid distracting cuts or flashes. Include the GIF in the Dockerfile's
+explicit documentation COPY so archived README links and source rebuilds
+remain complete; never add it to the embedded web directory. The other
+captures remain in an expandable section, with the remaining Dashboard
+details under a second expandable section. Preserve the existing map, flag and satellite
 credits in [LICENSES.md](LICENSES.md) and [MAP-DATA.md](MAP-DATA.md).
 
 The new FAQ, contribution guidelines and security policy are included in

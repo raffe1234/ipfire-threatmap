@@ -1,5 +1,10 @@
 # Changelog
 
+## Patch 012s — Animated Sentinel README preview
+
+- Show a compact, looping Sentinel recording from synthetic Demo traffic, with a clearly labelled still-image alternative.
+- Preserve the GIF in the corresponding project source archive, without adding it to the application web assets. No application behavior, runtime dependencies, data schema or development build identifier change.
+
 ## Patch 012r — Exact-image retention rehearsal and security evidence
 
 - Seal and independently verify the exact native registry blobs, scanned image archive and evidence in a runner-local bundle; include only verified receipts in public Actions artifacts and validate them before assembling the index.
