@@ -86,10 +86,55 @@ function delta(before, after) {
     return { unchanged, added, removed };
 }
 
+// Group by the exact installed source/version and advisory, while retaining
+// every scanner record in the original comparison. Debian binary names may
+// include a multiarch suffix and binary-only rebuilds (+bN) need not have
+// the same version as their source package. Never guess a source version.
+function sourceFindings(evidence) {
+    const groups = new Map();
+    const nativeArch = evidence.identity.platform.slice(6);
+    for (const finding of evidence.findings) {
+        let source = finding.package, sourceVersion = finding.installed;
+        if (finding.type === 'debian') {
+            const matches = evidence.runtime.filter(pkg =>
+                (pkg.binary === finding.package ||
+                    (!finding.package.includes(':') && pkg.binary === finding.package + ':' + nativeArch)) &&
+                pkg.version === finding.installed &&
+                [nativeArch, 'all'].includes(pkg.architecture));
+            assert.equal(matches.length, 1, 'Cannot uniquely map Debian scanner record to installed inventory: ' +
+                finding.package + ' ' + finding.installed);
+            source = matches[0].source;
+            sourceVersion = matches[0].source_version;
+        }
+        // Non-Debian findings retain their scanner ecosystem, package and
+        // version rather than being misattributed to a Debian package.
+        const identity = { type: finding.type, source, source_version: sourceVersion, id: finding.id };
+        const key = JSON.stringify(identity);
+        if (!groups.has(key)) groups.set(key, { ...identity, records: [] });
+        groups.get(key).records.push(finding);
+    }
+    return [...groups.keys()].sort().map(key => {
+        const { records, ...identity } = groups.get(key);
+        return {
+            ...identity,
+            severities: [...new Set(records.map(f => f.severity))].sort(),
+            records: records.length,
+            records_with_fix: records.filter(f => f.fixed).length,
+            // Include affected binary versions, statuses and classifications
+            // in the group delta, even when the group count is unchanged.
+            scanner_records: records.sort((a, b) => {
+                const x = JSON.stringify(a), y = JSON.stringify(b);
+                return x < y ? -1 : x > y ? 1 : 0;
+            }),
+        };
+    });
+}
+
 function compareEvidence(baseline, candidate) {
     const from = readEvidence(baseline, false), to = readEvidence(candidate, true);
     assert.equal(from.identity.platform, to.identity.platform, 'Compare the same native architecture');
     const findings = to.findings;
+    const grouped = sourceFindings(to);
     const severity = [...new Set([...severities, ...findings.map(f => f.severity)])];
     return {
         status: 'manual-review-required',
@@ -97,6 +142,8 @@ function compareEvidence(baseline, candidate) {
         runtime_packages: delta(from.runtime, to.runtime),
         build_packages: delta(from.build, to.build),
         findings: delta(from.findings, findings),
+        source_findings: delta(sourceFindings(from), grouped),
+        current_source_findings: grouped,
         current_summary: severity.map(name => {
             const rows = findings.filter(f => f.severity === name);
             return { severity: name, records: rows.length, unique_ids: new Set(rows.map(f => f.id)).size,

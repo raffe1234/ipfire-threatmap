@@ -508,3 +508,94 @@ The owner confirmed functional Live/Demo operation on the retained
 amd64 RC image on QNAP. A green run and operational test are not a
 security clearance. Repeat upstream fix review and the explicit residual
 risk decision on the actual stable candidate before publication.
+
+
+## 012w — RC1 upstream and exposure review (2026-12-20)
+
+This review applies only to the retained RC1 from run 50517571215 and its
+recorded manifests, not to the subsequent development build or a future
+1.0.0 image. The exact original bundles and 012v delivery were retained
+and independently verified; the latter has seal
+`sha256:c1b19302b480d9d2eecd70a31186fb9a2160408189e9f03287f73d9692a63e28`.
+The original reports, not a rescan of a rebuilt binary, are the inputs.
+
+The 012w source-package grouping was run against the 012s and retained
+012t native evidence on each architecture. All 203 original records and
+103 source/version/ID groups are unchanged on each platform. Every
+Debian record maps uniquely to an installed runtime binary/version;
+the same 23 Debian source/version pairs and advisory IDs occur on both
+architectures. No Go findings were reported. The previous disposition
+tables account for every one of the 103 IDs (85 N, 18 R), including all
+15 HIGH IDs (11 N, 4 R). These are review categories, not an ignore list
+or a claim that the affected libraries are patched.
+
+### Stable fixes and current upstream information
+
+On 2026-12-20, the Debian Security Tracker's available-version tables
+for all 23 affected source packages were compared with the RC1
+inventory. The newest listed trixie or trixie-security versions match
+the retained versions. This is a point-in-time tracker check, not an
+independent live APT mirror audit. All 15 HIGH advisory entries still
+identify the installed stable versions as affected; none identifies an
+available fixed trixie version. The tracker links for each ID above
+remain the detailed references. In particular:
+
+| Source package (installed source version) | HIGH IDs | HIGH records | Prior N / R |
+| --- | ---: | ---: | ---: |
+| [acl](https://security-tracker.debian.org/tracker/source-package/acl) (2.3.2-2) | 1 | 1 | 1 / 0 |
+| [dpkg](https://security-tracker.debian.org/tracker/source-package/dpkg) (1.22.22) | 1 | 1 | 1 / 0 |
+| [ncurses](https://security-tracker.debian.org/tracker/source-package/ncurses) (6.5+20250216-2) | 1 | 3 | 1 / 0 |
+| [perl](https://security-tracker.debian.org/tracker/source-package/perl) (5.40.1-6+deb13u1) | 1 | 1 | 1 / 0 |
+| [sqlite3](https://security-tracker.debian.org/tracker/source-package/sqlite3) (3.46.1-7+deb13u2) | 6 | 6 | 2 / 4 |
+| [systemd](https://security-tracker.debian.org/tracker/source-package/systemd) (257.13-1~deb13u1) | 1 | 2 | 1 / 0 |
+| [util-linux](https://security-tracker.debian.org/tracker/source-package/util-linux) (2.41.5-0+deb13u1) | 4 | 36 | 4 / 0 |
+| Total per architecture | 15 | 50 | 11 / 4 |
+
+The SQLite HIGH residual IDs are CVE-2026-119373, CVE-2026-119374,
+CVE-2026-154739 and CVE-2026-154740. The last two remain open even in
+the tracker entries for newer SQLite releases. The tracker also still
+lists the stable WAL and libc resolver issues discussed above, and all
+three recorded xz issues. The four glibc, thirteen SQLite and one xz
+residual IDs in the earlier tables remain subject to the same trust
+boundaries and limitations. A newer upstream SQLite release alone is
+not evidence that these risks have been eliminated.
+
+The [Go release history](https://go.dev/doc/devel/release) lists Go
+1.26.12 (2026-12-08) as the latest 1.26 patch release checked, matching
+both retained native binaries. The official [downloads page](https://go.dev/dl/)
+also lists the exact verified matching Go source archive hash.
+IPFire's [source archive index](https://source.ipfire.org/source-2.x/)
+still lists 0.9.20 as the newest libloc archive checked. No newer libloc
+release or applicable published security fix was identified in the
+checked upstream records; scanner coverage for the custom libloc
+package and absence of undisclosed defects are not established.
+
+The matching trixie versions for linked OpenSSL, libc, xz, zlib and
+zstd were also checked. ELF dynamic dependency metadata from both
+original native runtime archives confirms the same relevant dependency
+chain described above. No real-world exploit test was performed.
+The Debian tracker statuses and installed versions are separate from
+the scanner's own severity scale. A deferred Debian security update
+does not mean a vulnerability is absent.
+
+### Recommendation and remaining release gate
+
+Continue to use signed Debian stable/security packages and the verified
+libloc source build; a separate unstable package or custom SQLite
+replacement is not justified by these scanner counts alone. Keep the
+existing runtime hardening, private history/data volumes, trusted LAN
+exposure and verified GeoIP updates. This is a recommendation to retain
+the current dependency strategy, not an approval to distribute RC1.
+
+Build the exact intended stable version through the native private
+retention workflow only after its release-facing documentation and
+delivery procedure are ready. Repeat the source/package, scanner,
+upstream and source-delivery checks for the new identities. Review any
+changed advisory, fix, package, scanner coverage or exposure, and
+record an explicit maintainer decision about the remaining risks for
+the exact stable index. If a material fix becomes available or a new
+reachable issue is identified, evaluate it rather than silently
+carrying these conclusions forward. The 012w comparison tool preserves
+all records, refuses ambiguous/missing Debian mappings and reports
+`manual-review-required` even for identical evidence. No public image,
+Git tag, release, or vulnerability exception is authorized here.

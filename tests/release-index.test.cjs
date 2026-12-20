@@ -262,7 +262,7 @@ test('review compares all record changes, duplicate records, packages and availa
     const newFinding = { ...original, Severity: 'HIGH', FixedVersion: '1.1' };
     findings(baseline, [original, original]);
     findings(candidate, [original, newFinding, { ...original, VulnerabilityID: 'TEST-2', Severity: 'UNKNOWN' }]);
-    fs.writeFileSync(path.join(candidate, 'packages.tsv'), 'sample\t1.1\tsample\t1.1\tamd64\n');
+    fs.appendFileSync(path.join(candidate, 'packages.tsv'), 'extra\t1.1\textra\t1.1\tamd64\n');
     const review = compareEvidence(baseline, candidate);
     assert.equal(review.status, 'manual-review-required');
     assert.equal(review.findings.unchanged, 1);
@@ -279,4 +279,64 @@ test('review remains manual even with identical reports, rejects altered candida
     assert.equal(review.findings.added.length, 0);
     fs.appendFileSync(path.join(candidate, 'vulnerabilities.json'), ' ');
     assert.throws(() => compareEvidence(baseline, candidate));
+});
+
+test('review groups Debian binary rebuilds by the exact installed source and preserves duplicates', t => {
+    const { baseline, candidate, findings } = reviewPair(t);
+    const row = { PkgName: 'libsample', InstalledVersion: '1:2.0+b1', VulnerabilityID: 'TEST-1', Severity: 'LOW' };
+    const other = { ...row, PkgName: 'sample-tools:amd64', InstalledVersion: '1:2.0', Severity: 'HIGH', FixedVersion: '1:2.1' };
+    for (const dir of [baseline, candidate]) {
+        fs.writeFileSync(path.join(dir, 'packages.tsv'),
+            'libsample:amd64\t1:2.0+b1\tsample\t1:2.0\tamd64\n' +
+            'sample-tools:amd64\t1:2.0\tsample\t1:2.0\tamd64\n');
+    }
+    findings(baseline, [row, other, row]);
+    findings(candidate, [other, row, row]);
+    const review = compareEvidence(baseline, candidate);
+    const [group] = review.current_source_findings;
+    assert.equal(review.current_source_findings.length, 1);
+    assert.equal(review.source_findings.unchanged, 1);
+    assert.equal(review.source_findings.added.length, 0);
+    assert.equal(group.source, 'sample');
+    assert.equal(group.source_version, '1:2.0');
+    assert.deepEqual(group.severities, ['HIGH', 'LOW']);
+    assert.equal(group.records, 3);
+    assert.equal(group.records_with_fix, 1);
+    assert.equal(group.scanner_records.length, 3);
+    findings(candidate, [row, row, { ...other, FixedVersion: '' }]);
+    const changed = compareEvidence(baseline, candidate);
+    assert.equal(changed.source_findings.added.length, 1);
+    assert.equal(changed.source_findings.removed.length, 1);
+});
+
+test('review rejects absent, wrong-version and ambiguous Debian inventory mappings', t => {
+    const { baseline, candidate, findings } = reviewPair(t);
+    const row = { PkgName: 'sample', InstalledVersion: '1.0', VulnerabilityID: 'TEST-1', Severity: 'HIGH' };
+    findings(candidate, [row]);
+    for (const inventory of [
+        'other\t1.0\tsample\t1.0\tamd64\n',
+        'sample\t1.1\tsample\t1.1\tamd64\n',
+        'sample\t1.0\tsample\t1.0\tarm64\n',
+        'sample\t1.0\tsample\t1.0\tamd64\nsample:amd64\t1.0\tsample\t1.0\tamd64\n',
+    ]) {
+        fs.writeFileSync(path.join(candidate, 'packages.tsv'), inventory);
+        assert.throws(() => compareEvidence(baseline, candidate), /Cannot uniquely map Debian scanner record/);
+    }
+});
+
+test('review retains non-Debian findings without inventing a Debian source', t => {
+    const { baseline, candidate } = reviewPair(t);
+    const bytes = JSON.stringify({ Results: [{ Type: 'debian' }, { Type: 'gobinary', Vulnerabilities: [
+        { PkgName: 'stdlib', InstalledVersion: '1.26.12', VulnerabilityID: 'GO-TEST', Severity: 'HIGH' },
+    ] }] });
+    fs.writeFileSync(path.join(candidate, 'vulnerabilities.json'), bytes);
+    const file = path.join(candidate, 'retention-receipt.json');
+    const receipt = JSON.parse(fs.readFileSync(file));
+    receipt.vulnerability_report_sha256 = sha(bytes).slice(7);
+    fs.writeFileSync(file, JSON.stringify(receipt));
+    const [group] = compareEvidence(baseline, candidate).current_source_findings;
+    assert.equal(group.type, 'gobinary');
+    assert.equal(group.source, 'stdlib');
+    assert.equal(group.source_version, '1.26.12');
+    assert.equal(group.records, 1);
 });

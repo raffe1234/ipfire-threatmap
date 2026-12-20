@@ -534,8 +534,16 @@ once per architecture. The JSON report records every added/removed
 package record, every added/removed vulnerability record (including
 changes in severity, fixed version, affected version or status), counts,
 all current findings and the corresponding source-audit states. Duplicate
-scanner records are preserved. Missing or changed evidence fails the
-comparison. This is a mechanical delta from a historical review, not a
+scanner records are preserved. Since 012w, the output also includes
+`source_findings` (group delta) and `current_source_findings`, grouped
+by ecosystem, exact installed source package/version and advisory ID.
+Debian binary names and binary-only rebuild versions are mapped through
+the runtime inventory; missing or ambiguous mappings fail rather than
+guessing a source. Each group retains its full scanner records, including
+differences in severity, status, installed binary version or fixes.
+Non-Debian findings are kept in their original scanner ecosystem. The
+group counts are for review convenience, not vulnerability suppression.
+Missing or changed evidence fails the comparison. This is a mechanical delta from a historical review, not a
 claim that unchanged findings are safe or removed findings are fixed.
 
 Before approval, inspect both current reports, upstream advisories,
@@ -757,3 +765,13 @@ candidate in a new directory, recording its new seal. The stable public
 source offer must be a durable, freely accessible version-specific release
 attachment linked from the actual binary distribution page. Verify it by
 anonymous download and checksum before authorizing binary publication.
+
+## 012w — RC1 security review
+
+The RC1 source/version grouping and the current upstream checks are
+recorded in [SECURITY-REVIEW.md](SECURITY-REVIEW.md#012w--rc1-upstream-and-exposure-review-2026-12-20).
+These support continuing with Debian stable, not final release approval.
+For the stable candidate, repeat the comparison against the retained
+RC1 evidence for **each** native architecture, review all current findings
+and upstream status, and record the precise new manifests, scan hashes,
+source delivery seal and maintainer risk decision before publication.

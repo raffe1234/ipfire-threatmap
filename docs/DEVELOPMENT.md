@@ -602,3 +602,16 @@ the distribution check. Future intentional changes require an updated
 provenance review. The maintainer source collector also preserves native
 build records; original 012u seals remain historical. No promotion or
 new runtime dependency is introduced.
+
+### 012w source-aware scanner review
+
+The maintainer-only `tools/release-review.cjs` now groups scanner records
+by the exact installed source/version and advisory ID in addition to
+the unmodified record-level delta. A Debian package must map uniquely
+to its installed binary/version in the native inventory. Unit tests
+cover architecture suffixes, binary-only rebuilds, duplicates, changes
+inside groups, missing/ambiguous mappings and non-Debian findings.
+Both original retained RC1 evidence sets were compared against 012s.
+This is offline review tooling; application runtime and package
+versions are unchanged. See [SECURITY-REVIEW.md](SECURITY-REVIEW.md)
+for the current review record and remaining approval requirements.

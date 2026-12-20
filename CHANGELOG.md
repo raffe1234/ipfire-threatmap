@@ -1,5 +1,11 @@
 # Changelog
 
+## Patch 012w — Review RC1 dependency risks and group scanner evidence
+
+- Compare exact retained RC1 scanner findings with the current Debian stable/security, Go and IPFire upstream records; document outstanding residual risks and the required stable-candidate decision.
+- Add source/version/advisory grouping to the offline evidence comparison without suppressing or merging away scanner records. Fail on missing or ambiguous Debian inventory mappings and preserve non-Debian findings.
+- No runtime, package version, build identifier or registry publication changes.
+
 ## Patch 012v — Review licensing and strengthen source delivery
 
 - Record the actual RC1 runtime copyright and Go notice checks, asset provenance and build-only input assessment, distinguishing rights from historical regeneration limits.
