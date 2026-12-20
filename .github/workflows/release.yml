@@ -1,0 +1,142 @@
+name: Release (tag or no-publication rehearsal)
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Stable version to rehearse (no GitHub Release or public image)
+        required: true
+        default: '1.0.1'
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: threatmap-public-release
+  cancel-in-progress: false
+jobs:
+  intent:
+    name: Validate release intent
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.intent.outputs.version }}
+      mode: ${{ steps.intent.outputs.mode }}
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate owner, main ancestry and new version
+        id: intent
+        env:
+          REQUESTED_VERSION: ${{ inputs.version }}
+          STAGING_CONFIRMATION: STAGE PRIVATELY
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            jq -e '.created == true and .deleted == false and .forced == false' "$GITHUB_EVENT_PATH" >/dev/null
+            version=${GITHUB_REF#refs/tags/v}
+            test "$GITHUB_REF" = "refs/tags/v$version"
+            git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/main
+            mode=publish
+          else
+            version="$REQUESTED_VERSION"
+            mode=rehearse
+          fi
+          test -n "$version"
+          bash tools/release-context.sh "$version"
+          printf 'version=%s\nmode=%s\n' "$version" "$mode" >> "$GITHUB_OUTPUT"
+  prepare:
+    name: Build, test and prepare exact delivery
+    needs: intent
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/native-ci.yml
+    with:
+      registry_rehearsal: true
+      candidate_version: ${{ needs.intent.outputs.version }}
+      private_staging: true
+      prepare_delivery: true
+      staging_confirmation: STAGE PRIVATELY
+  deliver:
+    name: Transfer exact release (manual run rehearses only)
+    needs: [intent, prepare]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: write
+      packages: write
+    env:
+      RELEASE_VERSION: ${{ needs.intent.outputs.version }}
+      RELEASE_MODE: ${{ needs.intent.outputs.mode }}
+      STAGING_PACKAGE_ID: ${{ vars.THREATMAP_STAGING_PACKAGE_ID }}
+      STAGING_CONFIRMATION: STAGE PRIVATELY
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - run: sudo apt-get update && sudo apt-get install -y skopeo
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: distribution-evidence-linux-amd64
+          path: ${{ runner.temp }}/release-amd64
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: distribution-evidence-linux-arm64
+          path: ${{ runner.temp }}/release-arm64
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: prepared-release
+          path: ${{ runner.temp }}/release-prepared
+      - name: Restore and verify sealed delivery independently
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          bash tools/release-context.sh "$RELEASE_VERSION"
+          mkdir "$RUNNER_TEMP/release-native"
+          for arch in amd64 arm64; do
+            bash tools/private-staging.sh retrieve "$RELEASE_VERSION" "$GITHUB_SHA" "$arch" \
+              "$RUNNER_TEMP/release-native/$arch" "$RUNNER_TEMP/release-$arch"
+          done
+          node tools/automated-publish.cjs restore "$RUNNER_TEMP/release-prepared" "$RUNNER_TEMP/release-native" \
+            "$RUNNER_TEMP/release-delivery" "$RELEASE_VERSION" "$GITHUB_SHA" "$GITHUB_RUN_ID" > "$RUNNER_TEMP/release-seal"
+      - name: Rehearse or publish source first, then exact multi-platform image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          registry_image=$(jq -er '.registry_image' "$RUNNER_TEMP/release-native/amd64/evidence/registry-receipt.json")
+          test "$registry_image" = "$(jq -er '.registry_image' "$RUNNER_TEMP/release-native/arm64/evidence/registry-receipt.json")"
+          printf '%s\n' "$registry_image" | grep -Ex 'docker\.io/library/registry:3@sha256:[0-9a-f]{64}'
+          first=''
+          second=''
+          trap 'if [ -n "$first" ]; then docker rm -f "$first" >/dev/null || true; fi; if [ -n "$second" ]; then docker rm -f "$second" >/dev/null || true; fi' EXIT
+          first=$(docker run --rm -d --platform linux/amd64 -p 127.0.0.1::5000 "$registry_image")
+          second=$(docker run --rm -d --platform linux/amd64 -p 127.0.0.1::5000 "$registry_image")
+          from="http://$(docker port "$first" 5000/tcp)"
+          back="http://$(docker port "$second" 5000/tcp)"
+          curl --noproxy '*' -fsS --retry 20 --retry-all-errors --retry-delay 1 --max-time 5 "$from/v2/" >/dev/null
+          curl --noproxy '*' -fsS --retry 20 --retry-all-errors --retry-delay 1 --max-time 5 "$back/v2/" >/dev/null
+          node tools/automated-publish.cjs "$RELEASE_MODE" "$RUNNER_TEMP/release-delivery" "$(cat "$RUNNER_TEMP/release-seal")" \
+            "$RUNNER_TEMP/release-native" "$RUNNER_TEMP/release-assets" "$RELEASE_VERSION" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$from" "$back" \
+            > "$RUNNER_TEMP/release-result.json"
+          {
+            echo "### IPFire ThreatMap $RELEASE_VERSION"
+            echo "Result: $(jq -er '.result' "$RUNNER_TEMP/release-result.json")"
+            echo "Index: $(jq -er '.index_digest' "$RUNNER_TEMP/release-result.json")"
+            echo "Source: $(jq -er '.source_delivery.digest' "$RUNNER_TEMP/release-result.json")"
+            echo 'Vulnerability findings are advisory only. See native job summaries.'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Retain final verification receipt (metadata only)
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: release-result
+          path: ${{ runner.temp }}/release-result.json
+          if-no-files-found: error
+          retention-days: 30

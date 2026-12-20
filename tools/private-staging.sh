@@ -7,11 +7,7 @@ set -euo pipefail
 
 repository=ghcr.io/raffe1234/ipfire-threatmap-staging
 script_dir=$(cd "$(dirname "$0")" && pwd)
-[[ "${GITHUB_REPOSITORY:-}" = raffe1234/ipfire-threatmap ]]
-[[ "${GITHUB_EVENT_NAME:-}" = workflow_dispatch && "${GITHUB_REF:-}" = refs/heads/main ]]
-[[ "${GITHUB_WORKFLOW_REF:-}" = raffe1234/ipfire-threatmap/.github/workflows/release-staging.yml@refs/heads/main ]]
-[[ "${GITHUB_ACTOR:-}" = raffe1234 && "${GITHUB_TRIGGERING_ACTOR:-}" = raffe1234 ]]
-[[ "${STAGING_CONFIRMATION:-}" = 'STAGE PRIVATELY' ]]
+bash "$script_dir/release-context.sh"
 [[ "${STAGING_PACKAGE_ID:-}" =~ ^[1-9][0-9]*$ ]]
 [[ "${GITHUB_RUN_ID:-}" =~ ^[1-9][0-9]*$ && "${GITHUB_RUN_ATTEMPT:-}" =~ ^[1-9][0-9]*$ ]]
 test -n "${GH_TOKEN:-}"
@@ -47,6 +43,7 @@ fi
 [[ "$#" = 6 && ( "$1" = store || "$1" = retrieve ) ]]
 mode=$1
 version=$2
+bash "$script_dir/release-context.sh" "$version"
 revision=$3
 arch=$4
 bundle=$5

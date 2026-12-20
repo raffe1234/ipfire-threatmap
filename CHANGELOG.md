@@ -1,5 +1,11 @@
 # Changelog
 
+## Patch 013b — Automated versioned releases
+
+- Add owner-triggered stable Git-tag releases and a manual no-publication rehearsal. Build and test both native architectures, retain private carriers, prepare corresponding source and independently reconstruct the sealed delivery on the publishing runner.
+- Publish a complete version-specific source release before copying the exact multi-platform bytes to the existing public GHCR package. Verify anonymous source and image readback; refuse existing versions, changed destinations, non-main revisions and invalid tags. No personal token, visibility change or mutable image alias.
+- Scanner findings and reported fixes are advisory, regardless of severity. Invalid or missing test, scan or source evidence and failed integrity/transfer checks still stop the workflow. No runtime application changes.
+
 ## Patch 013a — Automate release preparation (no publication)
 
 - Prepare and seal corresponding source automatically on the independent staging runner, using the checksum-pinned 1.0.0 source collection and exact candidate evidence. Download new runtime source pairs from signed Debian indexes and new Go source from official release metadata.

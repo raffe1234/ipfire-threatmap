@@ -33,7 +33,11 @@ jobs:
       scanner_image: ${{ steps.resolve.outputs.scanner_image }}
       registry_image: ${{ steps.resolve.outputs.registry_image }}
     steps:
-      - name: Validate manual rehearsal request
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        if: inputs.private_staging
+        with:
+          persist-credentials: false
+      - name: Validate rehearsal or release request
         env:
           REHEARSAL: ${{ inputs.registry_rehearsal }}
           CANDIDATE_VERSION: ${{ inputs.candidate_version }}
@@ -46,17 +50,15 @@ jobs:
           fi
           if [ "$PRIVATE_STAGING" = true ]; then
             test "$REHEARSAL" = true
-            test "$GITHUB_REPOSITORY" = raffe1234/ipfire-threatmap
-            test "$GITHUB_WORKFLOW_REF" = raffe1234/ipfire-threatmap/.github/workflows/release-staging.yml@refs/heads/main
-            test "$GITHUB_ACTOR" = raffe1234
-            test "$GITHUB_TRIGGERING_ACTOR" = raffe1234
-            test "$STAGING_CONFIRMATION" = 'STAGE PRIVATELY'
+            bash tools/release-context.sh "$CANDIDATE_VERSION"
           else
             test -z "$STAGING_CONFIRMATION"
           fi
           if [ "$REHEARSAL" = true ]; then
-            test "$GITHUB_EVENT_NAME" = workflow_dispatch
-            test "$GITHUB_REF" = refs/heads/main
+            if [ "$PRIVATE_STAGING" != true ]; then
+              test "$GITHUB_EVENT_NAME" = workflow_dispatch
+              test "$GITHUB_REF" = refs/heads/main
+            fi
             test "${#CANDIDATE_VERSION}" -le 100
             printf '%s\n' "$CANDIDATE_VERSION" | grep -Ex '(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-rc\.[1-9][0-9]*)?'
             # Reject multiline inputs (including a trailing newline).
@@ -504,9 +506,9 @@ jobs:
           audit_sources() {
             local image="$1" mode="$2" inventory="$3" prefix="$4" consequence
             if [ -z "$prefix" ]; then
-              consequence="release blocked"
+              consequence="exact source collection must verify"
             else
-              consequence="release review required"
+              consequence="build-only availability advisory"
             fi
             if docker run --rm --user 0:0 --security-opt no-new-privileges:true \
               --entrypoint /bin/sh -v "$PWD/tools/dependency-sources.sh:/audit.sh:ro" \
@@ -565,17 +567,17 @@ jobs:
             echo "Build dependency source availability audit: $(cat "$evidence/build-source-audit-status.txt")"
             echo "Build-only source/version pairs: $(wc -l < "$evidence/build-only-source-pairs.tsv")"
             echo "Runtime package copyright notices: $(($(wc -l < "$evidence/package-notices.tsv") - 1))"
-            echo 'Vulnerability findings (all severities; review required before release):'
+            echo 'Vulnerability findings (all severities; advisory only):'
             echo 'Severity | Findings | Unique IDs | With a fix | Unique IDs with a fix'
             echo '--- | ---: | ---: | ---: | ---:'
             tail -n +2 "$evidence/vulnerability-review.tsv" | tr '\t' '|'
             echo 'Counts are based on scanner records, not an assessment of exploitability.'
           } >> "$GITHUB_STEP_SUMMARY"
           if jq -e 'any(.Results[]?.Vulnerabilities[]?; .Severity == "HIGH" or .Severity == "CRITICAL")' "$evidence/vulnerabilities.json" >/dev/null; then
-            echo "::warning::High or critical vulnerability findings require review before release."
+            echo "::warning::High or critical vulnerability findings reported (advisory only)."
           fi
           if jq -e 'any(.Results[]?.Vulnerabilities[]?; (.Severity == "HIGH" or .Severity == "CRITICAL") and ((.FixedVersion // "") != ""))' "$evidence/vulnerabilities.json" >/dev/null; then
-            echo "::warning::High or critical findings with a reported fix require package review before release."
+            echo "::warning::High or critical findings with a reported fix are available for review (advisory only)."
           fi
       - name: Rehearse registry transfer on loopback only
         if: inputs.registry_rehearsal
@@ -643,7 +645,7 @@ jobs:
             echo "Candidate: $CANDIDATE_VERSION ($GITHUB_SHA)"
             echo 'Offline two-platform index SHA-256:'
             cat "$RUNNER_TEMP/preflight-index/SHA256SUMS"
-            echo 'Runtime/build source audits and scanner findings still require release review.'
+            echo 'The source audits are indicators; complete runtime source delivery must verify. Scanner findings are advisory.'
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Independently retrieve and verify both private native bundles
         if: inputs.private_staging
@@ -694,7 +696,7 @@ jobs:
             echo "Runtime source pairs: $(jq -er '.runtime_source_pairs' "$RUNNER_TEMP/prepared-release/preparation.json")"
             echo "New Debian source pairs downloaded: $(jq -er '.downloaded_debian_pairs' "$RUNNER_TEMP/prepared-release/preparation.json")"
             echo 'Source-only artifact and receipts retained; original images remain in private staging.'
-            echo 'Security review and publication are separate and have not been approved by this run.'
+            echo 'This preparation job does not publish; vulnerability findings are advisory.'
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Retain prepared source-only rehearsal
         if: inputs.prepare_delivery

@@ -108,6 +108,8 @@ Open [Demo](http://127.0.0.1:8099/?view=demo) or [Situation Room Demo](http://12
 
 ## Quick start (Docker Compose)
 
+For newer published versions, choose the matching [GitHub Release](https://github.com/raffe1234/ipfire-threatmap/releases), use its Git tag and set `THREATMAP_IMAGE` in your private `.env` to the versioned or immutable image from `release.json`. The examples below use 1.0.0, the pinned default in the Compose overlay.
+
 Use a Linux Docker host on a trusted LAN. If the
 [1.0.0 release](https://github.com/raffe1234/ipfire-threatmap/releases/tag/v1.0.0)
 announces a public image, use the prebuilt path below; otherwise use the

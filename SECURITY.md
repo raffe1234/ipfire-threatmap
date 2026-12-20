@@ -1,8 +1,10 @@
 # Security policy
 
-IPFire ThreatMap is an independent development preview intended for
-trusted LANs or management networks, not public internet exposure. There
-is no stable supported release yet and no guaranteed security response time.
+IPFire ThreatMap is an independent open-source project intended for
+trusted LANs or management networks, not public internet exposure. Stable
+versioned releases are available, but there is no guaranteed security response
+time. Dependency scanner findings and reported fixes are advisory; a release
+is not a security certification. Keep your installation up to date.
 
 ## Reporting a vulnerability
 

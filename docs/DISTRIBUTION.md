@@ -1,6 +1,8 @@
-# Distribution preparation (development)
+# Distribution and historical preparation
 
-ThreatMap is not yet a published container product. Patch 012j prepares and tests two native Linux builds; it does not push an image, create a release, tag a version, or establish platform support beyond verified tests. The published Git repository remains the source-build installation method.
+**Current workflow:** 1.0.0 is published. For future releases, see [automated releases](RELEASE.md). The historical steps below describe development and the first launch; their manual risk-approval requirements are superseded by the 013b advisory scan policy. Valid scan evidence, native test results, exact corresponding source and verified distribution remain required.
+
+At the beginning of distribution preparation, ThreatMap was not yet a published container product. Patch 012j prepares and tests two native Linux builds; it does not push an image, create a release, tag a version, or establish platform support beyond verified tests. The published Git repository remains the source-build installation method.
 
 ## Native test matrix
 
@@ -808,3 +810,7 @@ verified by the existing delivery collector. It retains source-only
 rehearsal artifacts, not public runnable images. See [Release](RELEASE.md)
 for the operator procedure. This does not automatically approve new
 vulnerability findings or publish a release.
+
+### Automated stable release (013b)
+
+A new owner-pushed stable version tag invokes the complete verified delivery pipeline. A separate runner restores the exact sealed delivery from private native carriers and the prepared source-only artifact, publishes the corresponding source release before the public image, and checks anonymous readback. See [RELEASE.md](RELEASE.md) for intent, rehearsal, package access and failure handling. Scanner findings at all severities are advisory; no finding or fix count causes a release failure.

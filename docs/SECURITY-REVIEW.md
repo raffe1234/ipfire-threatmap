@@ -1,5 +1,7 @@
 # Dependency security review — 012j.3
 
+**Historical evidence:** since 013b, vulnerability findings and reported fixes are advisory in the automated release process, regardless of severity. Evidence must still be present and valid. Historic recommendations and decisions below describe the first 1.0.0 launch, not additional gates for subsequent releases. See [RELEASE.md](RELEASE.md).
+
 **Status: development evidence only; not release approval.** Reviewed 2026-12-18.
 This review documents the findings of the native 012j.2-fix1 test, not a future
 image. Do not suppress these findings in CI or equate a green run with security

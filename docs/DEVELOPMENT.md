@@ -637,3 +637,7 @@ source selection and missing-input handling without network or Docker.
 See [Release](RELEASE.md) for the rehearsal procedure. The helper also
 accepts local already-verified native bundles and the exact published
 1.0.0 source archive for offline regression testing.
+
+### Automated stable publication (013b)
+
+The owner can release a tested main commit by pushing a new stable v-tag. Use the manual dispatch of the same workflow for a no-publication rehearsal. See [RELEASE.md](RELEASE.md). Run `node --test tests/automated-publish.test.cjs tests/release-delivery.test.cjs tests/private-staging.test.cjs` to test publication ordering, event guards and advisory scan reporting without public writes.

@@ -315,3 +315,31 @@ test('final stage checks exact private metadata before any external write and re
     assert.equal(result.result, 'private-final-package-exact-readback-verified');
     assert.deepEqual(operations, ['origin', 'empty', 'bootstrap', 'bootstrap', 'copy', 'transferred', 'readback', 'transferred']);
 });
+
+test('automated publication exports the explicitly selected new stable version without enabling the old first-release command', async t => {
+    const f = await fixture(t, '1.0.1');
+    await assert.rejects(releasePlan(f.dir, f.seal), /first stable version/);
+    await assert.rejects(releasePlan(f.dir, f.seal, '1.0.2'), /explicitly selected/);
+    const release = await releasePlan(f.dir, f.seal, '1.0.1');
+    assert.equal(release.record.git_tag, 'v1.0.1');
+    assert.equal(release.record.image, 'ghcr.io/raffe1234/ipfire-threatmap:1.0.1');
+    assert.equal(release.record.source_delivery.url,
+        'https://github.com/raffe1234/ipfire-threatmap/releases/download/v1.0.1/ipfire-threatmap-1.0.1-source.tar.gz');
+    const prefix = 'https://github.com/raffe1234/ipfire-threatmap/releases/download/v1.0.1/';
+    await checkSource(release, async (target, opts) => {
+        const url = String(target);
+        assert(!opts.headers?.Authorization);
+        if (url.includes('/git/ref/tags/')) {
+            assert(url.endsWith('/v1.0.1'));
+            return Response.json({ ref: 'refs/tags/v1.0.1', object: { type: 'commit', sha: f.identity.revision } });
+        }
+        if (url.includes('/releases/tags/')) {
+            assert(url.endsWith('/v1.0.1'));
+            return Response.json({ tag_name: 'v1.0.1', draft: false, prerelease: false,
+                assets: release.assets.map(a => ({ name: a.name, size: a.size, browser_download_url: prefix + a.name })) });
+        }
+        const item = release.assets.find(a => url === prefix + a.name);
+        assert(item);
+        return new Response(item.bytes || fs.readFileSync(path.join(f.dir, 'source-delivery.tar.gz')));
+    });
+});

@@ -1,4 +1,83 @@
-# First stable release: controlled publication
+# Automated releases (013b)
+
+Version 1.0.0 has already been published. The following procedure replaces
+the one-time manual launch workflow for future stable versions. A manual
+dispatch is a rehearsal, never publication.
+
+## Normal release
+
+After normal development and green main CI, choose the next unused stable
+version and tag a tested commit on main. For example:
+
+```sh
+git tag -a v1.0.1 -m "IPFire ThreatMap 1.0.1"
+git push origin v1.0.1
+```
+
+The **Release (tag or no-publication rehearsal)** workflow validates the
+owner, newly created stable tag, main ancestry and revision. It runs both
+native builds and tests, stages exact native bytes in the established
+private carrier package, collects and verifies corresponding source, and
+reconstructs the sealed delivery on a separate runner. The publishing
+runner verifies the new version is unused in both GitHub Releases (including
+drafts) and the existing public GHCR package. It publishes the versioned
+source archive, index, release metadata and checksums first, verifies their
+anonymous download, copies the exact native manifests and index with preserved
+digests, then reads both native objects back anonymously. Only after these
+checks does the release description announce verified image availability.
+
+The workflow uses the built-in Actions token. The existing public container
+package (ID 18180889) must grant the ipfire-threatmap repository **Write**
+access under **Manage Actions access** if it does not already inherit this
+permission. The private staging package and its existing
+`THREATMAP_STAGING_PACKAGE_ID` repository variable remain unchanged.
+There are no new personal tokens, local dependency backups, manual file
+downloads, package visibility changes or image aliases. Do not tag from a
+fork, move tags, or push multiple release tags concurrently. The workflow
+serializes its own releases; do not make competing manual registry writes.
+
+Vulnerability findings are advisory at every severity, including reported
+available fixes. The native summaries and release notes show the counts
+without filtering. A failed scanner or missing/malformed scan evidence
+still stops the workflow: informational findings and a missing scan are
+different. Build/test/integrity errors, inability to collect exact runtime
+source and failed transfer/verification also stop it. A green run is not
+a security certification; keep installations updated and on trusted networks.
+
+The prebuilt Compose overlay still defaults to the explicitly pinned
+1.0.0 image. For a newer release use the version-specific `THREATMAP_IMAGE`
+value (prefer the `immutable_image` reference in its release.json).
+No application behavior or data format is changed by this patch.
+
+## Rehearse without publishing
+
+Run the new workflow manually from main, with an unused stable candidate
+version such as `1.0.1`. It performs the identical native preparation and
+source export and copies the full multi-platform index between two fresh
+loopback registries. It checks final public package identity and unused
+version, but does not push an image or create a release. The final
+`release-result` artifact records the digest and result. This exercises the
+local transfer, not the live public-write permission or publication API.
+
+## Failure and retry
+
+Do not force-push release tags or change existing package versions.
+If the workflow fails before a release or image is created, correct the cause
+and rerun **all jobs**, or choose a new version if retained artifacts from
+the previous attempt conflict. Rerunning only a failed job may reject
+receipts from an earlier attempt. Once a draft or public
+source release exists (or an image tag exists), a new attempt refuses
+to overwrite it. Inspect the partial state before deciding how to proceed.
+A failed public-image transfer may leave untagged blobs or a versioned
+image; source is already available in that case, but the release notes
+will still mark binary verification as pending. Do not claim success
+until anonymous readback has passed. Prefer a new version rather than
+replacing published bytes. Retain the public source assets for each
+published image for its distribution lifetime.
+
+---
+
+# Historical first stable release: controlled publication (1.0.0 only)
 
 This procedure prepares **1.0.0** only. It is not approval to publish,
 and none of its steps run on ordinary CI or on a main push. The private
@@ -243,5 +322,4 @@ separate GitHub artifact ZIP. No native image bytes are included.
 Temporary Actions artifacts are not the durable public source offer.
 Native carriers remain in the private package. Review scanner evidence
 and preparation status; no public tag, image, release or visibility change
-is made by this workflow. The next milestone will connect automated
-preparation to intentional tag-based publication and release risk gates.
+is made by this workflow. For subsequent stable versions, use the automated tag workflow described above.

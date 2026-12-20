@@ -94,7 +94,7 @@ Shell variables override the Compose file's `.env` values. Keep passwords in the
 
 ## Published image
 
-The version-specific [GitHub Release](https://github.com/raffe1234/ipfire-threatmap/releases/tag/v1.0.0)
+The matching version-specific [GitHub Release](https://github.com/raffe1234/ipfire-threatmap/releases)
 must announce that the image is publicly available before following this path.
 Use the configuration files from that same Git tag. A published binary is
 available on GHCR for linux/amd64 and linux/arm64 only after both are verified.
@@ -102,8 +102,7 @@ available on GHCR for linux/amd64 and linux/arm64 only after both are verified.
 Follow the published-image steps in [Quick start](../README.md#3-check-and-start).
 `compose.release.yaml` uses Compose's `!reset` merge tag to clear the
 local build; use Compose v2.26 or newer, or direct Docker if your engine
-does not support the merge. The default image is the explicit release
-version, never `latest`. The pull step is explicit and startup uses the
+does not support the merge. The default image is explicitly pinned to 1.0.0, never `latest`. For newer releases, set `THREATMAP_IMAGE` to the corresponding versioned or immutable image. The pull step is explicit and startup uses the
 already pulled image. For reproducible deployments, set
 `THREATMAP_IMAGE` in `.env` to the exact `immutable_image` value in the
 release's `release.json` (an index digest). Inspect the selected native

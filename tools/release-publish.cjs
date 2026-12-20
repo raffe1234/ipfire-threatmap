@@ -18,16 +18,19 @@ const tag = 'v' + version;
 const project = 'raffe1234/ipfire-threatmap';
 const repository = 'ghcr.io/' + project;
 const packagePath = 'https://api.github.com/user/packages/container/ipfire-threatmap';
-const releaseBase = 'https://github.com/' + project + '/releases/download/' + tag + '/';
-const sourceName = 'ipfire-threatmap-' + version + '-source.tar.gz';
 const sha = bytes => 'sha256:' + crypto.createHash('sha256').update(bytes).digest('hex');
 const isDigest = value => typeof value === 'string' && /^sha256:[0-9a-f]{64}$/.test(value);
 const jsonBytes = value => Buffer.from(JSON.stringify(value, null, 2) + '\n');
 
-async function releasePlan(directory, seal) {
+async function releasePlan(directory, seal, expectedVersion = version) {
     const plan = await verify(directory, seal);
     const id = plan.identity;
-    assert.equal(id.version, version, 'Only the exact first stable version may be promoted');
+    assert(/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/.test(expectedVersion) && !/\s/.test(expectedVersion) && expectedVersion.length <= 100);
+    assert.equal(id.version, expectedVersion, 'Only the exact first stable version or explicitly selected stable version may be promoted');
+    const version = expectedVersion;
+    const tag = 'v' + version;
+    const releaseBase = 'https://github.com/' + project + '/releases/download/' + tag + '/';
+    const sourceName = 'ipfire-threatmap-' + version + '-source.tar.gz';
     assert.match(id.revision, /^[0-9a-f]{40}$/);
     assert.match(id.run_id, /^[0-9]+$/);
     assert(isDigest(id.source_digest));
@@ -65,8 +68,8 @@ async function releasePlan(directory, seal) {
     return { plan, record, assets };
 }
 
-async function exportRelease(directory, seal, out) {
-    const release = await releasePlan(directory, seal);
+async function exportRelease(directory, seal, out, expectedVersion = version) {
+    const release = await releasePlan(directory, seal, expectedVersion);
     fs.mkdirSync(out, { mode: 0o700 });
     for (const asset of release.assets) {
         const file = path.join(out, asset.name);
@@ -144,7 +147,8 @@ async function checkStream(stream, asset) {
     assert.equal(size, asset.size, 'Incorrect size: ' + asset.name);
     assert.equal('sha256:' + hash.digest('hex'), asset.digest, 'Incorrect digest: ' + asset.name);
 }
-async function checkSource(release, request = fetch) {
+async function checkTag(release, request = fetch) {
+    const tag = release.record.git_tag;
     const base = 'https://api.github.com/repos/' + project;
     const ref = await api(base + '/git/ref/tags/' + tag, '', request);
     assert.equal(ref.ref, 'refs/tags/' + tag);
@@ -155,6 +159,12 @@ async function checkSource(release, request = fetch) {
     }
     assert.equal(obj?.type, 'commit');
     assert.equal(obj.sha, release.record.revision, 'Public source tag has wrong revision');
+}
+async function checkSource(release, request = fetch) {
+    await checkTag(release, request);
+    const tag = release.record.git_tag;
+    const base = 'https://api.github.com/repos/' + project;
+    const releaseBase = 'https://github.com/' + project + '/releases/download/' + tag + '/';
     const metadata = await api(base + '/releases/tags/' + tag, '', request);
     assert(metadata.tag_name === tag && metadata.draft === false && metadata.prerelease === false,
         'Matching public release source offer missing');
@@ -197,6 +207,8 @@ function withAuth(token, callback, run = execFileSync) {
     fs.writeFileSync(auth, '{}\n', { mode: 0o600 });
     const env = { ...process.env };
     delete env.GHCR_TOKEN;
+    delete env.GH_TOKEN;
+    delete env.GITHUB_TOKEN;
     // Explicit auth file; no token in process arguments or printed commands.
     const skopeo = (args, input) => run('skopeo', args, {
         env, input, stdio: [input ? 'pipe' : 'ignore', 2, 2],
@@ -210,7 +222,7 @@ function withAuth(token, callback, run = execFileSync) {
 }
 
 async function copyBack(release, endpoint, skopeo, auth, anonymous = false) {
-    const local = localRef(endpoint, ':' + version);
+    const local = localRef(endpoint, ':' + release.record.version);
     await requireEmptyLoopback(release.plan, endpoint);
     skopeo(['copy', '--all', '--preserve-digests', '--authfile', auth, '--src-tls-verify=true',
         '--dest-tls-verify=false', '--dest-no-creds', ...(anonymous ? ['--src-no-creds'] : []),
@@ -286,4 +298,4 @@ if (require.main === module) {
         process.exitCode = 1;
     });
 }
-module.exports = { releasePlan, exportRelease, checkMetadata, checkVersions, checkPackage, checkSource, localRef, withAuth, stage };
+module.exports = { releasePlan, exportRelease, checkMetadata, checkVersions, checkPackage, checkTag, checkSource, localRef, withAuth, copyBack, stage };
