@@ -24,6 +24,7 @@
   }
   if(typeof module!=='undefined'&&module.exports){module.exports={rate,coverageField};return;}
   const el=id=>document.getElementById(id),source=document.documentElement.dataset.source,prefs=window.threatMapPreferences();
+  const scope=window.threatMapSourceScope();
   const preferenceSource=document.documentElement.dataset.view==='situationroom'?'room-'+source:source;
   const period=prefs.read(preferenceSource,'activityPeriod','1h'),unit=prefs.read(preferenceSource,'rateUnit','auto');
   const periodLabel=({'1h':'Last hour','24h':'Last 24 hours','7d':'Last 7 days'})[period];
@@ -63,7 +64,7 @@
       chart.setAttribute('aria-label',descriptions.join('; '));
     }
     const coverage=d.observed_seconds/d.requested_seconds*100;
-    el('activity-coverage').textContent=periodLabel+' · '+(d.observed_seconds?`${fmt(d.observed_seconds/60)} of ${fmt(d.requested_seconds/60)} minutes observed (${coverage.toLocaleString(undefined,{maximumFractionDigits:1})}%).`:'No completed observed minutes yet.')+' '+(coverage<100?'Partial coverage; totals are observed counts only. ':'')+(d.persistent?'Local persistence enabled. ':'Memory only; restart clears activity. ')+(d.pending?'Persistence pending. ':'')+(d.write_error?'Activity storage write error. ':'')+(d.lost_minutes_since_start?`${fmt(d.lost_minutes_since_start)} completed minutes not saved since startup. `:'')+'Window ends '+new Date(d.to).toLocaleString()+'.';
+    el('activity-coverage').textContent=periodLabel+' · '+(d.observed_seconds?`${fmt(d.observed_seconds/60)} of ${fmt(d.requested_seconds/60)} minutes observed (${coverage.toLocaleString(undefined,{maximumFractionDigits:1})}%).`:'No completed observed minutes yet.')+' '+(coverage<100?'Partial coverage; totals are observed counts only. ':'')+(d.persistent?'Local persistence enabled. ':'Memory only; restart clears activity. ')+(d.shared_storage?'Storage diagnostics apply to all Live firewalls. ':'')+(d.pending?'Persistence pending. ':'')+(d.write_error?'Activity storage write error. ':'')+(d.lost_minutes_since_start?`${fmt(d.lost_minutes_since_start)} completed minutes not saved since startup. `:'')+'Window ends '+new Date(d.to).toLocaleString()+'.';
     window.threatMapOverview?.activity(d);
   }
   async function refresh(){
@@ -71,9 +72,9 @@
     if(stopped||document.hidden)return;
     const c=controller=new AbortController(),timeout=setTimeout(()=>c.abort(),8000);
     try{
-      const r=await fetch('/api/'+source+'/activity?period='+encodeURIComponent(period),{cache:'no-store',signal:c.signal});
+      const r=await fetch(scope.prefix+'/activity?period='+encodeURIComponent(period),{cache:'no-store',signal:c.signal});
       if(!r.ok)throw Error('Activity unavailable');const d=await r.json();
-      if(d.mode!==source||d.period!==period)throw Error('Wrong activity source or period');
+      if(!scope.matches(d)||d.mode!==source||d.period!==period)throw Error('Wrong activity source or period');
       if(g===generation&&!stopped&&!document.hidden)render(d);
     }catch{if(g===generation&&!stopped&&!document.hidden)clear('Activity temporarily unavailable; retrying.');}
     finally{clearTimeout(timeout);if(g===generation&&!stopped&&!document.hidden)timer=setTimeout(refresh,15000);}

@@ -9,7 +9,8 @@
   function message(ok){el('preference-message').textContent=ok?'Browser preferences saved. Reload other open views to apply changes.':'Could not save all preferences. Browser storage may be blocked or full.';}
   function theme(){el('theme').value=prefs.read('general','theme','dark');document.documentElement.dataset.theme=el('theme').value;}
   theme();el('theme').addEventListener('change',()=>{message(prefs.write('general','theme',el('theme').value));theme();});
-  const label=el('wallboard-label');
+  const label=el('wallboard-label'), sourcePicker=el('display-source');
+  let selectedSource=sourcePicker.value;
   function loadLabel(){label.value=prefs.read('general','wallboardLabel','IPFire');}
   loadLabel();
   label.addEventListener('change',()=>{
@@ -25,7 +26,7 @@
     load();select.addEventListener('change',()=>{message(prefs.write('general',field,select.value));load();});
     return load;
   });
-  el('reset-general').addEventListener('click',()=>{message(prefs.reset('general'));theme();loadLabel();protectionControls.forEach(load=>load());});
+  el('reset-general').addEventListener('click',()=>{const ok=prefs.reset('general');chooseSource(sourcePicker.options[0]?.value||selectedSource,ok);theme();loadLabel();protectionControls.forEach(load=>load());});
   for(const source of ['live','demo','room-live','room-demo']){
     const controls=[];
     for(const [field,label,options,fallback] of fields){
@@ -127,10 +128,33 @@
     }
   }
 
+  function sourcePanels(){
+    const demo=selectedSource==='demo';
+    for(const source of ['live','demo','room-live','room-demo']){
+      el(source+'-options').hidden=source.endsWith('demo')!==demo;
+    }
+    const description=demo?'Demo display preferences.':'Live display preferences are shared by all firewalls.';
+    el('dashboard-preference-scope').textContent=description;
+    el('room-preference-scope').textContent=description;
+    panel.hidden=!(currentPage()==='general'&&demo);
+    el('snapshot').hidden=!(currentPage()==='storage'||currentPage()==='system'||!panel.hidden);
+  }
+  function chooseSource(value,otherSaved=true){
+    const saved=Array.from(sourcePicker.options).some(o=>o.value===value)&&window.threatMapSaveDisplaySource(value);
+    if(saved)selectedSource=value;
+    sourcePicker.value=selectedSource;
+    message(saved&&otherSaved);
+    if(!saved)el('preference-message').textContent='Could not save the data source. Browser cookies may be blocked.';
+    sourcePanels();
+    if(!panel.hidden){updateGenerator(null,'Loading…');refresh();}
+  }
+  sourcePicker.addEventListener('change',()=>chooseSource(sourcePicker.value));
+  function currentPage(){
+    const hash=({'#live':'#dashboard','#demo':'#dashboard','#room-live':'#situation-room','#room-demo':'#situation-room'})[location.hash]||location.hash;
+    return (links.find(link=>link.hash===hash)||links[0]).hash.slice(1);
+  }
   function showPage(event){
-    const hash=location.hash==='#situation-room'?'#room-live':location.hash;
-    const current=links.find(link=>link.hash===hash)||links[0];
-    const id=current.hash.slice(1);
+    const id=currentPage(), current=links.find(link=>link.hash==='#'+id);
     for(const link of links){
       el(link.hash.slice(1)).hidden=link!==current;
       if(link===current)link.setAttribute('aria-current','page');
@@ -139,16 +163,11 @@
     picker.value=current.hash;
     el('preference-message').textContent='';
     document.title=current.textContent+' · Settings · IPFire ThreatMap';
-    const demo=id==='demo'||id==='room-demo';
     const status=id==='storage'||id==='system';
     el('preference-message').hidden=status||['setup','about','credits'].includes(id);
-    el('snapshot').hidden=!(status||demo);
-    panel.hidden=!demo;
-    if(demo){
-      el('generator-'+id).append(panel);
-      updateGenerator(null,'Loading…');
-    }
-    if(status||demo)refresh();
+    sourcePanels();
+    if(!panel.hidden)updateGenerator(null,'Loading…');
+    if(status||!panel.hidden)refresh();
     if(event&&document.activeElement!==picker){
       const heading=el(id).querySelector('h2');
       heading.tabIndex=-1;

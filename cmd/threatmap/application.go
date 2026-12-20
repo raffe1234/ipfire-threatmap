@@ -6,8 +6,10 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"html"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -129,22 +131,89 @@ func viewLink(target, label string, current bool) string {
 	return `<a href="?view=` + target + `"` + attr + `>` + label + `</a>`
 }
 
-func viewNavigation(view, source string) string {
+// The cookie stores a display preference only, never authentication or a
+// server setting. Explicit URLs override it without changing it.
+const displaySourceCookie = "threatmap_display_source"
+
+type displayChoice struct {
+	key, label string
+}
+
+func displayChoices(live, demo *store) []displayChoice {
+	choices := []displayChoice{}
+	if live != nil {
+		choices = append(choices, displayChoice{"0", "All firewalls"})
+		for _, fw := range live.firewalls {
+			choices = append(choices, displayChoice{strconv.Itoa(fw.id), fw.name})
+		}
+	}
+	if demo != nil {
+		choices = append(choices, displayChoice{"demo", "Demo"})
+	}
+	return choices
+}
+
+func findDisplayChoice(choices []displayChoice, key string) (displayChoice, bool) {
+	for _, c := range choices {
+		if c.key == key {
+			return c, true
+		}
+	}
+	return displayChoice{}, false
+}
+
+func preferredDisplay(r *http.Request, choices []displayChoice) displayChoice {
+	if c, err := r.Cookie(displaySourceCookie); err == nil {
+		if choice, ok := findDisplayChoice(choices, c.Value); ok {
+			return choice
+		}
+	}
+	if len(choices) > 0 {
+		return choices[0]
+	}
+	return displayChoice{}
+}
+
+func sourceOptions(choices []displayChoice, selected string) string {
+	var b strings.Builder
+	for _, c := range choices {
+		attr := ""
+		if c.key == selected {
+			attr = " selected"
+		}
+		label := c.label
+		if c.key != "0" && c.key != "demo" {
+			label = "#" + c.key + " · " + label
+		}
+		fmt.Fprintf(&b, `<option value="%s"%s>%s</option>`, c.key, attr, html.EscapeString(label))
+	}
+	return b.String()
+}
+
+func viewNavigation(view, explicit string) string {
+	suffix := ""
+	if explicit != "" {
+		suffix = "&amp;source=" + explicit
+	}
 	return `<nav class="view-nav" aria-label="Views">` +
-		viewLink(source, "Dashboard", view == source) +
-		viewLink("situationroom&amp;source="+source, "Situation Room", false) +
+		viewLink("dashboard"+suffix, "Dashboard", view == "dashboard") +
+		viewLink("situationroom"+suffix, "Situation Room", view == "situationroom") +
 		viewLink("settings", "Settings", view == "settings") + `</nav>`
 }
 
-func dashboardSources(view string, live, demo bool) string {
-	links := ""
-	if live {
-		links += viewLink("live", "Live", view == "live")
+func displayMarkup(page string, c displayChoice) (string, string) {
+	kind, id := "live", c.key
+	label := "LIVE · " + c.label
+	if c.key != "0" && c.key != "demo" {
+		label = "LIVE · #" + c.key + " · " + c.label
 	}
-	if demo {
-		links += viewLink("demo", "Demo", view == "demo")
+	if c.key == "demo" {
+		kind, id, label = "demo", "0", "DEMO · Simulated traffic"
 	}
-	return `<nav class="source-switch" aria-label="Dashboard source">` + links + `</nav>`
+	page = strings.Replace(page, `data-source="live"`, `data-source="`+kind+`" data-firewall-id="`+id+`"`, 1)
+	// Only the configured label is free text. Escape it before inserting.
+	page = strings.Replace(page, "<!-- selected-source -->", html.EscapeString(label), -1)
+	return page, kind
 }
 
 // Bind each route permanently to one source. The semaphore limits both hubs
@@ -212,22 +281,23 @@ func applicationRoutes(mux *http.ServeMux, live, demo *store, liveHub, demoHub *
 	mux.HandleFunc("GET /api/status", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]sourceStatus{"live": live.status(), "demo": demo.status()})
 	})
-	defaultSource := "live"
-	if live == nil {
-		defaultSource = "demo"
-	}
+	choices := displayChoices(live, demo)
 	mux.Handle("GET /view=demo", http.RedirectHandler("/?view=demo", http.StatusFound))
 	mux.Handle("GET /view=live", http.RedirectHandler("/?view=live", http.StatusFound))
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
-		view := r.URL.Query().Get("view")
-		if view != "live" && view != "demo" && view != "settings" && view != "situationroom" {
-			view = defaultSource
+		q, parseErr := url.ParseQuery(r.URL.RawQuery)
+		view := q.Get("view")
+		legacy := ""
+		switch view {
+		case "live":
+			legacy, view = "0", "dashboard"
+		case "demo":
+			legacy, view = "demo", "dashboard"
+		case "settings", "situationroom":
+		default:
+			view = "dashboard"
 		}
-		source := defaultSource
-		if (view == "demo" && demo != nil) || (view == "live" && live != nil) {
-			source = view
-		}
-		nav := viewNavigation(view, source)
+		preference := preferredDisplay(r, choices)
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
 		if view == "settings" {
@@ -235,62 +305,69 @@ func applicationRoutes(mux *http.ServeMux, live, demo *store, liveHub, demoHub *
 				http.Redirect(w, r, "/admin/login?next=settings", http.StatusSeeOther)
 				return
 			}
-			html := strings.Replace(string(web.SettingsPage), "<!-- navigation -->", nav, 1)
-			html = insertInformationSections(html)
-			html = strings.Replace(html, "<!-- demo-controls -->", web.DemoControlsHTML, 1)
+			page := strings.Replace(string(web.SettingsPage), "<!-- navigation -->", viewNavigation(view, ""), 1)
+			page = insertInformationSections(page)
+			page = strings.Replace(page, "<!-- source-options -->", sourceOptions(choices, preference.key), 1)
+			page = strings.Replace(page, "<!-- demo-controls -->", web.DemoControlsHTML, 1)
 			if !admin.enabled {
-				html = strings.Replace(html, `<form method="post" action="/admin/logout"><button type="submit">Sign out of Admin</button></form>`, `<p role="alert"><strong>Warning:</strong> No Admin password is configured. Settings and shared Demo controls are available to everyone who can reach this instance.</p>`, 1)
+				page = strings.Replace(page, `<form method="post" action="/admin/logout"><button type="submit">Sign out of Admin</button></form>`, `<p role="alert"><strong>Warning:</strong> No Admin password is configured. Settings and shared Demo controls are available to everyone who can reach this instance.</p>`, 1)
 			}
-			fmt.Fprint(w, html)
+			fmt.Fprint(w, page)
 			return
 		}
-		message := "This source is disabled. Choose another view."
-		if view == "situationroom" {
-			query, parseErr := url.ParseQuery(r.URL.RawQuery)
-			source := query.Get("source")
-			if !query.Has("source") {
-				source = defaultSource
+
+		explicit := q.Has("source") || legacy != ""
+		key := preference.key
+		if q.Has("source") {
+			key = q.Get("source")
+		} else if legacy != "" {
+			key = legacy
+		}
+		if key == "live" {
+			key = "0"
+		}
+		valid := key == "demo" || key == "0"
+		for id := 1; id <= maxFirewalls; id++ {
+			if key == strconv.Itoa(id) {
+				valid = true
+				break
 			}
-			if parseErr != nil || len(query["source"]) > 1 {
-				source = ""
-			}
-			if (source == "live" && live != nil) || (source == "demo" && demo != nil) {
-				html := strings.Replace(string(web.SituationRoomPage), `data-source="live"`, `data-source="`+source+`"`, 1)
-				if source == "demo" {
-					html = strings.Replace(html, "LIVE · Logged traffic", "DEMO · Simulated traffic", 1)
-					html = strings.Replace(html, `id="demo-map-mark" class="demo-mark" hidden`, `id="demo-map-mark" class="demo-mark"`, 1)
-					html = strings.Replace(html, "Received syslog", "Simulated messages", 1)
-					html = strings.Replace(html, "Logged inbound drops", "Simulated inbound drops", 1)
-				}
-				fmt.Fprint(w, html)
-				return
-			}
-			message = "Source unavailable. Choose Live or Demo."
-			if source != "live" && source != "demo" {
-				message = "Invalid source. Choose Live or Demo."
+		}
+		choice, available := findDisplayChoice(choices, key)
+		if parseErr != nil || len(q["source"]) > 1 || !valid || !available {
+			message := "Source unavailable. Choose an available data source in Settings."
+			if parseErr != nil || len(q["source"]) > 1 || !valid {
+				message = "Invalid source. Choose an available data source in Settings."
 				w.WriteHeader(http.StatusBadRequest)
 			}
-		}
-		if view == "situationroom" || (view == "live" && live == nil) || (view == "demo" && demo == nil) {
-			fmt.Fprint(w, `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>IPFire ThreatMap</title><link rel="stylesheet" href="/assets/theme.css"><script src="/assets/preferences.js"></script><style>body{margin:2rem}a{margin-right:1rem}[aria-current]{font-weight:bold}</style><h1>IPFire ThreatMap</h1>`+nav+`<p>`+message+`</p><p><a href="/source">Source (AGPL-3.0-or-later)</a> · <a href="/credits">Licenses and credits</a></p></html>`)
+			fmt.Fprint(w, `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>IPFire ThreatMap</title><link rel="stylesheet" href="/assets/theme.css"><script src="/assets/preferences.js"></script><style>body{margin:2rem}a{margin-right:1rem}[aria-current]{font-weight:bold}</style><h1>IPFire ThreatMap</h1>`+viewNavigation(view, "")+`<p>`+message+`</p><p><a href="/source">Source (AGPL-3.0-or-later)</a> · <a href="/credits">Licenses and credits</a></p></html>`)
 			return
 		}
-		html := strings.Replace(string(web.DashboardPage), `data-source="live"`, `data-source="`+view+`"`, 1)
-		html = strings.Replace(html, "<!-- navigation -->", nav, 1)
-		html = strings.Replace(html, "<!-- demo-controls -->", web.DemoControlsHTML, 1)
-		html = strings.Replace(html, "<!-- display-settings -->", `<a href="?view=settings#`+view+`">Settings</a>`, 1)
-		html = strings.Replace(html, "<!-- source-switch -->", dashboardSources(view, live != nil, demo != nil), 1)
-		if view == "demo" {
-			html = strings.Replace(html, "<title>IPFire ThreatMap</title>", "<title>DEMO · IPFire ThreatMap</title>", 1)
-			if admin.allowed(r) {
-				html = strings.Replace(html, `data-admin="false"`, `data-admin="true"`, 1)
+		if view == "situationroom" {
+			page, kind := displayMarkup(string(web.SituationRoomPage), choice)
+			if kind == "demo" {
+				page = strings.Replace(page, `id="demo-map-mark" class="demo-mark" hidden`, `id="demo-map-mark" class="demo-mark"`, 1)
+				page = strings.Replace(page, "Received syslog", "Simulated messages", 1)
+				page = strings.Replace(page, "Logged inbound drops", "Simulated inbound drops", 1)
 			}
-			html = strings.Replace(html, `<div class="demo-panel" id="demo-panel" hidden>`, `<div class="demo-panel" id="demo-panel">`, 1)
-			html = strings.Replace(html, `id="demo-map-mark" class="demo-mark" hidden`, `id="demo-map-mark" class="demo-mark"`, 1)
-			html = strings.Replace(html, `Received syslog messages`, `Simulated messages`, 1)
-			html = strings.Replace(html, `Matched inbound drops`, `Simulated inbound drops`, 1)
+			fmt.Fprint(w, page)
+			return
 		}
-		fmt.Fprint(w, html)
+		navSource := ""
+		if explicit {
+			navSource = choice.key
+		}
+		page := strings.Replace(string(web.DashboardPage), "<!-- navigation -->", viewNavigation(view, navSource), 1)
+		page = strings.Replace(page, "<!-- display-settings -->", `<a href="?view=settings#dashboard">Settings</a>`, 1)
+		page, kind := displayMarkup(page, choice)
+		if kind == "demo" {
+			page = strings.Replace(page, "<title>IPFire ThreatMap</title>", "<title>DEMO · IPFire ThreatMap</title>", 1)
+			page = strings.Replace(page, `<div class="demo-panel" id="demo-panel" hidden>`, `<div class="demo-panel" id="demo-panel">`, 1)
+			page = strings.Replace(page, `id="demo-map-mark" class="demo-mark" hidden`, `id="demo-map-mark" class="demo-mark"`, 1)
+			page = strings.Replace(page, "Received syslog messages", "Simulated messages", 1)
+			page = strings.Replace(page, "Matched inbound drops", "Simulated inbound drops", 1)
+		}
+		fmt.Fprint(w, page)
 	})
 }
 func writeJSON(w http.ResponseWriter, v any) {

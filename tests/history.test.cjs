@@ -7,12 +7,12 @@ const fs=require('node:fs');
 const vm=require('node:vm');
 const script=fs.readFileSync(require('node:path').join(__dirname,'../web/history.js'),'utf8');
 const fields=['country','source','asn','organization','network','port','rule','protocol'];
-function fixture(interval='300',source='demo',expanded=null){
+function fixture(interval='300',source='demo',expanded=null,firewallId=0){
   const nodes=new Map(), calls=[], handlers={}, timers=new Map();let sequence=0;
   const create=()=>({hidden:true,value:'',textContent:'',children:[],style:{},handlers:{},
     append(...children){this.children.push(...children)},replaceChildren(){this.children=[]},setAttribute(){},addEventListener(k,f){this.handlers[k]=f}});
   const el=id=>{if(!nodes.has(id))nodes.set(id,create());return nodes.get(id)};
-  const window={threatMapPreferences:()=>({read:(s,f,d)=>{assert.equal(s,source);return f==='statisticsInterval'?interval:d;},write(){}}),addEventListener(k,f){handlers[k]=f}};
+  const window={threatMapSourceScope:()=>require('../web/preferences.js').sourceScope({source,firewallId}),threatMapPreferences:()=>({read:(s,f,d)=>{assert.equal(s,source);return f==='statisticsInterval'?interval:d;},write(){}}),addEventListener(k,f){handlers[k]=f}};
   if(expanded){window.threatMapOverview={isOpen:f=>expanded.has(f),anyOpen:()=>expanded.size>0,onToggle:fn=>handlers.toggle=fn};}
   const document={hidden:false,getElementById:el,createElement:create,documentElement:{dataset:{source}},addEventListener(k,f){handlers[k]=f}};
   const fetch=(url,options)=>new Promise(resolve=>calls.push({url,options,resolve:data=>resolve({ok:true,json:async()=>data}),fail:()=>resolve({ok:false})}));
@@ -21,7 +21,7 @@ function fixture(interval='300',source='demo',expanded=null){
   return {el,calls,handlers,timers,fire,document};
 }
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
-const history=(overrides={})=>({enabled:true,mode:'demo',buckets:[],recent:[],...overrides});
+const history=(overrides={})=>({enabled:true,mode:'demo',period:'24h',buckets:[],recent:[],...overrides});
 const report=(period='24h',overrides={})=>({enabled:true,mode:'demo',period,from:'2026-01-01T00:00:00Z',to:'2026-01-02T00:00:00Z',stored_in_period:15000,analyzed:10000,distinct_ips:2,distinct_countries:1,unknown_countries:3,groups:Object.fromEntries(fields.map(f=>[f,[{label:'<literal>',count:3}]])),...overrides});
 
 test('statistics start automatically, use source-specific URL, cap and default five-minute interval',async()=>{
@@ -41,7 +41,7 @@ test('period changes and page exit invalidate old results; wrong sources and err
   const {el,calls,handlers,fire}=fixture('30');calls[0].resolve(history());await tick();
   el('history-period').value='1h';el('history-period').handlers.change();assert.equal(calls[1].options.signal.aborted,true);
   calls[1].resolve(report());await tick();assert.equal(el('period-stats-content').hidden,true);
-  calls[2].resolve(history());await tick();calls[3].resolve(report('1h',{mode:'live'}));await tick();
+  calls[2].resolve(history({period:'1h'}));await tick();calls[3].resolve(report('1h',{mode:'live'}));await tick();
   assert.match(el('period-stats-status').textContent,/unavailable/);
   fire(30000);calls[4].fail();await tick();assert.equal(el('period-stats-content').hidden,true);
   fire(30000);handlers.pagehide();assert.equal(calls[5].options.signal.aborted,true);
@@ -84,4 +84,18 @@ test('history distinguishes unavailable size from a measured zero',async()=>{
     calls[0].resolve(history({bytes}));await tick();
     assert.equal(el('history-bytes').textContent,label);
   }
+});
+
+test('numbered history and rankings reject aggregate or wrong-slot reports',async()=>{
+ const {calls,el,fire}=fixture('300','live',null,3);
+ assert.equal(calls[0].url,'/api/live/3/history?period=24h');
+ calls[0].resolve(history({mode:'live'}));await tick();
+ assert.equal(el('history-content').hidden,true);assert.equal(calls.length,1);
+ fire(15000);calls[1].resolve(history({mode:'live',firewall_id:3,shared_storage:true}));await tick();
+ assert.equal(el('history-content').hidden,false);assert.match(el('history-scope').textContent,/shared Live storage/);
+ assert.equal(calls[2].url,'/api/live/3/statistics?period=24h');
+ calls[2].resolve(report('24h',{mode:'live',firewall_id:1}));await tick();
+ assert.equal(el('period-stats-content').hidden,true);
+ fire(60000);calls[3].resolve(report('24h',{mode:'live',firewall_id:3}));await tick();
+ assert.equal(el('period-stats-content').hidden,false);
 });

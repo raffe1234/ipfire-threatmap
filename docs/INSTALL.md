@@ -227,13 +227,14 @@ container, not the hostname or packet SRC in a message. NAT or an upstream
 relay that collapses multiple senders into one address cannot preserve their
 identity. Configure each firewall to send to the same ThreatMap UDP port.
 
-015a/1.1.0 provides combined Live display and per-firewall receive/match
-session counts in Settings → System Status. It records the slot on new
-parsed event details without changing the aggregate time series. Individual
-dashboard selection and source-specific page links are planned. Since
-015b/1.2.0, individual session events, streaming, history, statistics and
-completed-minutes activity are available under /api/live/1/ through
-/api/live/10/ for configured slots (0 means combined). Demo remains
+Settings → General → Data source lets you select All firewalls, a configured
+slot by name, or Demo for both Dashboard and Situation Room. Use
+`?view=dashboard&source=0` or `?view=situationroom&source=0` for combined
+Live, `source=1` through `source=10` for individual configured slots, and
+`source=demo` for synthetic data. Explicit links do not change the browser's
+saved selection. Individual session events, streaming, history, statistics and
+completed-minutes activity are also available under `/api/live/1/` through
+`/api/live/10/` for configured slots (0 means combined). Demo remains
 separate. See [history](HISTORY.md#schema-v8-015b) for the schema upgrade.
 
 ### Access

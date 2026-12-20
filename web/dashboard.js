@@ -45,18 +45,13 @@ function renderEvents(){
 for(const field of stats.filterFields)el('filter-'+field).addEventListener('change',()=>{filters[field]=el('filter-'+field).value;renderStatistics();renderEvents();});
 el('clear-filters').addEventListener('click',()=>{for(const field of stats.filterFields)filters[field]='';renderStatistics();renderEvents();});
 window.threatMapOverview.onOpen('matched',()=>{renderStatistics();renderEvents();});
-const generator=window.threatMapDemoControls({
-  admin:document.documentElement.dataset.admin==='true',
-  expired:()=>{el('demo-access').hidden=false;}
-});
-el('demo-access').hidden=document.documentElement.dataset.admin==='true';
 function renderDemo(demoState){
   el('demo-panel').hidden=!demoState;
   el('demo-map-mark').hidden=!demoState;
   el('received-label').textContent=demoState?'Simulated messages':'Received syslog messages';
   el('total-label').textContent=demoState?'Simulated inbound drops':'Matched inbound drops';
   el('geoip-attribution').textContent=demoState?'Demo locations are fictional; no IPFire Location database is used.':'Geolocation data: IPFire Project · CC BY-SA 4.0 · location.ipfire.org. Approximate network location, not the physical location of an attacker.';
-  generator.render(demoState);
+
 }
 function applySnapshot(data,{reset,changed,fresh,ipsChanged,freshIPS,blocklistsChanged,freshBlocklists,freshDNS}){
   renderDemo(data.demo);
@@ -71,7 +66,7 @@ function applySnapshot(data,{reset,changed,fresh,ipsChanged,freshIPS,blocklistsC
   window.threatMapDNSHit?.(freshDNS);
 }
 let stopLive;
-function connect(){stopLive=window.threatMapLive({EventSource:window.EventSource,fetch:window.fetch.bind(window),schedule:setTimeout,cancel:clearTimeout,sourceName:dataSource,apply:applySnapshot,status:text=>{el('status').textContent='Browser transport: '+text;window.threatMapOverview.transport(text);}});}
+function connect(){stopLive=window.threatMapLive({EventSource:window.EventSource,fetch:window.fetch.bind(window),schedule:setTimeout,cancel:clearTimeout,sourceName:dataSource,scope:window.threatMapSourceScope(),apply:applySnapshot,status:text=>{el('status').textContent='Browser transport: '+text;window.threatMapOverview.transport(text);}});}
 if(!document.hidden)connect();
 // Suspend this page's transport, not server ingestion. On return the first
 // current snapshot is a baseline, never a replay of hidden-tab events.
@@ -79,5 +74,5 @@ document.addEventListener('visibilitychange',()=>{
   if(document.hidden){stopLive?.();stopLive=undefined;el('status').textContent='Browser transport: Paused while hidden';window.threatMapOverview.transport('Paused while hidden');}
   else if(!stopLive)connect();
 });
-window.addEventListener('pagehide',()=>{stopLive?.();generator.stop();});
+window.addEventListener('pagehide',()=>{stopLive?.();});
 window.addEventListener('pageshow',event=>{if(event.persisted)location.reload();});

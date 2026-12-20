@@ -508,6 +508,14 @@ jobs:
           curl -fsS "$base/api/live/events" | jq -e '.received == 3 and .total == 2 and ([.events[].firewall_id] | sort) == [1,3]'
           curl -fsS "$base/api/status" | jq -e '.live.firewalls | length == 2 and .[0].id == 1 and .[0].name == "Home" and .[0].received == 1 and .[0].matched == 1 and .[1].id == 3 and .[1].name == "Remote" and .[1].received == 2 and .[1].matched == 1'
           curl -fsS "$base/api/demo/events" | jq -e '.demo.paused and .received == 0'
+          # Browser scope and legacy links use the same fixed native routes.
+          curl -fsS "$base/?view=settings" > /tmp/threatmap-multi-settings
+          grep -F '<option value="1">#1 · Home</option>' /tmp/threatmap-multi-settings
+          grep -F '<option value="3">#3 · Remote</option>' /tmp/threatmap-multi-settings
+          curl -fsS -H 'Cookie: threatmap_display_source=3' "$base/?view=dashboard" | grep -F 'data-source="live" data-firewall-id="3"' >/dev/null
+          curl -fsS -H 'Cookie: threatmap_display_source=3' "$base/?view=situationroom" | grep -F 'data-source="live" data-firewall-id="3"' >/dev/null
+          curl -fsS -H 'Cookie: threatmap_display_source=3' "$base/?view=dashboard&source=demo" | grep -F 'data-source="demo" data-firewall-id="0"' >/dev/null
+          curl -fsS "$base/?view=dashboard&source=2" | grep -F 'Source unavailable' >/dev/null
           curl -fsS "$base/api/live/0/events" | jq -e '.received == 3 and .total == 2'
           curl -fsS "$base/api/live/1/events" | jq -e '.firewall_id == 1 and .received == 1 and .total == 1 and .events[0].firewall_id == 1'
           curl -fsS "$base/api/live/3/events" | jq -e '.firewall_id == 3 and .received == 2 and .total == 1 and .events[0].firewall_id == 3'

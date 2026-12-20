@@ -345,14 +345,33 @@ func TestReportQueryValidation(t *testing.T) {
 
 func TestDashboardNavigation(t *testing.T) {
 	for _, tc := range []struct {
-		mode, path, source string
+		mode, path, cookie, kind, id, explicit string
+		code                                   int
 	}{
-		{"both", "/", "live"}, {"both", "/?view=live", "live"}, {"both", "/?view=demo", "demo"},
-		{"both", "/?view=settings", "live"}, {"live", "/", "live"}, {"demo", "/", "demo"},
-		{"demo", "/?view=settings", "demo"}, {"live", "/?view=demo", "live"}, {"demo", "/?view=live", "demo"},
+		{"both", "/", "", "live", "0", "", 200},
+		{"both", "/?view=dashboard", "3", "live", "3", "", 200},
+		{"both", "/?view=dashboard", "demo", "demo", "0", "", 200},
+		{"both", "/?view=dashboard&source=0", "demo", "live", "0", "0", 200},
+		{"both", "/?view=dashboard&source=1", "3", "live", "1", "1", 200},
+		{"both", "/?view=dashboard&source=10", "", "live", "10", "10", 200},
+		{"both", "/?view=live", "demo", "live", "0", "0", 200},
+		{"both", "/?view=demo", "1", "demo", "0", "demo", 200},
+		{"both", "/?view=dashboard", "2", "live", "0", "", 200},
+		{"both", "/?view=dashboard", "bad", "live", "0", "", 200},
+		{"both", "/?view=dashboard&source=2", "1", "", "", "", 200},
+		{"both", "/?view=dashboard&source=01", "", "", "", "", 400},
+		{"both", "/?view=dashboard&source=11", "", "", "", "", 400},
+		{"both", "/?view=dashboard&source=1&source=demo", "", "", "", "", 400},
+		{"both", "/?view=dashboard&source=", "", "", "", "", 400},
+		{"both", "/?view=dashboard&source=%ZZ", "", "", "", "", 400},
+		{"live", "/", "demo", "live", "0", "", 200},
+		{"live", "/?view=demo", "", "", "", "", 200},
+		{"demo", "/", "1", "demo", "0", "", 200},
+		{"demo", "/?view=live", "", "", "", "", 200},
 	} {
-		t.Run(tc.mode+tc.path, func(t *testing.T) {
-			live, demo := &store{}, newDemoStore()
+		t.Run(tc.mode+tc.path+tc.cookie, func(t *testing.T) {
+			live, demo := &store{firewalls: []firewallConfig{{id: 1, name: "Home"}, {id: 3, name: "Remote & <test>"}, {id: 10, name: "Last"}}}, newDemoStore()
+			live.initFirewallViews()
 			if tc.mode == "live" {
 				demo = nil
 			}
@@ -361,35 +380,77 @@ func TestDashboardNavigation(t *testing.T) {
 			}
 			mux := http.NewServeMux()
 			applicationRoutes(mux, live, demo, nil, nil, unprotectedAdmin(t))
+			request := httptest.NewRequest("GET", tc.path, nil)
+			if tc.cookie != "" {
+				request.AddCookie(&http.Cookie{Name: displaySourceCookie, Value: tc.cookie})
+			}
 			w := httptest.NewRecorder()
-			mux.ServeHTTP(w, httptest.NewRequest("GET", tc.path, nil))
+			mux.ServeHTTP(w, request)
 			body := w.Body.String()
-			_, rest, ok := strings.Cut(body, `<nav class="view-nav" aria-label="Views">`)
-			nav, _, end := strings.Cut(rest, "</nav>")
-			if w.Code != 200 || !ok || !end || strings.Count(nav, "<a ") != 3 || !strings.Contains(nav, `href="?view=`+tc.source+`"`) || !strings.Contains(nav, ">Dashboard</a>") || !strings.Contains(nav, `href="?view=situationroom&amp;source=`+tc.source+`">Situation Room</a>`) {
-				t.Fatal("wrong navigation", nav)
+			if w.Code != tc.code {
+				t.Fatalf("status %d, want %d", w.Code, tc.code)
 			}
-			_, rest, hasSwitch := strings.Cut(body, `<nav class="source-switch" aria-label="Dashboard source">`)
-			if tc.path == "/?view=settings" {
-				if hasSwitch || !strings.Contains(nav, `aria-current="page">Settings`) {
-					t.Fatal(nav)
-				}
-				return
+			if strings.Contains(body, `class="source-switch"`) || strings.Contains(body, `id="demo-controls"`) || w.Header().Get("Set-Cookie") != "" {
+				t.Fatal("dashboard source controls or cookie side effect")
 			}
-			if (tc.mode == "demo" && tc.path == "/?view=live") || (tc.mode == "live" && tc.path == "/?view=demo") {
-				if hasSwitch || !strings.Contains(body, "This source is disabled") || strings.Contains(body, "/assets/live.js") {
+			if tc.kind == "" {
+				if strings.Contains(body, "/assets/live.js") || !strings.Contains(body, "Choose an available data source in Settings.") {
 					t.Fatal("unavailable source opened a dashboard")
 				}
 				return
 			}
-			links, _, _ := strings.Cut(rest, "</nav>")
-			if !hasSwitch || !strings.Contains(nav, `aria-current="page">Dashboard`) || !strings.Contains(links, `href="?view=`+tc.source+`" aria-current="page"`) || strings.Count(links, "aria-current") != 1 || strings.Contains(links, ">Live</a>") != (live != nil) || strings.Contains(links, ">Demo</a>") != (demo != nil) {
-				t.Fatal(nav, links)
+			if !strings.Contains(body, `data-source="`+tc.kind+`" data-firewall-id="`+tc.id+`"`) {
+				t.Fatal("wrong dashboard scope")
 			}
-			if strings.Contains(body, "<title>DEMO ·") != (tc.source == "demo") {
-				t.Fatal("wrong page title")
+			suffix := ""
+			if tc.explicit != "" {
+				suffix = "&amp;source=" + tc.explicit
+			}
+			if !strings.Contains(body, `href="?view=dashboard`+suffix+`" aria-current="page">Dashboard`) || !strings.Contains(body, `href="?view=situationroom`+suffix+`">Situation Room`) {
+				t.Fatal("wrong navigation")
+			}
+			if strings.Contains(body, "<title>DEMO ·") != (tc.kind == "demo") {
+				t.Fatal("wrong demo mark")
+			}
+			if tc.id == "3" && (!strings.Contains(body, "Remote &amp; &lt;test&gt;") || strings.Contains(body, "Remote & <test>")) {
+				t.Fatal("unsafe or missing firewall label")
 			}
 		})
+	}
+}
+
+func TestSettingsSourceOptionsAndRoomScope(t *testing.T) {
+	live := &store{firewalls: []firewallConfig{{id: 1, name: "Home"}, {id: 3, name: "Remote & <test>"}, {id: 10, name: "Last"}}}
+	live.initFirewallViews()
+	demo := newDemoStore()
+	mux := http.NewServeMux()
+	applicationRoutes(mux, live, demo, nil, nil, unprotectedAdmin(t))
+	get := func(path, cookie string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("GET", path, nil)
+		r.AddCookie(&http.Cookie{Name: displaySourceCookie, Value: cookie})
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		return w
+	}
+	settings := get("/?view=settings", "3").Body.String()
+	for _, want := range []string{`<option value="0">All firewalls</option>`, `<option value="1">#1 · Home</option>`, `<option value="3" selected>#3 · Remote &amp; &lt;test&gt;</option>`, `<option value="10">#10 · Last</option>`, `<option value="demo">Demo</option>`, `href="?view=dashboard"`, `href="?view=situationroom"`} {
+		if !strings.Contains(settings, want) {
+			t.Errorf("missing %s", want)
+		}
+	}
+	if strings.Contains(settings, `<option value="2">#2`) {
+		t.Fatal("unconfigured slot offered")
+	}
+	for _, tc := range []struct{ query, cookie, kind, id string }{
+		{"", "3", "live", "3"}, {"", "demo", "demo", "0"}, {"&source=1", "demo", "live", "1"}, {"&source=10", "1", "live", "10"}, {"&source=0", "demo", "live", "0"}, {"&source=demo", "3", "demo", "0"}, {"&source=live", "3", "live", "0"},
+	} {
+		w := get("/?view=situationroom"+tc.query, tc.cookie)
+		if w.Code != 200 || !strings.Contains(w.Body.String(), `data-source="`+tc.kind+`" data-firewall-id="`+tc.id+`"`) || !strings.Contains(w.Body.String(), "/assets/situationroom.js") || w.Header().Get("Set-Cookie") != "" {
+			t.Fatal("wrong room scope", tc)
+		}
+	}
+	if w := get("/?view=situationroom&source=2", "3"); strings.Contains(w.Body.String(), "/assets/live.js") {
+		t.Fatal("missing slot must not fall back")
 	}
 }
 

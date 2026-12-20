@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 raffe1234
 // SPDX-License-Identifier: AGPL-3.0-or-later
 const test=require('node:test'), assert=require('node:assert/strict');
-const {preferences}=require('../web/preferences.js');
+const {preferences,sourceScope,saveDisplaySource}=require('../web/preferences.js');
 function fixture(entries=[]){const data=new Map(entries);return {data,p:preferences({getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)},new Set(['SE','DE']))};}
 test('legacy keys retained and sources independent',()=>{
  const {p,data}=fixture([['ipfire-threatmap.map.destination','SE'],['ipfire-threatmap.row-limit','25'],['ipfire-threatmap.map.demo.animate','false']]);
@@ -46,14 +46,16 @@ test('Settings renders controls, saves per source and does not open event stream
  const {p}=fixture();const elements=new Map();
  function node(){return {children:[],value:'',textContent:'',handlers:{},prepend(child){this.children.unshift(child)},append(...nodes){this.children.push(...nodes)},replaceChildren(){this.children=[]},addEventListener(name,fn){this.handlers[name]=fn}};}
  const el=id=>{if(!elements.has(id))elements.set(id,node());return elements.get(id);};
- const links=['general','live','demo','room-live','room-demo','storage','system','setup','about','credits'].map(key=>({
+ const links=['general','dashboard','situation-room','storage','system','setup','about','credits'].map(key=>({
    hash:'#'+key,textContent:key,setAttribute(){this.current=true},removeAttribute(){this.current=false}
  }));
  const document={documentElement:{dataset:{}},getElementById:el,createElement:node,createTextNode:v=>v,querySelectorAll:()=>links};
+ const sourcePicker=el('display-source');sourcePicker.options=['0','1','3','demo'].map(value=>({value}));sourcePicker.value='0';
+ let savedSource='0',storageBlocked=false;
  const location={hash:'#system'},listeners={};
- const window={threatMapPreferences:()=>p,matchMedia:()=>({matches:false}),scrollTo(){},addEventListener(k,v){listeners[k]=v}};
+ const window={threatMapPreferences:()=>p,threatMapSaveDisplaySource:value=>{if(storageBlocked)return false;savedSource=value;return true},matchMedia:()=>({matches:false}),scrollTo(){},addEventListener(k,v){listeners[k]=v}};
  const requests=[];
- const fetch=async path=>{requests.push(path);return {ok:true,json:async()=>({version:'1.0.0-dev',patch:'012p',source_revision:'unknown',source_sha256:'b'.repeat(64),platform:'linux/amd64',http_port:8098,live:{status:{enabled:true,udp_listening:true,firewalls:[{id:1,name:'Home',received:4,matched:2},{id:3,name:'Remote',received:8,matched:6}]},receiver:{port:1514},firewalls:[{id:1,name:'Home',wan_interface:'red0',protected_networks:{wan_addresses:['8.8.8.8'],networks:['10.1.0.0/16']}},{id:3,name:'Remote',wan_interface:'ppp0',protected_networks:{wan_addresses:['1.0.0.1'],networks:['10.3.0.0/16'],candidate:{address:'1.0.0.1',consecutive:3}}}],geoip:{enabled:false},history:{enabled:false}},demo:{status:{enabled:true,paused:true},history:{enabled:false}}})};};
+ const fetch=async path=>{requests.push(path);return {ok:true,json:async()=>({version:'1.0.0-dev',patch:'012p',source_revision:'unknown',source_sha256:'b'.repeat(64),platform:'linux/amd64',http_port:8098,live:{status:{enabled:true,udp_listening:true,firewalls:[{id:1,name:'Home',received:4,matched:2},{id:3,name:'Remote',received:8,matched:6}]},receiver:{port:1514},firewalls:[{id:1,name:'Home',wan_interface:'red0',protected_networks:{wan_addresses:['8.8.8.8'],networks:['10.1.0.0/16']}},{id:3,name:'Remote',wan_interface:'ppp0',protected_networks:{wan_addresses:['1.0.0.1'],networks:['10.3.0.0/16'],candidate:{address:'1.0.0.1',consecutive:3}}}],geoip:{enabled:false},history:{enabled:false}},demo:{status:{enabled:true,paused:true},generator:{paused:true,speed:'normal'},history:{enabled:false}}})};};
  vm.runInNewContext(fs.readFileSync('web/demo-controls.js','utf8'),{window,document,fetch,AbortController,setTimeout,clearTimeout});
  vm.runInNewContext(fs.readFileSync('web/settings.js','utf8'),{window,document,location,threatMapWorld:[['SE','Sweden'],['DE','Germany']],fetch,AbortController,setTimeout,clearTimeout,Date});
  await new Promise(resolve=>setImmediate(resolve));
@@ -71,7 +73,7 @@ test('Settings renders controls, saves per source and does not open event stream
    location.hash=link.hash;listeners.hashchange();
    assert.deepEqual(links.filter(l=>l.current),[link]);
    assert.deepEqual(links.filter(l=>!el(l.hash.slice(1)).hidden),[link]);
-   assert.equal(el('shared-generator').hidden,!['#demo','#room-demo'].includes(link.hash));
+   assert.equal(el('shared-generator').hidden,true);
    if(['#setup','#about','#credits'].includes(link.hash)){
      assert.equal(el('preference-message').hidden,true);
      assert.equal(el('snapshot').hidden,true);
@@ -80,7 +82,14 @@ test('Settings renders controls, saves per source and does not open event stream
    }
  }
  location.hash='#unknown';listeners.hashchange();assert.equal(el('general').hidden,false);
- location.hash='#situation-room';listeners.hashchange();assert.equal(el('room-live').hidden,false);
+ sourcePicker.value='demo';sourcePicker.handlers.change();await new Promise(setImmediate);
+ assert.equal(savedSource,'demo');assert.equal(el('shared-generator').hidden,false);assert.equal(el('generator-body').hidden,false);assert.equal(el('demo-pause').textContent,'Resume demo');
+ assert.equal(el('live-options').hidden,true);assert.equal(el('demo-options').hidden,false);
+ location.hash='#dashboard';listeners.hashchange();assert.equal(el('dashboard').hidden,false);assert.equal(el('shared-generator').hidden,true);
+ location.hash='#room-demo';listeners.hashchange();assert.equal(el('situation-room').hidden,false);assert.equal(el('room-demo-options').hidden,false);
+ location.hash='#general';listeners.hashchange();sourcePicker.value='3';sourcePicker.handlers.change();assert.equal(savedSource,'3');assert.equal(el('shared-generator').hidden,true);assert.equal(el('room-live-options').hidden,false);
+ storageBlocked=true;sourcePicker.value='demo';sourcePicker.handlers.change();assert.equal(sourcePicker.value,'3');assert.match(el('preference-message').textContent,/cookies/);storageBlocked=false;
+ location.hash='#situation-room';listeners.hashchange();assert.equal(el('situation-room').hidden,false);
  assert.ok(requests.every(path=>path==='/api/settings'));
  const select=el('demo-preferences').children[0].children[1];select.value='SE';select.handlers.change();assert.equal(p.read('demo','destination',''),'SE');assert.equal(p.read('live','destination',''),'');
  const activity=el('live-preferences').children[4],rate=el('demo-preferences').children[5];
@@ -96,7 +105,7 @@ test('Settings renders controls, saves per source and does not open event stream
  const shift=el('pixel-shift'),dim=el('idle-dimming'),strength=el('dimming-strength');assert.equal(shift.value,'0');assert.equal(dim.value,'0');assert.equal(strength.value,'30');
  shift.value='5';shift.handlers.change();dim.value='15';dim.handlers.change();strength.value='100';strength.handlers.change();
  assert.equal(p.read('general','pixelShift','0'),'5');assert.equal(p.read('general','idleDimming','0'),'15');assert.equal(p.read('general','dimmingStrength','30'),'100');
- el('reset-general').handlers.click();assert.equal(shift.value,'0');assert.equal(dim.value,'0');assert.equal(strength.value,'30');
+ el('reset-general').handlers.click();assert.equal(savedSource,'0');assert.equal(shift.value,'0');assert.equal(dim.value,'0');assert.equal(strength.value,'30');
  const label=el('wallboard-label');assert.equal(label.value,'IPFire');
  label.value='My Network';label.handlers.change();assert.equal(p.read('general','wallboardLabel','IPFire'),'My Network');
  label.value='<img>';label.handlers.change();assert.equal(label.value,'My Network');assert.match(el('preference-message').textContent,/1–10/);
@@ -108,7 +117,8 @@ test('Settings renders controls, saves per source and does not open event stream
 
 test('dashboard uses Settings row count independently for both sources and closes details safely',()=>{
  const vm=require('node:vm'),fs=require('node:fs');
- const html=fs.readFileSync('web/index.html','utf8')+fs.readFileSync('web/demo-controls.html','utf8');
+ const html=fs.readFileSync('web/index.html','utf8');
+ assert.doesNotMatch(html,/demo-controls|demo-access|source-switch/);
  assert.doesNotMatch(html,/id="row-limit"|class="row-control"/);
  assert.match(html,/id="recent-events-heading" tabindex="-1"/);
  const ids=new Set([...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]));
@@ -123,9 +133,8 @@ test('dashboard uses Settings row count independently for both sources and close
    contains(n){return n===this||this.children.some(c=>c.contains?.(n))}};}
   const el=id=>{assert.ok(ids.has(id),'Unknown element '+id);if(!elements.has(id))elements.set(id,node());return elements.get(id);};
   document={documentElement:{dataset:{source}},getElementById:el,createElement:node,activeElement:null,hidden:false,handlers:{},addEventListener(name,fn){this.handlers[name]=fn}};
-  const window={threatMapPreferences:()=>p,threatMapStats:require('../web/stats.js'),threatMapOverview:{render(){},isOpen:()=>true,onOpen(){},transport(){}},threatMapLive:o=>{connects++;apply=o.apply;return ()=>{stops++}},threatMapDNSHit:signal=>dnsSignals.push(signal),fetch(){},addEventListener(){}};
+  const window={threatMapPreferences:()=>p,threatMapSourceScope:()=>sourceScope(document.documentElement.dataset),threatMapStats:require('../web/stats.js'),threatMapOverview:{render(){},isOpen:()=>true,onOpen(){},transport(){}},threatMapLive:o=>{connects++;apply=o.apply;return ()=>{stops++}},threatMapDNSHit:signal=>dnsSignals.push(signal),fetch(){},addEventListener(){}};
   function Option(label,value){return {textContent:label,value};}
-  vm.runInNewContext(fs.readFileSync('web/demo-controls.js','utf8'),{window,document,AbortController,setTimeout,clearTimeout});
   vm.runInNewContext(script,{window,document,Option,setTimeout,clearTimeout,Date,AbortController});
   const events=Array.from({length:8},(_,i)=>({time:'2026-01-01T00:00:00Z',source:'192.0.2.'+(i+1),rule:'DROP_INPUT',protocol:'TCP',port:'443'}));
   apply({received:8,total:8,events,...(source==='demo'?{demo:{paused:false,speed:'normal'}}:{})},{reset:true,changed:true,fresh:[]});
@@ -233,4 +242,25 @@ test('shared Demo controls guard Viewer, pending commands and expired Admin sess
     el('demo-pause').click();
     assert.equal(requests.length,2);
   }
+});
+
+test('display scope validates selected slot and does not accept another source',()=>{
+ for(const id of [0,1,3,10]){
+   const scope=sourceScope({source:'live',firewallId:String(id)});
+   assert.equal(scope.prefix,id?'/api/live/'+id:'/api/live');
+   assert.equal(scope.matches(id?{firewall_id:id}:{}),true);
+   assert.equal(scope.matches({firewall_id:id===1?2:1}),false);
+ }
+ assert.equal(sourceScope({source:'demo'}).prefix,'/api/demo');
+ for(const dataset of [{source:'other'},{source:'demo',firewallId:'1'},{source:'live',firewallId:'11'},{source:'live',firewallId:'bad'},{source:'live',firewallId:'-1'}])assert.throws(()=>sourceScope(dataset));
+});
+test('source cookie contains only the bounded source choice and fails safely when blocked',()=>{
+ let cookie='';
+ const doc={get cookie(){return cookie.split(';')[0]},set cookie(v){cookie=v}};
+ assert.equal(saveDisplaySource(doc,'3',true),true);
+ assert.equal(cookie,'threatmap_display_source=3; Path=/; Max-Age=31536000; SameSite=Lax; Secure');
+ assert.equal(saveDisplaySource(doc,'demo',false),true);
+ assert.equal(cookie,'threatmap_display_source=demo; Path=/; Max-Age=31536000; SameSite=Lax');
+ assert.equal(saveDisplaySource(doc,'demo; admin=1',false),false);
+ assert.equal(saveDisplaySource({get cookie(){return ''},set cookie(v){}},'1',false),false);
 });

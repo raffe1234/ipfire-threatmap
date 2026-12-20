@@ -1,5 +1,12 @@
 # Changelog
 
+## Patch 015c — Select firewall or Demo in Settings
+
+- Choose All firewalls, any configured numbered firewall, or Demo in Settings → General. Dashboard and all Situation Room Feels use that choice; explicit source links override it without modifying it.
+- Consolidate Dashboard and Situation Room preference pages; preserve independent Live/Demo preferences and move the shared Demo generator to General. Keep synthetic traffic clearly marked.
+- Route snapshots, SSE/polling, activity, history and period rankings to the selected scope; reject incorrect source IDs. Label shared Live storage and retain older unattributed history in All firewalls.
+- Preserve existing Live/Demo bookmarks and report development patch 015c and default version 1.3.0-dev.
+
 ## Patch 015b-fix1 — Read-only history migration
 
 - Keep SQLite temporary migration data in memory while upgrading a populated v7 database; restore the normal setting after the transactional v8 upgrade. Preserve history, durable WAL and the read-only container root.

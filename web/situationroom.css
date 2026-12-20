@@ -920,3 +920,11 @@
 .rank-change-alt{animation:rank-pulse-alt .9s ease-out}
 @keyframes rank-pulse-alt{from{background:#31566b}to{background:transparent}}
 @media(prefers-reduced-motion:reduce){.rank-change-alt{animation:none!important}}
+
+/* Configured firewall names may be longer than the old fixed status label. */
+.wall-state{min-width:0;overflow-wrap:anywhere}
+[data-feel=sentinel] .wall-state strong{white-space:normal;max-width:22rem;overflow-wrap:anywhere}
+
+[data-view=situationroom] .map-source-mark{display:none}
+[data-view=situationroom] #map-panel:fullscreen .map-source-mark{display:inline}
+[data-view=situationroom][data-source=demo] #map-panel:fullscreen .map-source-mark{display:none}

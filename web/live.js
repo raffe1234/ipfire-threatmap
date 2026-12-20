@@ -4,11 +4,11 @@
 /* One live transport per page. Reconnects always establish a new baseline. */
 (function () {
   'use strict';
-  function startLive({EventSource, fetch, schedule, cancel, apply, status, sourceName}) {
-    const prefix=sourceName?'/api/'+sourceName:'/api';
+  function startLive({EventSource, fetch, schedule, cancel, apply, status, sourceName, scope}) {
+    const prefix=scope?scope.prefix:sourceName?'/api/'+sourceName:'/api';
     let source=null, timer=null, stopped=false, previous=null, controller=null;
     function accept(data, mode) {
-      if(!data || (sourceName && Boolean(data.demo)!==(sourceName==='demo')) || !Number.isSafeInteger(data.total) || data.total<0 ||
+      if(!data || (scope && !scope.matches(data)) || (sourceName && Boolean(data.demo)!==(sourceName==='demo')) || !Number.isSafeInteger(data.total) || data.total<0 ||
           !Number.isSafeInteger(data.received) || data.received<data.total || !Array.isArray(data.events)) {
         throw Error('Invalid snapshot');
       }
@@ -18,6 +18,7 @@
       if(data.blocklists && (!Number.isSafeInteger(blocklistTotal)||blocklistTotal<0||!Array.isArray(data.blocklists.events)))throw Error('Invalid blocklist snapshot');
       const dnsTotal=data.dns?.total??0;
       if(data.dns && (!Number.isSafeInteger(dnsTotal)||dnsTotal<0||!Array.isArray(data.dns.events)||data.dns.events.length>100||typeof data.dns.domain_details!=='boolean'||typeof data.dns.client_details!=='boolean'))throw Error('Invalid DNS snapshot');
+      if(scope?.firewallId && [data.events,data.ips?.events??[],data.blocklists?.events??[],data.dns?.events??[]].some(events=>events.some(e=>!scope.matches(e))))throw Error('Wrong firewall events');
       const reset=previous===null || dnsTotal<(previous?.dns?.total??0) || blocklistTotal<(previous?.blocklists?.total??0) || ipsTotal<(previous?.ips?.total??0) || data.total<previous.total || data.received<previous.received || Boolean(data.demo)!==Boolean(previous.demo) || data.demo?.generation!==previous.demo?.generation || data.session!==previous.session;
       const count=reset?0:Math.min(data.total-previous.total,data.events.length);
       const changed=reset || data.total!==previous.total;

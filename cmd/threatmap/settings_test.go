@@ -82,22 +82,22 @@ func TestSettingsPageNavigation(t *testing.T) {
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, httptest.NewRequest("GET", "/?view="+view, nil))
 		body := w.Body.String()
-		if w.Code != 200 || strings.Count(body, `id="demo-controls"`) != 1 || strings.Count(body, `src="/assets/demo-controls.js"`) != 1 {
+		if w.Code != 200 || (strings.Count(body, `id="demo-controls"`) == 1) != (view == "settings") || (strings.Count(body, `src="/assets/demo-controls.js"`) == 1) != (view == "settings") {
 			t.Fatal("missing or duplicate controls", view)
 		}
-		if strings.Contains(body, `id="demo-country"`) || !strings.Contains(body, `id="demo-speed"`) || !strings.Contains(body, `id="demo-reset"`) || !strings.Contains(body, `id="demo-pause"`) {
+		if strings.Contains(body, `id="demo-country"`) || (view == "settings" && (!strings.Contains(body, `id="demo-speed"`) || !strings.Contains(body, `id="demo-reset"`) || !strings.Contains(body, `id="demo-pause"`))) {
 			t.Fatal("wrong Demo generator controls", view)
 		}
 		if view != "settings" && !strings.Contains(body, `id="map-destination"`) {
 			t.Fatal("missing destination selection", view)
 		}
 		if view != "settings" {
-			if !strings.Contains(body, `href="?view=settings#`+view+`"`) {
+			if !strings.Contains(body, `href="?view=settings#dashboard"`) {
 				t.Fatal("wrong display settings link", view)
 			}
 			continue
 		}
-		for _, key := range []string{"general", "live", "demo", "room-live", "room-demo", "storage", "system", "setup", "about"} {
+		for _, key := range []string{"general", "dashboard", "situation-room", "storage", "system", "setup", "about"} {
 			if strings.Count(body, `href="#`+key+`"`) < 1 || strings.Count(body, `class="settings-card" id="`+key+`"`) != 1 {
 				t.Fatal("missing page or link", key)
 			}

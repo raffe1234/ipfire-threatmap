@@ -110,7 +110,7 @@ func TestAdminRouteBoundary(t *testing.T) {
 	if w := request("GET", "/?view=settings", "", nil, ""); w.Code != 303 || strings.Contains(w.Body.String(), "Protected networks") {
 		t.Fatal(w.Code)
 	}
-	if w := request("GET", "/?view=demo", "", nil, ""); !strings.Contains(w.Body.String(), `data-admin="false"`) {
+	if w := request("GET", "/?view=demo", "", nil, ""); strings.Contains(w.Body.String(), `id="demo-controls"`) {
 		t.Fatal("viewer marked admin")
 	}
 	cmd := `{"action":"resume"}`
@@ -136,7 +136,7 @@ func TestAdminRouteBoundary(t *testing.T) {
 	if w := request("GET", "/?view=settings", "", cookie, ""); w.Code != 200 || !strings.Contains(w.Body.String(), "Sign out of Admin") {
 		t.Fatal(w.Code)
 	}
-	if w := request("GET", "/?view=demo", "", cookie, ""); !strings.Contains(w.Body.String(), `data-admin="true"`) {
+	if w := request("GET", "/?view=settings", "", cookie, ""); !strings.Contains(w.Body.String(), `id="demo-controls"`) {
 		t.Fatal("admin controls unavailable")
 	}
 	if w := request("POST", "/api/demo/control", cmd, cookie, "http://evil.test"); w.Code != 403 || !demo.snapshot().Demo.Paused {
@@ -268,7 +268,7 @@ func TestAdminOpenRoutes(t *testing.T) {
 	if w := request("GET", "/api/settings", "", "", ""); w.Code != 200 {
 		t.Fatal(w.Code)
 	}
-	if w := request("GET", "/?view=demo", "", "", ""); w.Code != 200 || !strings.Contains(w.Body.String(), `data-admin="true"`) {
+	if w := request("GET", "/?view=settings", "", "", ""); w.Code != 200 || !strings.Contains(w.Body.String(), `id="demo-controls"`) {
 		t.Fatal("demo", w.Code)
 	}
 	cmd := `{"action":"resume"}`

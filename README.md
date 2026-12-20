@@ -220,13 +220,17 @@ Append one of these paths to the server address, for example `http://192.168.1.1
 
 | View | Path |
 | --- | --- |
-| Dashboard · Live | `/?view=live` |
-| Dashboard · Demo | `/?view=demo` |
-| Situation Room · Live | `/?view=situationroom&source=live` |
+| Dashboard · selected source | `/?view=dashboard` (or `/`) |
+| Dashboard · all firewalls | `/?view=dashboard&source=0` |
+| Dashboard · firewall 1 | `/?view=dashboard&source=1` |
+| Dashboard · Demo | `/?view=dashboard&source=demo` |
+| Situation Room · selected source | `/?view=situationroom` |
+| Situation Room · all firewalls | `/?view=situationroom&source=0` |
+| Situation Room · firewall 1 | `/?view=situationroom&source=1` |
 | Situation Room · Demo | `/?view=situationroom&source=demo` |
 | Settings | `/?view=settings` |
 
-The root page, Settings navigation and `/?view=situationroom` use Live when available and Demo in demo-only mode. An explicit link to a disabled source shows an unavailable page. The shortcuts `/view=live` and `/view=demo` redirect to the dashboard links above.
+Choose **Settings → General → Data source** once for both displays. The choices reflect the configured firewall names and slots (1–10); **All firewalls** is the combined Live feed, including older unattributed history. Demo is separate. The browser remembers the selection with a display-only cookie for this host. Reload unqualified open views after changing the selection. Explicit links override the saved choice without changing it; unavailable explicit sources show an unavailable page instead of silently switching. The older `?view=live`, `?view=demo`, `source=live` and `/view=live|demo` bookmarks remain supported.
 
 ### Settings pages
 
@@ -235,16 +239,14 @@ Choose a page from the sidebar or the page selector on small screens. Bookmark t
 | Page | Path |
 | --- | --- |
 | General | `/?view=settings#general` |
-| Live display | `/?view=settings#live` |
-| Demo display | `/?view=settings#demo` |
-| Situation Room Live | `/?view=settings#room-live` |
-| Situation Room Demo | `/?view=settings#room-demo` |
+| Dashboard | `/?view=settings#dashboard` |
+| Situation Room | `/?view=settings#situation-room` |
 | Data & Storage | `/?view=settings#storage` |
 | System Status | `/?view=settings#system` |
 | Setup Guide | `/?view=settings#setup` |
 | About and supported protection sources | `/?view=settings#about` |
 
-Display preferences save in this browser. Reload other open views to apply them. Each wallboard has its own Feel and display settings. The Demo generator is shared across viewers. Changes to speed and pause state affect everyone watching Demo. Source countries are randomly selected from 100 countries with fictional weights; one country may account for much of the traffic. The map destination remains a separate display preference. Resetting the Demo session reshuffles the weights and preserves saved history. Use **Refresh status** to see changes made in another window.
+Display preferences save in this browser. Reload other open views to apply them. Dashboard and Situation Room keep separate Live and Demo preferences; all Live firewalls share the Live display settings. The Demo generator is shown in General when Demo is selected and is shared across viewers. Changes to speed and pause state affect everyone watching Demo. Source countries are randomly selected from 100 countries with fictional weights; one country may account for much of the traffic. The map destination remains a separate display preference. Resetting the Demo session reshuffles the weights and preserves saved history. Use **Refresh status** to see changes made in another window.
 
 **TV / wallboard screen protection:** In **Settings → General → Screen protection**, optionally select a pixel shift interval (1, 5 or 10 minutes) and/or inactivity dimming (1, 5, 15, 30 or 60 minutes). Both are off by default and apply to Dashboard and Situation Room, including map fullscreen, in this browser. Reload open views after changing settings. Pixel shift is limited to 3 CSS pixels and disabled with reduced motion. Select a 10–100% black overlay (30% default). Pointer movement, touch or keyboard input restores normal brightness. At 100% the view is intentionally hidden, and the wake gesture is consumed to avoid activating hidden controls. This does not turn off the display or change its hardware brightness. Live/Demo collection and display updates continue. These measures cannot prevent all screen wear or burn-in; use the display's built-in protections and sleep schedule too. No screen wake lock is requested.
 

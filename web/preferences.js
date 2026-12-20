@@ -45,9 +45,31 @@
     function reset(source){const fields=source==='general'?['theme','wallboardLabel','pixelShift','idleDimming','dimmingStrength']:source.startsWith('room-')?['destination','animate','activityPeriod','rateUnit','thermalDuration','markerDuration','briefingInterval','dayNight','feel']:['destination','animate','rows','period','activityPeriod','rateUnit','statisticsInterval','overviewExpanded'];let ok=true;for(const field of fields){const k=key(source,field);try{storage.removeItem(k);}catch{ok=false;}}return ok;}
     return {read,write,reset,validWallboardLabel};
   }
-  if(typeof module!=='undefined'&&module.exports){module.exports={preferences,themes,rows,periods,statisticsIntervals};return;}
+  // The server fixes the scope for the lifetime of the document. Never
+  // substitute an aggregate response if a numbered firewall is selected.
+  function sourceScope(dataset){
+    const source=dataset.source;
+    const firewallId=Number(dataset.firewallId||0);
+    if(!['live','demo'].includes(source)||!Number.isInteger(firewallId)||firewallId<0||firewallId>10||(source==='demo'&&firewallId!==0))throw Error('Invalid display scope');
+    const prefix='/api/'+source+(firewallId?'/'+firewallId:'');
+    const matches=data=>(data?.firewall_id??0)===firewallId;
+    return {source,firewallId,prefix,matches};
+  }
+  // The browser sends the chosen scope with unqualified view requests.
+  // This is a display-only cookie, distinct from the HttpOnly Admin session.
+  function saveDisplaySource(doc, value, secure){
+    if(!/^(?:0|[1-9]|10|demo)$/.test(value))return false;
+    const name='threatmap_display_source';
+    try{
+      doc.cookie=name+'='+value+'; Path=/; Max-Age=31536000; SameSite=Lax'+(secure?'; Secure':'');
+      return doc.cookie.split(';').some(c=>c.trim()===name+'='+value);
+    }catch{return false;}
+  }
+  if(typeof module!=='undefined'&&module.exports){module.exports={preferences,themes,rows,periods,statisticsIntervals,sourceScope,saveDisplaySource};return;}
   // Theme is loaded before the body, even if storage is denied.
   const storage={getItem:k=>localStorage.getItem(k),setItem:(k,v)=>localStorage.setItem(k,v),removeItem:k=>localStorage.removeItem(k)};
   window.threatMapPreferences=()=>preferences(storage,new Set(typeof threatMapWorld==='undefined'?[]:threatMapWorld.map(c=>c[0]).filter(Boolean)));
+  window.threatMapSourceScope=()=>sourceScope(document.documentElement.dataset);
+  window.threatMapSaveDisplaySource=value=>saveDisplaySource(document,value,location.protocol==='https:');
   document.documentElement.dataset.theme=window.threatMapPreferences().read('general','theme','dark');
 })();

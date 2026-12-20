@@ -127,3 +127,17 @@ test('DNS polling fallback derives new hits only after a baseline',async()=>{
  await new Promise(setImmediate);assert.equal(updates.at(-1).freshDNS,false);
  n=100;[...timers.values()].find(t=>t.delay===2000).fn();await new Promise(setImmediate);assert.equal(updates.at(-1).freshDNS,true);stop();
 });
+
+test('numbered SSE and polling stay on the selected firewall and reject mixed snapshots',async()=>{
+ const scope=require('../web/preferences.js').sourceScope({source:'live',firewallId:3});
+ const updates=[],urls=[],statuses=[];
+ const stop=startLive({EventSource:FakeSource,fetch:async url=>{urls.push(url);return {ok:true,json:async()=>({...snap(1,[{firewall_id:3}]),firewall_id:3})}},schedule:setTimeout,cancel:clearTimeout,apply:d=>updates.push(d),status:s=>statuses.push(s),sourceName:'live',scope});
+ try{
+   const s=FakeSource.instance;assert.equal(s.url,'/api/live/3/stream');s.open();
+   s.send(snap(1,[{}]));assert.equal(updates.length,0);
+   s.send({...snap(1,[{firewall_id:1}]),firewall_id:3});assert.equal(updates.length,0);
+   s.send({...snap(1,[{firewall_id:3}]),firewall_id:3,ips:{total:1,events:[{firewall_id:1}]}});assert.equal(updates.length,0);
+   s.send({...snap(1,[{firewall_id:3}]),firewall_id:3});assert.equal(updates.length,1);
+   s.error(2);await new Promise(setImmediate);assert.deepEqual(urls,['/api/live/3/events']);assert.equal(updates.length,2);
+ }finally{stop()}
+});

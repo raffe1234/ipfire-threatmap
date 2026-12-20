@@ -171,7 +171,7 @@ Normal startup creates independent live and synthetic stores, producers, stream 
 - `GET /api/live/{events,stream,history}` and `GET /api/demo/{events,stream,history}` are permanently bound to their source; disabled sources return HTTP 503. `GET /api/{events,stream,history}` remains live in normal operation and demo in explicitly configured demo-only mode (009 compatibility). No runtime fallback between sources.
 - `POST /api/demo/control` targets the synthetic engine only. The shared process-wide SSE budget remains 16 clients, including legacy aliases. Each source has one publisher and bounded latest-wins queues. `GET /api/status` exposes enabled sources, UDP listener state, last accepted live syslog time (if any), and demo pause state. `GET /healthz` is process liveness, not firewall readiness. UDP silence does not establish that the firewall is offline.
 - Snapshots add a source-local opaque session ID and last accepted live syslog time. The ID changes on process restart; demo reset also increments its existing generation. The browser validates the source and establishes a new baseline on navigation/reconnect/restart. Ordinary links load a fresh document for each view, avoiding shared mutable frontend state or overlapping source fetches. Browser back/forward restores a fresh document if a cached page returns. Map preferences and row limit keep their existing live keys; demo keys are distinct. Preferences at a different browser origin cannot be migrated automatically.
-- Dashboard uses ordinary links to `/?view=live` and `/?view=demo`. Its Situation Room link carries an explicit `source=live` or `source=demo`. Settings at `/?view=settings` uses the configured default for both links. Bookmarks to `/?view=situationroom` still use that default. Unknown views use the configured default (live, or demo-only). Disabled explicit views show an unavailable page. Settings is a non-streaming page; Situation Room opens one stream for the selected source.
+- Since 015c, unqualified Dashboard and Situation Room links use the same validated browser display-source cookie, defaulting to combined Live or Demo in demo-only mode. Explicit source IDs override it without changing it. Invalid or unavailable explicit choices never load another source. Old view and source aliases remain supported. Settings is a non-streaming page; Situation Room opens one stream for the selected scope.
 - Invalid enabled-source configuration, explicit history startup failure, or fatal UDP/HTTP listener failure stops the application rather than silently presenting a healthy receiver. Managed GeoIP update failures and runtime history write/queue failures retain existing degraded behavior. Both producers stop before their history queues drain. HTTP request contexts and publishers are canceled, with a five-second HTTP shutdown deadline. SQLite drain and GeoIP cancellation follow their existing bounded queue/request behavior; a stalled filesystem can still delay process exit. Allow at least 30 seconds for a normal Docker stop.
 - Migration: first test the image with temporary history volumes or demo-only, then stop both 009 writers, back up offline, and attach existing source-specific volumes to the new paths. See HISTORY.md. Retain the old image and stopped container definitions until practical validation. No schema change. Do not run two writers against the same volume or run a second live receiver against production traffic. Viewer HTTP APIs remain anonymous, for trusted LAN only; administrative APIs require Admin when a password is configured since 012a.
 
@@ -181,7 +181,7 @@ Acceptance checks: open Live and Demo simultaneously; verify paused demo does no
 
 Settings uses the existing origin-local destination, animation and row-limit keys without rewriting them. Theme and default history period use v1 keys. Reset is limited to the selected preference group; invalid values fall back to defaults. Storage failure is reported in Settings. Existing open views apply changes on reload; changing the browser address does not transfer preferences. The map stays dark in light theme and honors reduced motion.
 
-`GET /api/settings` is an allowlisted read-only snapshot of effective receiver port/WAN, source state, GeoIP verification/update state, and independent history limits, approximate bytes, pending/dropped writes and error state. It does not query SQLite or expose events, paths, sender addresses or environment variables. The Demo snapshot includes the generator state. Settings requests a snapshot on entry to a Demo, storage or status page, on manual refresh and after successful generator commands. Requests have a timeout. No event stream or background polling is used. The shared controls use the same Admin-protected POST endpoint as Dashboard. Settings navigation uses URL fragments and browser history. The old `#situation-room` bookmark opens Situation Room Live. HTTP liveness is not firewall connectivity. Development patch identifier is not a release version.
+`GET /api/settings` is an allowlisted read-only snapshot of effective receiver port/WAN, source state, GeoIP verification/update state, and independent history limits, approximate bytes, pending/dropped writes and error state. It does not query SQLite or expose events, paths, sender addresses or environment variables. The Demo snapshot includes the generator state. Settings requests a snapshot on entry to General with Demo selected, storage or status, on manual refresh and after successful generator commands. Requests have a timeout. No event stream or background polling is used. The shared controls live only in General and use the Admin-protected POST endpoint. Settings navigation uses URL fragments and browser history; old Live/Demo section fragments resolve to the consolidated Dashboard or Situation Room page. HTTP liveness is not firewall connectivity. Development patch identifier is not a release version.
 
 Standard Compose already uses named GeoIP/history volumes; no host directory is needed on new installs. Keep existing bind mounts when upgrading. The setup guide uses example addresses only. Server changes still require container recreation; authenticated configuration, command generation, detailed Situation Room controls and arc tuning are deferred. The recent-event row count is configured only in Settings. No schema or Go runtime environment changes in 010b; Compose requires THREATMAP_IP.
 
@@ -248,7 +248,7 @@ The five activity cards share the same report renderer and semantic colors. `ove
 
 ### Situation Room (010d)
 
-Use `?view=situationroom&source=live` or `?view=situationroom&source=demo`. Set the display anchor, motion, activity period and rate unit under Settings → Situation Room for each source. The wallboard uses the same source-specific stream and activity request as the analysis view. Top lists are over the retained recent firewall ring, not saved history. No history query is needed. The map shows a bounded selection, not every event; geographic arcs are indicative country-to-anchor connections. Counter pulses are session changes, separate from rolling totals. Browser-only preferences and hidden details are not access control. Use on a trusted LAN.
+Use `?view=situationroom` for the saved choice or `?view=situationroom&source=0|1|…|10|demo` for explicit sources. Set the display anchor, motion, activity period and rate unit under Settings → Situation Room for each source. The wallboard uses the same source-specific stream and activity request as the analysis view. Top lists are over the retained recent firewall ring, not saved history. No history query is needed. The map shows a bounded selection, not every event; geographic arcs are indicative country-to-anchor connections. Counter pulses are session changes, separate from rolling totals. Browser-only preferences and hidden details are not access control. Use on a trusted LAN.
 
 
 ### Situation Room — Wow Foundation (010d.1.1)
@@ -285,7 +285,7 @@ Both map views use the same existing mapped external-peer and direction metadata
 
 ### Feel Foundation & Security Operations (010d.1.5)
 
-The `?view=situationroom&source=live|demo` route remains unchanged. Each source has its own validated browser-local `feel` preference (`command-center` default, `security-operations`); Settings saves immediately, reload the wallboard to apply. Reset restores the default. The other room settings remain source-local and shared across Feel. The selected Feel supplies its recommended composition, not a customizable layout. The heading identifies the Feel; the original optional IPFire wordmark remains unchanged. Country flags use a local SVG sprite (Twemoji artwork; see LICENSES.md) in both Feel rankings and the merged event feed. Unsupported region codes remain text-only. The wide Security Operations map uses the remaining stage height and width at its original 2:1 aspect ratio, with the key outside the stage.
+The Situation Room route accepts the saved choice or an explicit source; the older source=live alias still selects combined Live. Each source has its own validated browser-local `feel` preference (`command-center` default, `security-operations`); Settings saves immediately, reload the wallboard to apply. Reset restores the default. The other room settings remain source-local and shared across Feel. The selected Feel supplies its recommended composition, not a customizable layout. The heading identifies the Feel; the original optional IPFire wordmark remains unchanged. Country flags use a local SVG sprite (Twemoji artwork; see LICENSES.md) in both Feel rankings and the merged event feed. Unsupported region codes remain text-only. The wide Security Operations map uses the remaining stage height and width at its original 2:1 aspect ratio, with the key outside the stage.
 
 Security Operations uses the same SVG map, effects, single selected-source transport and existing 15-second activity report. The five KPI retain their real meanings, including received messages (not a protection family). Coverage is receiver observation over the selected period, not protection effectiveness; family-specific coverage remains visible. Trend and spectrum reuse the report's completed UTC buckets: line gaps are not joined, hollow points/outlined cells denote partial observation, dashed cells denote missing data and observed zero is distinct. The common trend scale is counts, not rates. Spectrum intensity is relative within each family, not a cross-family rate comparison. The mix donut uses session record shares, not a count of unique attacks. Rankings remain the latest up to 100 firewall records, including unknown groups; percentages use that sample denominator. The five newest entries are selected from bounded retained family records and available DNS minute aggregates (labeled as such), never exposing DNS domain or client strings. No new server data, transport, dependency or schema. No extra historical ranking queries. Narrow views scroll; practical TV verification remains necessary.
 
@@ -524,7 +524,7 @@ operator acceptance checks, not inferred from source tests.
 ## Build identity (012p)
 
 `cmd/threatmap/version.go` defines the development patch and default development version
-(`1.2.1-dev`). Docker embeds its version argument, source revision and exact
+(`1.3.0-dev`). Docker embeds its version argument, source revision and exact
 project-source archive SHA-256 using the Go linker. Version reporting is
 independent of environment variables, GeoIP, storage and server startup.
 The build validates version/revision/hash syntax and requires a known
@@ -692,3 +692,23 @@ session buffers, filtered history/period statistics, transactional
 migration and minute persistence. The browser remains combined Live or Demo
 until the next milestone; see [history](HISTORY.md#schema-v8-015b) for APIs
 and coverage semantics.
+
+
+## Display source selection (015c)
+
+The server renders the enabled source choices using configured slot IDs and
+escaped names. A host-local, non-authentication cookie stores just `0`,
+`1`–`10` or `demo`; it is not an environment variable or an Admin session.
+The server validates it on every unqualified view request. An unavailable
+saved choice falls back to the enabled default; invalid or unavailable
+explicit choices never render a streaming page. Reset General selects the
+default. Explicit bookmarks remain pinned on reload.
+
+The rendered document fixes `data-source` (Live or Demo) and
+`data-firewall-id` (zero or a configured slot). A shared browser scope helper
+constructs the API prefix for SSE, fallback polling, activity, history and
+statistics. The response identity is validated before rendering; switching
+views loads a new document rather than retaining stale events. No extra
+polling, server receiver, DB or schema migration is introduced. History and
+activity for a numbered slot exclude older unattributed records and show
+that storage diagnostics apply to the shared Live database.

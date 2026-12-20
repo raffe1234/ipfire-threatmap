@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 'use strict';
 
-// Dashboard supplies stream snapshots. Settings refreshes its Admin snapshot
-// after each accepted command and never opens an event stream.
+// Settings refreshes its Admin snapshot after each accepted command and
+// never opens an event stream.
 window.threatMapDemoControls = function ({admin, expired, refresh}) {
   const el=id=>document.getElementById(id);
   const controls=el('demo-controls'), message=el('demo-message');
