@@ -712,3 +712,37 @@ views loads a new document rather than retaining stale events. No extra
 polling, server receiver, DB or schema migration is introduced. History and
 activity for a numbered slot exclude older unattributed records and show
 that storage diagnostics apply to the shared Live database.
+
+
+### 016a — Situation Room Skins
+
+Keep Skin separate from Feel, data source, layout and data-driven Wow effects.
+`preferences.js` owns the validated catalogue and room-local Skin settings;
+`skins.js` selects an original artwork painter and mounts the common header
+slot. `skins.css` owns peripheral decoration and motion. The existing header
+isolation keeps the decoration behind the contents; the outer gutter layer
+is behind all panels and has no pointer events. None mounts nothing. No
+changes to maps, event colours, document flow, network, storage or telemetry.
+
+Aurora paints two 960×192 Canvas 2D textures once (about 1.41 MiB of raw RGBA
+pixels, excluding browser overhead). Each uses layered, translucent vertical
+rays and a folded curve. CSS moves the textures slowly with `transform` only;
+there are no redraw loops, timers or extra requests. Canvas failures leave a
+static CSS glow. Intensity is relative to the safe visual ceiling; it is not
+an unrestricted opacity overlay. Static mode, reduced motion, forced colours,
+visibility, fullscreen and page lifecycle suppress animation. Forced colours
+and print suppress decoration. The fullscreen map stays unskinned.
+
+To add a Skin, extend the catalogue, register a bounded painter and supply
+its decorative CSS variables and optional transform animation. Reuse the
+header slot and lifecycle; do not attach decorative effects to event layers
+or overwrite semantic colours. Future light Feels can select the lower
+`data-skin-tone=light` ceiling and must be visually checked for contrast.
+A future Skin requiring other surfaces should extend the shared slot contract
+rather than modifying individual Feels. Artwork is original project code
+under the project license, not a downloaded image or remote service.
+
+Test all three Feels, Live and Demo, None, maximum intensity, reduced motion,
+static/slow controls, fullscreen, dimming and mobile/TV layouts. Verify no
+skin nodes on None, no per-frame drawing, and no new API traffic. Check client
+GPU/CPU separately from NAS usage. Do not claim compatibility with unbuilt Feels.

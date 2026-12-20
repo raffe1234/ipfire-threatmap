@@ -3,6 +3,7 @@
 (function () {
   'use strict';
   const themes=['dark','light','system'], rows=['1','3','5','10','25','50','100'], periods=['1h','24h','7d','30d'], statisticsIntervals=['15','30','60','300','900','2700','7200','21600','43200','86400'];
+  const skinChoices=[['none','None (default)'],['aurora','Aurora']], skinIntensities=['20','40','60','80','100'];
   const validWallboardLabel=value=>typeof value==='string'&&value.length<=10&&value===value.trim()&&/^[\p{L}\p{N}][\p{L}\p{M}\p{N} ._-]*$/u.test(value);
   // Retain the 009/010 keys as the compatibility schema. New keys are versioned.
   function preferences(storage, countries) {
@@ -11,7 +12,7 @@
       if(source==='general'&&['theme','wallboardLabel','pixelShift','idleDimming','dimmingStrength'].includes(field))return 'ipfire-threatmap.v1.'+field;
       if(!validSource(source))throw Error('Invalid preference source');
       if(source.startsWith('room-')){
-        if(!['destination','animate','activityPeriod','rateUnit','thermalDuration','markerDuration','briefingInterval','dayNight','feel'].includes(field))throw Error('Invalid Situation Room preference');
+        if(!['destination','animate','activityPeriod','rateUnit','thermalDuration','markerDuration','briefingInterval','dayNight','feel','skin','skinIntensity','skinMotion'].includes(field))throw Error('Invalid Situation Room preference');
         return 'ipfire-threatmap.v1.'+source+'.'+field;
       }
       const demo=source==='demo';
@@ -32,6 +33,9 @@
       if(field==='activityPeriod')return ['1h','24h','7d'].includes(value);
       if(field==='statisticsInterval')return statisticsIntervals.includes(value);
       if(field==='rateUnit')return ['auto','sec','min','hour','day'].includes(value);
+      if(field==='skin')return skinChoices.some(([id])=>id===value);
+      if(field==='skinIntensity')return skinIntensities.includes(value);
+      if(field==='skinMotion')return ['still','slow'].includes(value);
       if(field==='feel')return ['command-center','security-operations','sentinel'].includes(value);
       if(field==='dayNight')return ['off','line','shade'].includes(value);
       if(field==='briefingInterval')return ['0','10','20','30','60'].includes(value);
@@ -42,8 +46,8 @@
     }
     function read(source,field,fallback){const k=key(source,field);try{const v=storage.getItem(k);return valid(field,v)?v:fallback;}catch{return fallback;}}
     function write(source,field,value){const k=key(source,field);if(!valid(field,value))return false;try{storage.setItem(k,value);return true;}catch{return false;}}
-    function reset(source){const fields=source==='general'?['theme','wallboardLabel','pixelShift','idleDimming','dimmingStrength']:source.startsWith('room-')?['destination','animate','activityPeriod','rateUnit','thermalDuration','markerDuration','briefingInterval','dayNight','feel']:['destination','animate','rows','period','activityPeriod','rateUnit','statisticsInterval','overviewExpanded'];let ok=true;for(const field of fields){const k=key(source,field);try{storage.removeItem(k);}catch{ok=false;}}return ok;}
-    return {read,write,reset,validWallboardLabel};
+    function reset(source){const fields=source==='general'?['theme','wallboardLabel','pixelShift','idleDimming','dimmingStrength']:source.startsWith('room-')?['destination','animate','activityPeriod','rateUnit','thermalDuration','markerDuration','briefingInterval','dayNight','feel','skin','skinIntensity','skinMotion']:['destination','animate','rows','period','activityPeriod','rateUnit','statisticsInterval','overviewExpanded'];let ok=true;for(const field of fields){const k=key(source,field);try{storage.removeItem(k);}catch{ok=false;}}return ok;}
+    return {read,write,reset,validWallboardLabel,skinChoices,skinIntensities};
   }
   // The server fixes the scope for the lifetime of the document. Never
   // substitute an aggregate response if a numbered firewall is selected.

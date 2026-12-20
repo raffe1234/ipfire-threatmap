@@ -1,0 +1,50 @@
+/* SPDX-FileCopyrightText: 2026 raffe1234
+   SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Shared, opt-in skin surfaces. The artwork lives behind header content and
+   in the outer gutter, never above the map, metrics, status or controls. */
+:root[data-view=situationroom][data-skin] body{isolation:isolate}
+:root[data-view=situationroom][data-skin] body::before{
+  content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:var(--skin-perimeter,none);opacity:var(--skin-intensity,.6);
+}
+:root[data-view=situationroom][data-skin] .wall-header{
+  position:relative;isolation:isolate;
+}
+.skin-header-art{
+  position:absolute;inset:0;z-index:-1;pointer-events:none;overflow:hidden;
+  border-radius:inherit;
+  background:var(--skin-header-glow,none);
+  /* The intensity is a relative strength, not permission to obscure text. */
+  opacity:calc(var(--skin-intensity,.6) * var(--skin-header-ceiling,.32));
+}
+.skin-header-art canvas{
+  position:absolute;left:-6%;top:0;width:112%;height:100%;display:block;
+  pointer-events:none;animation-play-state:paused;
+}
+/* Aurora: translucent folded curtains, with a quiet complementary violet glow.
+   No colours used for network events are changed. */
+:root[data-skin=aurora]{
+  --skin-perimeter:
+    radial-gradient(ellipse at 9% 0%,#1b956e45,transparent 52%),
+    radial-gradient(ellipse at 96% 0%,#7957b94d,transparent 52%),
+    radial-gradient(ellipse at 42% 100%,#1e775a30,transparent 54%);
+  --skin-header-glow:linear-gradient(100deg,#123b32 0%,#164e41 22%,#152c41 55%,#3b295e 82%,#101a33 100%);
+}
+[data-skin=aurora] .skin-header-art canvas:first-child{
+  animation:skin-aurora-drift 54s ease-in-out infinite alternate;
+  animation-play-state:paused;
+}
+[data-skin=aurora] .skin-header-art canvas:nth-child(2){
+  animation:skin-aurora-drift-back 71s ease-in-out infinite alternate;
+  animation-play-state:paused;
+}
+[data-skin-motion=slow] .skin-header-art canvas{animation-play-state:running!important}
+@keyframes skin-aurora-drift{from{transform:translateX(-4%)}to{transform:translateX(4%)}}
+@keyframes skin-aurora-drift-back{from{transform:translateX(4%)}to{transform:translateX(-4%)}}
+/* A future light Feel can opt into a lower artwork ceiling without duplicating
+   the skin. Fullscreen map is intentionally free of decorative overlays. */
+:root[data-skin-tone=light]{--skin-header-ceiling:.14}
+@media(prefers-reduced-motion:reduce){.skin-header-art canvas{animation:none!important}}
+@media (forced-colors:active), print{
+  :root[data-view=situationroom][data-skin] body::before,.skin-header-art{display:none!important}
+}

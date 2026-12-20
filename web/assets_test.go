@@ -17,6 +17,8 @@ func TestEmbeddedBrowserAssets(t *testing.T) {
 		"situationroom.html":   SituationRoomPage,
 		"situationroom.js":     SituationRoomScript,
 		"situationroom.css":    SituationRoomCSS,
+		"skins.css":            SkinsCSS,
+		"skins.js":             SkinsScript,
 		"index.html":           DashboardPage,
 		"demo-controls.html":   []byte(DemoControlsHTML),
 		"demo-controls.js":     DemoControlsScript,

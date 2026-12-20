@@ -520,7 +520,7 @@ func run() error {
 	applicationRoutes(mux, live, demo, liveHub, demoHub, admin)
 	registerSatelliteAssets(mux)
 	mux.Handle("GET /source", sourceHandler("/usr/share/threatmap/source.tar.gz"))
-	for path, asset := range map[string][]byte{"/assets/demo-controls.js": web.DemoControlsScript, "/assets/dashboard.js": web.DashboardScript, "/assets/situationroom.js": web.SituationRoomScript, "/assets/world-data.js": web.WorldData, "/assets/map.js": web.MapScript, "/assets/live.js": web.LiveScript, "/assets/stats.js": web.StatsScript, "/assets/ips.js": web.IPSScript, "/assets/blocklists.js": web.BlocklistScript, "/assets/dns.js": web.DNSScript, "/assets/history.js": web.HistoryScript, "/assets/activity.js": web.ActivityScript, "/assets/overview.js": web.OverviewScript, "/assets/preferences.js": web.PreferencesScript, "/assets/screen-protection.js": web.ScreenProtectionScript, "/assets/settings.js": web.SettingsScript} {
+	for path, asset := range map[string][]byte{"/assets/demo-controls.js": web.DemoControlsScript, "/assets/dashboard.js": web.DashboardScript, "/assets/situationroom.js": web.SituationRoomScript, "/assets/skins.js": web.SkinsScript, "/assets/world-data.js": web.WorldData, "/assets/map.js": web.MapScript, "/assets/live.js": web.LiveScript, "/assets/stats.js": web.StatsScript, "/assets/ips.js": web.IPSScript, "/assets/blocklists.js": web.BlocklistScript, "/assets/dns.js": web.DNSScript, "/assets/history.js": web.HistoryScript, "/assets/activity.js": web.ActivityScript, "/assets/overview.js": web.OverviewScript, "/assets/preferences.js": web.PreferencesScript, "/assets/screen-protection.js": web.ScreenProtectionScript, "/assets/settings.js": web.SettingsScript} {
 		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 			w.Header().Set("Cache-Control", "no-cache")
@@ -536,6 +536,11 @@ func run() error {
 		w.Header().Set("Content-Type", "text/css; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-cache")
 		w.Write(web.SituationRoomCSS)
+	})
+	mux.HandleFunc("GET /assets/skins.css", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/css; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-cache")
+		w.Write(web.SkinsCSS)
 	})
 	mux.HandleFunc("GET /assets/theme.css", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/css; charset=utf-8")

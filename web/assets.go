@@ -20,6 +20,12 @@ var SituationRoomScript []byte
 //go:embed situationroom.css
 var SituationRoomCSS []byte
 
+//go:embed skins.css
+var SkinsCSS []byte
+
+//go:embed skins.js
+var SkinsScript []byte
+
 //go:embed index.html
 var DashboardPage []byte
 

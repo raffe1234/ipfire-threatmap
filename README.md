@@ -25,7 +25,7 @@ Build from source if no public image is listed.
 ## What it does
 
 - **Dashboard:** geographic visualization, recent events, activity rates and per-source reports for supported native IPFire syslog formats.
-- **Situation Room:** three wallboard Feels (Command Center, Security Operations and Sentinel / Futuristic), with direct links for a second monitor or TV.
+- **Situation Room:** three wallboard Feels (Command Center, Security Operations and Sentinel / Futuristic), with direct links for a second monitor or TV. Optional Aurora Skin adds decorative northern lights independently of Feel.
 - **Demo:** explore synthetic activity without a firewall or GeoIP download. Live and Demo data stay separate.
 - **Local operation:** optional bounded SQLite history, automatic signed GeoIP database updates, browser-local preferences and optional screen protection. No external frontend, telemetry, SSH access to the firewall or firewall-rule control.
 
@@ -247,6 +247,8 @@ Choose a page from the sidebar or the page selector on small screens. Bookmark t
 | About and supported protection sources | `/?view=settings#about` |
 
 Display preferences save in this browser. Reload other open views to apply them. Dashboard and Situation Room keep separate Live and Demo preferences; all Live firewalls share the Live display settings. The Demo generator is shown in General when Demo is selected and is shared across viewers. Changes to speed and pause state affect everyone watching Demo. Source countries are randomly selected from 100 countries with fictional weights; one country may account for much of the traffic. The map destination remains a separate display preference. Resetting the Demo session reshuffles the weights and preserves saved history. Use **Refresh status** to see changes made in another window.
+
+**Situation Room Skins:** In **Settings → Situation Room**, choose `None` (default) or `Aurora`, choose 20–100% relative intensity and optional slow drift or static artwork. The Skin decorates the header and outer edges only. It is independent of Feel, map animations, event data and colours. Live and Demo retain separate Skin preferences, shared by all Live firewalls. Reload open Situation Room views after changing preferences. The map-only fullscreen view is undecorated. Motion pauses while hidden or in fullscreen and respects reduced-motion settings. Skins are rendered locally without external assets.
 
 **TV / wallboard screen protection:** In **Settings → General → Screen protection**, optionally select a pixel shift interval (1, 5 or 10 minutes) and/or inactivity dimming (1, 5, 15, 30 or 60 minutes). Both are off by default and apply to Dashboard and Situation Room, including map fullscreen, in this browser. Reload open views after changing settings. Pixel shift is limited to 3 CSS pixels and disabled with reduced motion. Select a 10–100% black overlay (30% default). Pointer movement, touch or keyboard input restores normal brightness. At 100% the view is intentionally hidden, and the wake gesture is consumed to avoid activating hidden controls. This does not turn off the display or change its hardware brightness. Live/Demo collection and display updates continue. These measures cannot prevent all screen wear or burn-in; use the display's built-in protections and sleep schedule too. No screen wake lock is requested.
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## Patch 016a — Add reusable Situation Room Skins and Aurora
+
+- Add optional local Skin, intensity and motion preferences independently of Feel, with None as the default and separate Live/Demo choices.
+- Add original procedural Aurora curtains in the header and peripheral glow without changing map, event colours, layouts or controls.
+- Paint two bounded textures once and use slow compositor-friendly movement; support static mode, reduced motion, forced colours and hidden/fullscreen pause. No network assets or new runtime dependencies.
+- Report development patch 016a and default version 1.4.0-dev.
+
 ## Patch 015c — Select firewall or Demo in Settings
 
 - Choose All firewalls, any configured numbered firewall, or Demo in Settings → General. Dashboard and all Situation Room Feels use that choice; explicit source links override it without modifying it.
