@@ -1,0 +1,289 @@
+// SPDX-FileCopyrightText: 2026 raffe1234
+// SPDX-License-Identifier: AGPL-3.0-or-later
+'use strict';
+
+// First stable release only. This maintainer tool never creates a Git tag,
+// release or public package, changes visibility, deletes anything remotely,
+// or publishes to an already public registry package.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const crypto = require('node:crypto');
+const { execFileSync } = require('node:child_process');
+const { verify, checkLoopback, requireEmptyLoopback } = require('./release-delivery.cjs');
+
+const version = '1.0.0';
+const tag = 'v' + version;
+const project = 'raffe1234/ipfire-threatmap';
+const repository = 'ghcr.io/' + project;
+const packagePath = 'https://api.github.com/user/packages/container/ipfire-threatmap';
+const releaseBase = 'https://github.com/' + project + '/releases/download/' + tag + '/';
+const sourceName = 'ipfire-threatmap-' + version + '-source.tar.gz';
+const sha = bytes => 'sha256:' + crypto.createHash('sha256').update(bytes).digest('hex');
+const isDigest = value => typeof value === 'string' && /^sha256:[0-9a-f]{64}$/.test(value);
+const jsonBytes = value => Buffer.from(JSON.stringify(value, null, 2) + '\n');
+
+async function releasePlan(directory, seal) {
+    const plan = await verify(directory, seal);
+    const id = plan.identity;
+    assert.equal(id.version, version, 'Only the exact first stable version may be promoted');
+    assert.match(id.revision, /^[0-9a-f]{40}$/);
+    assert.match(id.run_id, /^[0-9]+$/);
+    assert(isDigest(id.source_digest));
+    const native = plan.manifests.map(({ descriptor, blobs }) => {
+        const arch = descriptor.platform.architecture;
+        const receipt = JSON.parse(fs.readFileSync(path.join(directory, 'receipts/retention-' + arch + '.json')));
+        for (const [k,v] of Object.entries({ version, revision: id.revision, architecture: arch,
+            manifest_digest: descriptor.digest, config_digest: blobs[0].digest, layer_digest: blobs[1].digest }))
+            assert.equal(receipt[k], v, 'Native receipt mismatch: ' + k);
+        assert(isDigest(receipt.bundle_digest));
+        for (const key of ['scanned_archive_sha256', 'vulnerability_report_sha256'])
+            assert.match(receipt[key], /^[0-9a-f]{64}$/);
+        return { architecture: arch, manifest_digest: descriptor.digest, config_digest: blobs[0].digest,
+            layer_digest: blobs[1].digest, bundle_digest: receipt.bundle_digest,
+            scan_archive_sha256: receipt.scanned_archive_sha256, scan_report_sha256: receipt.vulnerability_report_sha256 };
+    });
+    const files = JSON.parse(fs.readFileSync(path.join(directory, 'bundle.json'))).files;
+    const source = files.find(f => f.path === 'source-delivery.tar.gz');
+    const record = {
+        version, git_tag: tag, revision: id.revision, native_run_id: id.run_id,
+        image: repository + ':' + version, immutable_image: repository + '@' + id.index_digest,
+        index_digest: id.index_digest, project_source_digest: id.source_digest,
+        source_delivery: { name: sourceName, url: releaseBase + sourceName, digest: source.digest, size: source.size },
+        delivery_digest: seal, native,
+    };
+    const release = jsonBytes(record);
+    const sums = Buffer.from([source.digest.slice(7) + '  ' + sourceName,
+        id.index_digest.slice(7) + '  index.json', sha(release).slice(7) + '  release.json', ''].join('\n'));
+    const assets = [
+        { name: sourceName, digest: source.digest, size: source.size },
+        { name: 'index.json', digest: id.index_digest, size: plan.indexBytes.length, bytes: plan.indexBytes },
+        { name: 'release.json', digest: sha(release), size: release.length, bytes: release },
+        { name: 'SHA256SUMS', digest: sha(sums), size: sums.length, bytes: sums },
+    ];
+    return { plan, record, assets };
+}
+
+async function exportRelease(directory, seal, out) {
+    const release = await releasePlan(directory, seal);
+    fs.mkdirSync(out, { mode: 0o700 });
+    for (const asset of release.assets) {
+        const file = path.join(out, asset.name);
+        if (asset.bytes) fs.writeFileSync(file, asset.bytes, { flag: 'wx' });
+        else {
+            fs.copyFileSync(path.join(directory, 'source-delivery.tar.gz'), file, fs.constants.COPYFILE_EXCL);
+            await checkStream(fs.createReadStream(file), asset);
+        }
+    }
+    return release.record;
+}
+
+function checkMetadata(metadata, expectedId) {
+    assert.match(expectedId, /^[1-9][0-9]*$/);
+    assert(metadata && metadata.name === 'ipfire-threatmap' && metadata.owner?.login === 'raffe1234' &&
+        metadata.package_type === 'container' && metadata.visibility === 'private' &&
+        Number.isSafeInteger(metadata.id) && String(metadata.id) === expectedId,
+    'Final package is missing, changed or not private');
+}
+
+// GitHub may expose child manifests as untagged versions. Require the exact
+// tagged index, reject all other IDs/tags except its known children, and
+// separately verify the actual registry bytes including both children.
+function checkVersions(versions, release, mode, bootstrap) {
+    assert(Array.isArray(versions) && versions.length < 100);
+    assert(['bootstrap', 'transferred', 'ready'].includes(mode));
+    if (mode !== 'ready') assert(isDigest(bootstrap));
+    const expected = new Map(release.record.native.map(n => [n.manifest_digest, []]));
+    expected.set(release.record.index_digest, [version]);
+    if (mode !== 'ready') {
+        assert(!expected.has(bootstrap), 'Invalid bootstrap digest');
+        expected.set(bootstrap, ['bootstrap']);
+    }
+    if (mode === 'bootstrap') {
+        expected.clear();
+        expected.set(bootstrap, ['bootstrap']);
+    }
+    const seen = new Set();
+    for (const row of versions) {
+        assert(!seen.has(row.name) && expected.has(row.name) && row.metadata?.package_type === 'container',
+            'Unexpected final package version');
+        assert.deepEqual(row.metadata.container?.tags, expected.get(row.name), 'Unexpected final package tags');
+        seen.add(row.name);
+    }
+    if (mode !== 'ready') assert(seen.has(bootstrap), 'Expected only the approved bootstrap before release');
+    if (mode !== 'bootstrap') assert(seen.has(release.record.index_digest), 'Stable index missing');
+}
+
+function apiHeaders(token = '') {
+    return { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28',
+        'User-Agent': 'IPFire-ThreatMap-release-review', ...(token ? { Authorization: 'Bearer ' + token } : {}) };
+}
+async function api(url, token, request = fetch) {
+    const r = await request(url, { headers: apiHeaders(token), redirect: 'error', signal: AbortSignal.timeout(60000) });
+    assert.equal(r.status, 200, 'GitHub metadata request failed: ' + r.status);
+    assert(!r.headers.get('link')?.includes('rel="next"'), 'Unexpected additional metadata pages');
+    return r.json();
+}
+
+async function checkPackage(release, id, mode, bootstrap, token, request = fetch) {
+    assert(token && !/\s/.test(token), 'Supply GHCR_TOKEN privately');
+    checkMetadata(await api(packagePath, token, request), id);
+    checkVersions(await api(packagePath + '/versions?per_page=100&state=active', token, request), release, mode, bootstrap);
+    checkMetadata(await api(packagePath, token, request), id);
+}
+
+async function checkStream(stream, asset) {
+    const hash = crypto.createHash('sha256');
+    let size = 0;
+    for await (const chunk of stream) {
+        size += chunk.length;
+        assert(size <= asset.size, 'Download exceeds expected size: ' + asset.name);
+        hash.update(chunk);
+    }
+    assert.equal(size, asset.size, 'Incorrect size: ' + asset.name);
+    assert.equal('sha256:' + hash.digest('hex'), asset.digest, 'Incorrect digest: ' + asset.name);
+}
+async function checkSource(release, request = fetch) {
+    const base = 'https://api.github.com/repos/' + project;
+    const ref = await api(base + '/git/ref/tags/' + tag, '', request);
+    assert.equal(ref.ref, 'refs/tags/' + tag);
+    let obj = ref.object;
+    if (obj?.type === 'tag') {
+        assert.match(obj.sha, /^[0-9a-f]{40}$/);
+        obj = (await api(base + '/git/tags/' + obj.sha, '', request)).object;
+    }
+    assert.equal(obj?.type, 'commit');
+    assert.equal(obj.sha, release.record.revision, 'Public source tag has wrong revision');
+    const metadata = await api(base + '/releases/tags/' + tag, '', request);
+    assert(metadata.tag_name === tag && metadata.draft === false && metadata.prerelease === false,
+        'Matching public release source offer missing');
+    for (const asset of release.assets) {
+        const matching = metadata.assets.filter(a => a.name === asset.name);
+        assert.equal(matching.length, 1, 'Public release asset missing or ambiguous: ' + asset.name);
+        const url = releaseBase + asset.name;
+        assert.equal(matching[0].browser_download_url, url);
+        assert.equal(matching[0].size, asset.size);
+        // No credentials even on redirects. Follow only HTTPS GitHub asset hosts.
+        let target = new URL(url);
+        for (let i = 0; ; i++) {
+            assert(i < 6 && target.protocol === 'https:' && !target.username && !target.password && !target.port &&
+                (target.hostname === 'github.com' || target.hostname.endsWith('.githubusercontent.com')),
+                'Unexpected source-download redirect');
+            const r = await request(target, { redirect: 'manual', signal: AbortSignal.timeout(600000) });
+            if ([301, 302, 303, 307, 308].includes(r.status)) {
+                const location = r.headers.get('location');
+                await r.body?.cancel();
+                assert(location);
+                target = new URL(location, target);
+                continue;
+            }
+            assert.equal(r.status, 200, 'Anonymous source download failed: ' + asset.name);
+            await checkStream(r.body, asset);
+            break;
+        }
+    }
+}
+
+function localRef(endpoint, suffix) {
+    assert(/^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}$/.test(endpoint), 'Dedicated loopback registry required');
+    const url = new URL(endpoint);
+    assert(url.port, 'Explicit non-default loopback port required');
+    return 'docker://' + url.host + '/threatmap-delivery-rehearsal' + suffix;
+}
+function withAuth(token, callback, run = execFileSync) {
+    const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'threatmap-publish-'));
+    const auth = path.join(temp, 'auth.json');
+    fs.writeFileSync(auth, '{}\n', { mode: 0o600 });
+    const env = { ...process.env };
+    delete env.GHCR_TOKEN;
+    // Explicit auth file; no token in process arguments or printed commands.
+    const skopeo = (args, input) => run('skopeo', args, {
+        env, input, stdio: [input ? 'pipe' : 'ignore', 2, 2],
+    });
+    return (async () => {
+        try {
+            if (token) skopeo(['login', '--authfile', auth, '--username', 'raffe1234', '--password-stdin', 'ghcr.io'], token + '\n');
+            return await callback(skopeo, auth);
+        } finally { fs.rmSync(temp, { recursive: true, force: true }); }
+    })();
+}
+
+async function copyBack(release, endpoint, skopeo, auth, anonymous = false) {
+    const local = localRef(endpoint, ':' + version);
+    await requireEmptyLoopback(release.plan, endpoint);
+    skopeo(['copy', '--all', '--preserve-digests', '--authfile', auth, '--src-tls-verify=true',
+        '--dest-tls-verify=false', '--dest-no-creds', ...(anonymous ? ['--src-no-creds'] : []),
+        'docker://' + release.record.image, local]);
+    await checkLoopback(release.plan, endpoint);
+}
+
+async function rehearseCopy(directory, seal, from, back) {
+    const plan = await verify(directory, seal);
+    assert.match(plan.identity.version, /^1\.0\.0(?:-rc\.[1-9][0-9]*)?$/);
+    const origin = localRef(from, '@' + plan.identity.index_digest);
+    const target = localRef(back, ':' + plan.identity.version);
+    assert.notEqual(new URL(from).origin, new URL(back).origin, 'Read-back registry must be separate');
+    await checkLoopback(plan, from);
+    await requireEmptyLoopback(plan, back);
+    await withAuth('', async (skopeo, auth) => {
+        skopeo(['copy', '--all', '--preserve-digests', '--authfile', auth, '--src-no-creds', '--dest-no-creds',
+            '--src-tls-verify=false', '--dest-tls-verify=false', origin, target]);
+        await checkLoopback(plan, back);
+    });
+    return { ...plan.identity, result: 'loopback-skopeo-exact-readback-verified' };
+}
+async function stage(directory, seal, id, bootstrap, from, back, confirmation, token, ops = { checkLoopback, requireEmptyLoopback, checkPackage, withAuth, copyBack }) {
+    assert.equal(confirmation, 'STAGE FINAL PRIVATELY');
+    const release = await releasePlan(directory, seal);
+    const origin = localRef(from, '@' + release.record.index_digest);
+    localRef(back, ':' + version);
+    assert.notEqual(new URL(from).origin, new URL(back).origin, 'Read-back registry must be separate');
+    await ops.checkLoopback(release.plan, from);
+    await ops.requireEmptyLoopback(release.plan, back);
+    await ops.checkPackage(release, id, 'bootstrap', bootstrap, token);
+    await ops.withAuth(token, async (skopeo, auth) => {
+        await ops.checkPackage(release, id, 'bootstrap', bootstrap, token);
+        skopeo(['copy', '--all', '--preserve-digests', '--authfile', auth,
+            '--src-tls-verify=false', '--src-no-creds', '--dest-tls-verify=true', origin, 'docker://' + release.record.image]);
+        await ops.checkPackage(release, id, 'transferred', bootstrap, token);
+        await ops.copyBack(release, back, skopeo, auth);
+        await ops.checkPackage(release, id, 'transferred', bootstrap, token);
+    });
+    return { ...release.record, result: 'private-final-package-exact-readback-verified' };
+}
+async function ready(directory, seal, id, back, token) {
+    const release = await releasePlan(directory, seal);
+    await checkPackage(release, id, 'ready', '', token);
+    await checkSource(release);
+    await withAuth(token, (skopeo, auth) => copyBack(release, back, skopeo, auth));
+    await checkPackage(release, id, 'ready', '', token);
+    return { ...release.record, result: 'verified-private-package-and-public-source-no-visibility-change' };
+}
+async function publicCheck(directory, seal, back) {
+    const release = await releasePlan(directory, seal);
+    await checkSource(release);
+    await withAuth('', (skopeo, auth) => copyBack(release, back, skopeo, auth, true));
+    return { ...release.record, result: 'anonymous-source-and-native-image-readback-verified' };
+}
+if (require.main === module) {
+    process.umask(0o077);
+    (async () => {
+        const [mode, ...args] = process.argv.slice(2);
+        let result;
+        if (mode === 'export' && args.length === 3) result = await exportRelease(...args);
+        else if (mode === 'plan' && args.length === 2) result = (await releasePlan(...args)).record;
+        else if (mode === 'rehearse-copy' && args.length === 4) result = await rehearseCopy(...args);
+        else if (mode === 'stage' && args.length === 7) result = await stage(...args, process.env.GHCR_TOKEN);
+        else if (mode === 'ready' && args.length === 4) result = await ready(...args, process.env.GHCR_TOKEN);
+        else if (mode === 'public-check' && args.length === 3) result = await publicCheck(...args);
+        else throw Error('Usage: release-publish.cjs plan DIR SEAL | export DIR SEAL OUT | rehearse-copy DIR SEAL FROM_LOOPBACK BACK_LOOPBACK | stage DIR SEAL PACKAGE_ID BOOTSTRAP_DIGEST FROM_LOOPBACK BACK_LOOPBACK "STAGE FINAL PRIVATELY" | ready DIR SEAL PACKAGE_ID BACK_LOOPBACK | public-check DIR SEAL BACK_LOOPBACK');
+        console.log(JSON.stringify(result, null, 2));
+    })().catch(error => {
+        // Never reflect tokens, request URLs with signed query strings or
+        // remote response bodies in an operator-facing error.
+        console.error('Release operation stopped: ' + (error.code === 'ERR_ASSERTION' ? error.message : error.name));
+        process.exitCode = 1;
+    });
+}
+module.exports = { releasePlan, exportRelease, checkMetadata, checkVersions, checkPackage, checkSource, localRef, withAuth, stage };

@@ -256,10 +256,9 @@ async function verify(directory, expected) {
 }
 
 const repo = '/v2/threatmap-delivery-rehearsal';
-async function rehearse(directory, expected, endpoint, request = fetch) {
+function loopbackClient(endpoint, request = fetch) {
     assert(/^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}$/.test(endpoint), 'Only a dedicated IPv4 loopback registry is supported');
     const origin = new URL(endpoint).origin;
-    const plan = await verify(directory, expected);
     const send = async (url, options, status) => {
         const target = new URL(url, origin);
         assert.equal(target.origin, origin, 'Registry upload must remain on loopback');
@@ -276,6 +275,36 @@ async function rehearse(directory, expected, endpoint, request = fetch) {
         assert.equal('sha256:' + hash.digest('hex'), descriptor.digest, 'Registry returned changed bytes');
         assert.equal(size, descriptor.size);
     };
+    return { origin, send, get };
+}
+
+async function checkLoopback(plan, endpoint, request = fetch) {
+    const { get } = loopbackClient(endpoint, request);
+    const d = { mediaType: plan.index.mediaType, digest: plan.identity.index_digest, size: plan.indexBytes.length };
+    await get(repo + '/manifests/' + plan.identity.version, d);
+    await get(repo + '/manifests/' + d.digest, d);
+    for (const { descriptor, blobs } of plan.manifests) {
+        await get(repo + '/manifests/' + descriptor.digest, descriptor);
+        for (const item of blobs) await get(repo + '/blobs/' + item.digest, item);
+    }
+}
+
+async function requireEmptyLoopback(plan, endpoint, request = fetch) {
+    const { send } = loopbackClient(endpoint, request);
+    // The operator must supply a newly started, empty registry. Checking
+    // the tag alone cannot prove that the entire registry is empty.
+    await send(repo + '/manifests/' + plan.identity.version,
+        { method: 'GET', headers: { Accept: plan.index.mediaType } }, 404);
+    await send(repo + '/manifests/' + plan.identity.index_digest, { method: 'GET', headers: { Accept: plan.index.mediaType } }, 404);
+    for (const { descriptor, blobs } of plan.manifests) {
+        await send(repo + '/manifests/' + descriptor.digest, { method: 'GET', headers: { Accept: descriptor.mediaType } }, 404);
+        for (const item of blobs) await send(repo + '/blobs/' + item.digest, { method: 'GET' }, 404);
+    }
+}
+
+async function rehearse(directory, expected, endpoint, request = fetch) {
+    const { origin, send, get } = loopbackClient(endpoint, request);
+    const plan = await verify(directory, expected);
     const tag = repo + '/manifests/' + plan.identity.version;
     await send(tag, { method: 'GET', headers: { Accept: plan.index.mediaType } }, 404);
     for (const { descriptor, blobs } of plan.manifests) {
@@ -296,9 +325,7 @@ async function rehearse(directory, expected, endpoint, request = fetch) {
         await get(repo + '/manifests/' + descriptor.digest, descriptor);
     }
     await send(tag, { method: 'PUT', headers: { 'Content-Type': plan.index.mediaType }, body: plan.indexBytes }, 201);
-    const d = { mediaType: plan.index.mediaType, digest: plan.identity.index_digest, size: plan.indexBytes.length };
-    await get(tag, d);
-    await get(repo + '/manifests/' + d.digest, d);
+    await checkLoopback(plan, endpoint, request);
     return { ...plan.identity, endpoint, delivery_digest: expected, result: 'loopback-exact-bytes-verified' };
 }
 
@@ -315,4 +342,4 @@ if (require.main === module) {
     })().catch(error => { console.error(error); process.exitCode = 1; });
 }
 
-module.exports = { prepare, verify, rehearse, sourcePairs, readIndexZip, preserveBuildRecords };
+module.exports = { prepare, verify, rehearse, sourcePairs, readIndexZip, preserveBuildRecords, checkLoopback, requireEmptyLoopback };

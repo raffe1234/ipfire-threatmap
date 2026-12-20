@@ -1,5 +1,11 @@
 # Changelog
 
+## Patch 012x — Prepare first stable distribution and installation
+
+- Add a versioned prebuilt-image Compose overlay and conditional release installation instructions, preserving source builds, named volumes and runtime hardening.
+- Export candidate-specific public source attachments and add digest-preserving Skopeo loopback rehearsal, explicitly private final-package transfer and independent anonymous-source/image verification.
+- Keep publication and package visibility changes explicit and separate; ordinary CI remains read-only. Report development patch 012x. No public image or release has been created.
+
 ## Patch 012w — Review RC1 dependency risks and group scanner evidence
 
 - Compare exact retained RC1 scanner findings with the current Debian stable/security, Go and IPFire upstream records; document outstanding residual risks and the required stable-candidate decision.

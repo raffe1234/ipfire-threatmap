@@ -8,16 +8,16 @@ const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { inventory } = require('../tools/release-bundle.cjs');
-const { verify, rehearse, sourcePairs, readIndexZip } = require('../tools/release-delivery.cjs');
+const { verify, rehearse, sourcePairs, readIndexZip, checkLoopback, requireEmptyLoopback } = require('../tools/release-delivery.cjs');
 
 const sha = bytes => 'sha256:' + crypto.createHash('sha256').update(bytes).digest('hex');
 const bytes = value => Buffer.from(JSON.stringify(value));
-async function fixture(t) {
+async function fixture(t, version = '1.0.0-rc.1') {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'threatmap-delivery-'));
     t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
     fs.mkdirSync(path.join(dir, 'registry/blobs/sha256'), { recursive: true });
     fs.mkdirSync(path.join(dir, 'receipts'));
-    const identity = { version: '1.0.0-rc.1', revision: 'a'.repeat(40) };
+    const identity = { version, revision: 'a'.repeat(40), source_digest: sha('project-source'), run_id: '1234' };
     const blob = (value, mediaType) => {
         const digest = sha(value);
         fs.writeFileSync(path.join(dir, 'registry/blobs/sha256', digest.slice(7)), value);
@@ -30,7 +30,14 @@ async function fixture(t) {
             'org.opencontainers.image.revision': identity.revision,
         } } }), 'application/vnd.docker.container.image.v1+json');
         const layers = [blob(Buffer.from('test-layer-' + architecture), 'application/vnd.docker.image.rootfs.diff.tar.gzip')];
-        return { ...blob(bytes({ schemaVersion: 2, mediaType: manifestType, config, layers }), manifestType), platform: { architecture, os: 'linux' } };
+        const descriptor = { ...blob(bytes({ schemaVersion: 2, mediaType: manifestType, config, layers }), manifestType), platform: { architecture, os: 'linux' } };
+        fs.writeFileSync(path.join(dir, 'receipts/retention-' + architecture + '.json'), bytes({
+            version, revision: identity.revision, architecture, manifest_digest: descriptor.digest,
+            config_digest: config.digest, layer_digest: layers[0].digest,
+            scanned_archive_sha256: sha('archive').slice(7), vulnerability_report_sha256: sha('report').slice(7),
+            bundle_digest: sha('bundle-' + architecture),
+        }));
+        return descriptor;
     });
     const index = bytes({ schemaVersion: 2, mediaType: 'application/vnd.docker.distribution.manifest.list.v2+json', manifests });
     for (const name of ['registry/index.json', 'receipts/index.json']) fs.writeFileSync(path.join(dir, name), index);
@@ -158,4 +165,153 @@ test('source delivery preserves matching native libloc build records and base re
     put('libloc-runtime-metadata.txt', 'runtime_deb_sha256\t' + hash + '\n');
     fs.rmSync(path.join(evidence, 'libloc', stem + '.changes'));
     assert.throws(() => preserveBuildRecords(evidence, target, 'amd64'), /ENOENT/);
+});
+
+const { releasePlan, exportRelease, checkMetadata, checkVersions, checkPackage, checkSource,
+    localRef, withAuth, stage } = require('../tools/release-publish.cjs');
+
+test('stable export contains only exact approved source, index, release identity and checksums; rejects RC', async t => {
+    const rc = await fixture(t);
+    await assert.rejects(releasePlan(rc.dir, rc.seal), /first stable version/);
+    await assert.rejects(stage(rc.dir, rc.seal, '123', sha('bootstrap'), 'http://127.0.0.1:5500',
+        'http://127.0.0.1:5501', 'STAGE FINAL PRIVATELY', 'unused'), /first stable version/);
+    const stable = await fixture(t, '1.0.0');
+    const release = await releasePlan(stable.dir, stable.seal);
+    const out = path.join(stable.dir, '..', 'export-' + path.basename(stable.dir));
+    t.after(() => fs.rmSync(out, { recursive: true, force: true }));
+    assert.equal(release.record.image, 'ghcr.io/raffe1234/ipfire-threatmap:1.0.0');
+    assert.equal(release.record.immutable_image, 'ghcr.io/raffe1234/ipfire-threatmap@' + stable.identity.index_digest);
+    await exportRelease(stable.dir, stable.seal, out);
+    assert.deepEqual(fs.readdirSync(out).sort(), release.assets.map(a => a.name).sort());
+    for (const item of release.assets) {
+        const data = fs.readFileSync(path.join(out, item.name));
+        assert.equal(sha(data), item.digest);
+        assert.equal(data.length, item.size);
+    }
+    await assert.rejects(exportRelease(stable.dir, stable.seal, out), /EEXIST/);
+    await assert.rejects(stage(stable.dir, stable.seal, '123', sha('bootstrap'), '', '', 'wrong', 'unused'));
+});
+
+test('private package guard allows only exact approved bootstrap, stable index and known native manifests', async t => {
+    const f = await fixture(t, '1.0.0');
+    const release = await releasePlan(f.dir, f.seal);
+    const meta = { id: 123, name: 'ipfire-threatmap', owner: { login: 'raffe1234' }, package_type: 'container', visibility: 'private' };
+    const row = (name, tags = []) => ({ name, metadata: { package_type: 'container', container: { tags } } });
+    const boot = sha('bootstrap'), bootstrap = row(boot, ['bootstrap']);
+    const index = row(release.record.index_digest, ['1.0.0']);
+    const child = row(release.record.native[0].manifest_digest);
+    checkMetadata(meta, '123');
+    for (const changed of [{ visibility: 'public' }, { id: 124 }, { name: 'ipfire-threatmap-staging' }, { owner: { login: 'other' } }])
+        assert.throws(() => checkMetadata({ ...meta, ...changed }, '123'), /not private/);
+    checkVersions([bootstrap], release, 'bootstrap', boot);
+    checkVersions([bootstrap, index, child], release, 'transferred', boot);
+    checkVersions([index, child], release, 'ready', '');
+    assert.throws(() => checkVersions([bootstrap, index], release, 'bootstrap', boot));
+    assert.throws(() => checkVersions([bootstrap, index], release, 'ready', ''));
+    assert.throws(() => checkVersions([index, row(sha('other'))], release, 'ready', ''));
+    assert.throws(() => checkVersions([index, row(child.name, ['latest'])], release, 'ready', ''));
+    assert.throws(() => checkVersions([child], release, 'ready', ''));
+    assert.throws(() => checkVersions([index, index], release, 'ready', ''));
+    let requests = 0;
+    await checkPackage(release, '123', 'bootstrap', boot, 'token', async (url, opts) => {
+        requests++;
+        assert.equal(opts.headers.Authorization, 'Bearer token');
+        assert.equal(opts.redirect, 'error');
+        assert(url.startsWith('https://api.github.com/user/packages/container/ipfire-threatmap'));
+        return Response.json(url.includes('/versions?') ? [bootstrap] : meta);
+    });
+    assert.equal(requests, 3);
+    await assert.rejects(checkPackage(release, '123', 'bootstrap', boot, 'token',
+        async () => new Response(null, { status: 403 })), /metadata request failed/);
+    await assert.rejects(checkPackage(release, '123', 'bootstrap', boot, 'token',
+        async () => Response.json(meta, { headers: { Link: '<https://api.github.com/next>; rel="next"' } })), /additional metadata/);
+});
+
+test('public source check is anonymous and verifies tag, every asset, exact bytes and safe redirects', async t => {
+    const f = await fixture(t, '1.0.0');
+    const release = await releasePlan(f.dir, f.seal);
+    const prefix = 'https://github.com/raffe1234/ipfire-threatmap/releases/download/v1.0.0/';
+    const assets = release.assets.map(a => ({ name: a.name, size: a.size, browser_download_url: prefix + a.name }));
+    const fake = (scenario = {}) => async (target, options) => {
+        const url = String(target);
+        assert(!options.headers?.Authorization);
+        if (url.includes('/git/ref/tags/')) {
+            return Response.json({ ref: 'refs/tags/v1.0.0', object: scenario.annotated ?
+                { type: 'tag', sha: 'b'.repeat(40) } : { type: 'commit', sha: scenario.wrongRevision ? 'b'.repeat(40) : release.record.revision } });
+        }
+        if (url.includes('/git/tags/')) return Response.json({ object: { type: 'commit', sha: release.record.revision } });
+        if (url.includes('/releases/tags/')) return Response.json({
+            tag_name: 'v1.0.0', draft: !!scenario.draft, prerelease: false, assets: scenario.missing ? assets.slice(1) : assets,
+        });
+        if (url.startsWith(prefix)) return new Response(null, { status: 302, headers: { Location:
+            scenario.foreign ? 'http://127.0.0.1:9999/private' : 'https://release-assets.githubusercontent.com/' + url.slice(prefix.length) } });
+        const asset = release.assets.find(a => url.endsWith('/' + a.name));
+        assert(asset);
+        const data = asset.bytes || fs.readFileSync(path.join(f.dir, 'source-delivery.tar.gz'));
+        return new Response(scenario.corrupt ? Buffer.from('wrong') : data);
+    };
+    await checkSource(release, fake());
+    await checkSource(release, fake({ annotated: true }));
+    for (const scenario of [{ wrongRevision: true }, { draft: true }, { missing: true }, { foreign: true }, { corrupt: true }])
+        await assert.rejects(checkSource(release, fake(scenario)));
+});
+
+test('registry readback is read-only and refuses a populated destination; auth file is temporary', async t => {
+    const f = await fixture(t, '1.0.0');
+    const release = await releasePlan(f.dir, f.seal);
+    const fake = fakeRegistry();
+    await requireEmptyLoopback(release.plan, 'http://127.0.0.1:5500', fake.request);
+    await rehearse(f.dir, f.seal, 'http://127.0.0.1:5500', fake.request);
+    const count = fake.writes.length;
+    await checkLoopback(release.plan, 'http://127.0.0.1:5500', fake.request);
+    assert.equal(fake.writes.length, count);
+    await assert.rejects(requireEmptyLoopback(release.plan, 'http://127.0.0.1:5500', fake.request));
+    for (const endpoint of ['https://ghcr.io', 'http://localhost:5500', 'http://127.0.0.1:5500/else', 'http://127.0.0.1:80'])
+        assert.throws(() => localRef(endpoint, ':1.0.0'));
+    let file;
+    await withAuth('fake-secret', async (skopeo, auth) => {
+        file = auth;
+        assert(fs.existsSync(auth));
+        skopeo(['copy', '--authfile', auth]);
+    }, (program, args, opts) => {
+        assert.equal(program, 'skopeo');
+        assert(!args.some(a => a.includes('fake-secret')));
+        assert(!opts.env.GHCR_TOKEN);
+        if (args[0] === 'login') assert.equal(opts.input, 'fake-secret\n');
+    });
+    assert(!fs.existsSync(file));
+});
+
+test('final stage checks exact private metadata before any external write and reads back before success', async t => {
+    const f = await fixture(t, '1.0.0');
+    const operations = [];
+    let blocked = true;
+    const mock = {
+        checkLoopback: async () => operations.push('origin'),
+        requireEmptyLoopback: async () => operations.push('empty'),
+        checkPackage: async (_r, id, mode, boot, token) => {
+            assert.equal(id, '123');
+            assert.equal(boot, sha('bootstrap'));
+            assert.equal(token, 'dummy-token');
+            operations.push(mode);
+            if (blocked) throw Error('private guard failed');
+        },
+        withAuth: async (_token, callback) => callback(args => {
+            operations.push('copy');
+            assert.deepEqual(args, ['copy', '--all', '--preserve-digests', '--authfile', 'auth-file',
+                '--src-tls-verify=false', '--src-no-creds', '--dest-tls-verify=true',
+                'docker://127.0.0.1:5500/threatmap-delivery-rehearsal@' + f.identity.index_digest,
+                'docker://ghcr.io/raffe1234/ipfire-threatmap:1.0.0']);
+        }, 'auth-file'),
+        copyBack: async () => operations.push('readback'),
+    };
+    const args = [f.dir, f.seal, '123', sha('bootstrap'), 'http://127.0.0.1:5500', 'http://127.0.0.1:5501',
+        'STAGE FINAL PRIVATELY', 'dummy-token', mock];
+    await assert.rejects(stage(...args), /private guard failed/);
+    assert.deepEqual(operations, ['origin', 'empty', 'bootstrap']);
+    blocked = false;
+    operations.length = 0;
+    const result = await stage(...args);
+    assert.equal(result.result, 'private-final-package-exact-readback-verified');
+    assert.deepEqual(operations, ['origin', 'empty', 'bootstrap', 'bootstrap', 'copy', 'transferred', 'readback', 'transferred']);
 });

@@ -13,7 +13,7 @@ mkdir "$tmp/src"
 cd "$tmp/src"
 # A synthetic Docker source tree. No actual user files are used.
 for dir in web docs docs/screenshots tests tools .github/workflows .git secrets; do mkdir -p "$dir"; done
-for file in go.mod main.go web/index.html LICENSE README.md CHANGELOG.md SECURITY.md CONTRIBUTING.md Dockerfile compose.yaml \
+for file in go.mod main.go web/index.html LICENSE README.md CHANGELOG.md SECURITY.md CONTRIBUTING.md Dockerfile compose.yaml compose.release.yaml \
     .env.example .dockerignore .gitignore docs/INSTALL.md tests/demo.test.cjs tools/archive-source.sh .github/workflows/ci.yml .github/workflows/native-ci.yml .github/workflows/release-preflight.yml .github/workflows/release-staging.yml; do
     printf '%s\n' "$file" > "$file"
 done
@@ -30,7 +30,7 @@ find . -type f -exec chmod 0664 {} +
 sh "$script" "$tmp/two.tar.gz"
 cmp "$tmp/one.tar.gz" "$tmp/two.tar.gz"
 tar -tzf "$tmp/one.tar.gz" | grep -v '/$' | LC_ALL=C sort > "$tmp/actual"
-printf '%s\n' go.mod main.go web/index.html LICENSE README.md CHANGELOG.md SECURITY.md CONTRIBUTING.md Dockerfile compose.yaml \
+printf '%s\n' go.mod main.go web/index.html LICENSE README.md CHANGELOG.md SECURITY.md CONTRIBUTING.md Dockerfile compose.yaml compose.release.yaml \
     .env.example .dockerignore .gitignore docs/INSTALL.md docs/screenshots/demo.webp tests/demo.test.cjs tools/archive-source.sh .github/workflows/ci.yml .github/workflows/native-ci.yml .github/workflows/release-preflight.yml .github/workflows/release-staging.yml \
     | LC_ALL=C sort > "$tmp/expected"
 cmp "$tmp/expected" "$tmp/actual"

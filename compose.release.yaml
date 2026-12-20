@@ -1,0 +1,7 @@
+# Apply explicitly with -f compose.yaml -f compose.release.yaml.
+# Keep the same service and project so that existing named volumes are reused.
+services:
+  threatmap:
+    build: !reset null
+    image: "${THREATMAP_IMAGE:-ghcr.io/raffe1234/ipfire-threatmap:1.0.0}"
+    pull_policy: never

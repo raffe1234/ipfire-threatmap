@@ -168,3 +168,13 @@ or replace the affected asset in a separate reviewed patch. No additional
 third-party branding, remote asset loading or data files are introduced here.
 The retained source collection and package notice checks do not substitute
 for a final per-component license decision or a durable public source offer.
+
+## Published version-specific source downloads
+
+For any publicly distributed version, see
+[GitHub Releases](https://github.com/raffe1234/ipfire-threatmap/releases)
+for the corresponding source collection, `release.json`, exact index and
+`SHA256SUMS`. These identify the specific binary index and native manifests;
+the current main branch and the image's embedded project archive alone
+are not the complete release source collection. Only use the downloads
+for the exact version and source revision of the published binary.

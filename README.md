@@ -13,10 +13,12 @@ firewall drops, IPS alerts, IP Address Blocklist drops and DNS Firewall
 activity as they arrive. One Docker container serves the Dashboard,
 Situation Room and a completely separate synthetic Demo.
 
-**Development preview · Build from source · Trusted LAN only.**
+**Trusted LAN only · Linux containers · Open source.**
 IPFire ThreatMap is an independent community project, not an official IPFire
-component. The current version is `1.0.0-dev`; no prebuilt public container
-image or stable release is available yet.
+component. See [GitHub Releases](https://github.com/raffe1234/ipfire-threatmap/releases)
+for published versioned images, checksums and corresponding source collections.
+An internal build or a green CI run does not mean an image is publicly available.
+Build from source if no public image is listed.
 
 [Try Demo](#try-demo) · [Install](#quick-start-docker-compose) · [First use](#quick-start-usage) · [Direct links](#direct-links) · [Installation guide](docs/INSTALL.md) · [FAQ](docs/FAQ.md) · [Support](#support-and-contributing)
 
@@ -78,7 +80,20 @@ See [map and flag credits](docs/LICENSES.md#third-party-components) and [Sentine
 
 ## Try Demo
 
-No IPFire, Compose, GeoIP download or real traffic required. Install [Docker and Git](docs/INSTALL.md#prepare-the-host), then run these commands in a Linux or macOS terminal, or a WSL terminal on Windows. If you already have the source, start at the build step in the project directory.
+No IPFire, Compose, GeoIP download or real traffic required. Install [Docker](docs/INSTALL.md#prepare-the-host).
+If [GitHub Releases](https://github.com/raffe1234/ipfire-threatmap/releases) lists
+the 1.0.0 container as publicly available, run:
+
+```sh
+docker pull ghcr.io/raffe1234/ipfire-threatmap:1.0.0
+docker run --rm --name threatmap-demo --read-only --cap-drop ALL \
+  --security-opt no-new-privileges:true -e DEMO_MODE=true \
+  -p 127.0.0.1:8099:8098 ghcr.io/raffe1234/ipfire-threatmap:1.0.0
+```
+
+Otherwise install Git and run the source-build alternative in a Linux or
+macOS terminal, or a WSL terminal on Windows. If you already have the
+source, start at the build step in the project directory.
 
 ```sh
 git clone https://github.com/raffe1234/ipfire-threatmap.git
@@ -93,7 +108,10 @@ Open [Demo](http://127.0.0.1:8099/?view=demo) or [Situation Room Demo](http://12
 
 ## Quick start (Docker Compose)
 
-Build from the project source for now. Use a Linux Docker host on a trusted LAN. Reserve its LAN address and keep UDP 514 and TCP 8098 free. Builds and automatic location updates need DNS and outbound HTTPS. New to Docker or missing Compose? See the [installation guide for Debian, Ubuntu, Windows, macOS and QNAP](docs/INSTALL.md) or [use docker run](docs/INSTALL.md#run-without-compose).
+Use a Linux Docker host on a trusted LAN. If the
+[1.0.0 release](https://github.com/raffe1234/ipfire-threatmap/releases/tag/v1.0.0)
+announces a public image, use the prebuilt path below; otherwise use the
+source-build path. Reserve its LAN address and keep UDP 514 and TCP 8098 free. Builds and automatic location updates need DNS and outbound HTTPS. New to Docker or missing Compose? See the [installation guide for Debian, Ubuntu, Windows, macOS and QNAP](docs/INSTALL.md) or [use docker run](docs/INSTALL.md#run-without-compose).
 
 ### 1. Prepare IPFire
 
@@ -101,20 +119,38 @@ Build from the project source for now. Use a Linux Docker host on a trusted LAN.
 2. In IPFire, open **Logs → Log Settings**. Enable remote logging, enter the Docker host address as the receiver and save. Use UDP 514. If a log server already receives these logs, [plan forwarding](#optional-syslog-forwarding) before changing its destination.
 3. Enable logging for the firewall drops you want to see. Confirm the WAN interface name (usually `red0`). For additional feeds see [IPS](#ips--suricata), [blocklists](#ip-address-blocklists) and [DNS Firewall](#dns-firewall).
 
-### 2. Check Docker and get the source
+### 2. Check Docker and get the matching configuration
 
 Run on the Docker host. Check that Docker reports a server and Compose prints a version before continuing. If Docker requires elevated permissions, prefix each Docker command with `sudo`.
 
 ```sh
 docker version
 docker compose version
+```
+
+For published 1.0.0, use its matching configuration (Compose v2.26 or newer
+recommended):
+
+```sh
+git clone --branch v1.0.0 --depth 1 https://github.com/raffe1234/ipfire-threatmap.git
+cd ipfire-threatmap
+```
+
+For a development source build instead:
+
+```sh
 git clone https://github.com/raffe1234/ipfire-threatmap.git
 cd ipfire-threatmap
+```
+
+For either method:
+
+```sh
 cp -n .env.example .env
 chmod 600 .env
 ```
 
-Already cloned the project? Use its existing directory and keep your private `.env`. Edit **.env** in a text editor. Replace both examples with your own addresses. The public [.env.example](.env.example) ships in the source download and must stay free of private values.
+Already cloned the project? For a published image, use the matching Git tag/configuration; for a source build, use your existing directory. Keep your private `.env` and existing Compose project name when updating. Edit **.env** in a text editor. Replace both examples with your own addresses. The public [.env.example](.env.example) ships in the source download and must stay free of private values.
 
 ```dotenv
 THREATMAP_IP=192.168.1.10
@@ -124,6 +160,34 @@ IPFIRE_IP=192.168.1.1
 Optionally set `ADMIN_PASSWORD` before starting. **Without a password, everyone who can reach the app can use Settings and control Demo.** Viewer access is always anonymous. HTTP is unencrypted. See [access and storage options](docs/INSTALL.md#configuration-reference).
 
 ### 3. Check and start
+
+Choose **one** method.
+
+**Published 1.0.0 (no local build)**
+
+```sh
+docker compose -f compose.yaml -f compose.release.yaml config --quiet
+docker pull "$(docker compose -f compose.yaml -f compose.release.yaml config --images)"
+docker compose -f compose.yaml -f compose.release.yaml run --rm --no-deps threatmap --check-config
+```
+
+Wait for a successful pull and `Configuration OK`. Then:
+
+```sh
+docker compose -f compose.yaml -f compose.release.yaml up -d --no-build
+docker compose -f compose.yaml -f compose.release.yaml logs --tail=30 threatmap
+```
+
+The overlay removes the build configuration. It uses the same service,
+ports, security restrictions and named volumes; it never silently builds
+or pulls another version on startup. If you want an immutable image
+reference, copy the `immutable_image` value from the release's
+`release.json` into `THREATMAP_IMAGE` in your private `.env` and use the
+same commands. Use the same Compose files on subsequent operations.
+If the release is not available, stop here and use the source path
+instead. See [operating a published image](docs/INSTALL.md#published-image).
+
+**Source build**
 
 ```sh
 docker compose config --quiet
@@ -192,7 +256,7 @@ Display preferences save in this browser. Reload other open views to apply them.
 
 ## Optional syslog forwarding
 
-By default, ThreatMap does not forward any logs. Enable forwarding only to explicitly trusted receivers:
+By default, ThreatMap does not forward any logs. Enable forwarding only to explicitly trusted receivers. When using the published-image overlay, include both Compose files as above:
 
 ```sh
 export SYSLOG_RELAY_ENABLED=true
@@ -279,4 +343,6 @@ For an exact build identity use About, Settings → System Status or
 
 The local **Setup Guide** (`/setup`), **About** (`/about`) and **Licenses and credits** (`/credits`) pages are available without Admin from the login page. The same information is available in Settings, and the dashboard links directly to the credits. The project is independent; the optional official IPFire wordmark is no longer bundled. Settings → General allows a plain-text Situation Room label (default IPFire, up to 10 characters).
 
-ThreatMap's own code is licensed under the [GNU Affero General Public License, version 3 or later](LICENSE) (`AGPL-3.0-or-later`). Copyright © 2026 raffe1234. The project is committed to remaining open source. Docker builds include an archive of the project's build-time source code, available directly from the dashboard's Source link. See [licensing and source distribution](docs/LICENSES.md). Native amd64/arm64 development builds and release evidence are described in [distribution preparation](docs/DISTRIBUTION.md). No public container image is offered yet. IPFire Location data is [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) (IPFire Project); libloc is LGPL-2.1-or-later. Natural Earth map data and the SQLite upstream core are public domain. Docker builds retain Go notices and an installed-package inventory. These components retain their own licenses. See the linked development and map data notes for details. Distribution compliance for a future public container release remains to be reviewed.
+ThreatMap's own code is licensed under the [GNU Affero General Public License, version 3 or later](LICENSE) (`AGPL-3.0-or-later`). Copyright © 2026 raffe1234. The project is committed to remaining open source. Docker builds include an archive of the project's build-time source code, available directly from the dashboard's Source link. See [licensing and source distribution](docs/LICENSES.md). Native amd64/arm64 development builds and release evidence are described in [distribution preparation](docs/DISTRIBUTION.md). For a published image, the version-specific release includes the corresponding
+source collection and checksums; use the [release downloads](https://github.com/raffe1234/ipfire-threatmap/releases)
+rather than an unversioned source snapshot. IPFire Location data is [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) (IPFire Project); libloc is LGPL-2.1-or-later. Natural Earth map data and the SQLite upstream core are public domain. Docker builds retain Go notices and an installed-package inventory. These components retain their own licenses. See the linked development and map data notes for details. Publication requires a matching reviewed source collection and explicit security review for the released image.

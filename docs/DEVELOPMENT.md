@@ -615,3 +615,15 @@ Both original retained RC1 evidence sets were compared against 012s.
 This is offline review tooling; application runtime and package
 versions are unchanged. See [SECURITY-REVIEW.md](SECURITY-REVIEW.md)
 for the current review record and remaining approval requirements.
+
+
+### 012x first-release tooling
+
+See [RELEASE.md](RELEASE.md) for the stable-only export, private final
+package transfer, independent Skopeo read-back and public source checks.
+All transfer operations are maintainer initiated; unit tests use
+synthetic evidence and mocked metadata/downloads. The independently
+sealed RC1 can rehearse Skopeo between two disposable loopback registries
+without any GHCR access. Skopeo is not shipped in the application.
+The merged release Compose model is tested to remove the build
+configuration while preserving all other runtime service settings.

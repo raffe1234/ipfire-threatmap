@@ -7,8 +7,9 @@ Choose one installation method. Use a trusted LAN address with a stable lease. I
 ## Platform status
 
 The following is development-test coverage, not a compatibility guarantee.
-The distributed application targets Linux containers. Build from source until
-an actual public release image is available.
+The distributed application targets Linux containers. Choose the published
+image only when the matching [GitHub Release](https://github.com/raffe1234/ipfire-threatmap/releases)
+announces it as available, or build from source.
 
 | Environment | Evidence so far |
 | --- | --- |
@@ -69,7 +70,10 @@ Docker Desktop includes Compose. Its virtual network and host firewall can affec
 
 ### QNAP and other NAS devices
 
-Use Container Station or a compatible Docker engine. Check the CPU architecture and available ports. To save NAS resources, build on another Linux machine matching the NAS architecture. For an amd64 NAS, run these commands from the cloned project on the build host:
+Use Container Station or a compatible Docker engine. Check the CPU architecture and available ports.
+If the release announces the published image, pull `ghcr.io/raffe1234/ipfire-threatmap:1.0.0`
+directly for a supported architecture and skip the local build. For source builds,
+save NAS resources by building on another Linux machine matching the NAS architecture. For an amd64 NAS, run these commands from the cloned project on the build host:
 
 ```sh
 docker build --platform linux/amd64 -t ipfire-threatmap:local .
@@ -88,11 +92,43 @@ For ordinary bridge networking use the port mappings below. For Qnet with a dedi
 
 Shell variables override the Compose file's `.env` values. Keep passwords in the private file and single-quote literal dollar signs there. Use `docker compose config --quiet` to avoid printing secrets. The Compose check may create volumes and a temporary container. The application check reads configured Admin and TLS files but opens no databases or listeners. It cannot verify port availability, database permissions, downloads or firewall delivery.
 
+## Published image
+
+The version-specific [GitHub Release](https://github.com/raffe1234/ipfire-threatmap/releases/tag/v1.0.0)
+must announce that the image is publicly available before following this path.
+Use the configuration files from that same Git tag. A published binary is
+available on GHCR for linux/amd64 and linux/arm64 only after both are verified.
+
+Follow the published-image steps in [Quick start](../README.md#3-check-and-start).
+`compose.release.yaml` uses Compose's `!reset` merge tag to clear the
+local build; use Compose v2.26 or newer, or direct Docker if your engine
+does not support the merge. The default image is the explicit release
+version, never `latest`. The pull step is explicit and startup uses the
+already pulled image. For reproducible deployments, set
+`THREATMAP_IMAGE` in `.env` to the exact `immutable_image` value in the
+release's `release.json` (an index digest). Inspect the selected native
+image with `docker compose -f compose.yaml -f compose.release.yaml images`.
+After starting, check `/threatmap --version` in the container against the
+release revision and platform, then confirm syslog and GeoIP as usual.
+
+Always pass `-f compose.yaml -f compose.release.yaml` for operations on
+this installation, plus any existing private override file (last), and
+keep the same Compose project name. Do not mix the source-build and
+published-image command paths inadvertently: the project and volumes are
+the same. Check the version and backup procedure before updating; select
+a published compatible version or exact digest and explicitly pull it before
+recreating the service. No automatic updates are configured.
+
 ## Run without Compose
 
 This example starts Live and a paused Demo on a Linux bridge network. It assumes a fresh installation and free host ports. History is off and automatic GeoIP updates are on. Without a password, administration is open to everyone who can reach the app. For restricted administration, add a password file as explained below before starting.
 
-Clone the project if needed and run the build in its directory:
+For a published 1.0.0, run
+`docker pull ghcr.io/raffe1234/ipfire-threatmap:1.0.0` and substitute that
+image reference (or the matching immutable release digest) for
+`ipfire-threatmap:local` in the run command below. No Git clone or local
+build is needed. If building from source instead, clone the project and
+run the build in its directory:
 
 ```sh
 git clone https://github.com/raffe1234/ipfire-threatmap.git
@@ -209,7 +245,11 @@ The stock Compose service does not pass these variables from `.env`.
 
 ## Apply changes
 
-For Compose, edit the private `.env` and run the following in the project directory. Rebuild first with `docker compose build threatmap` if you updated the source. Keep a backup of the existing configuration and [history](HISTORY.md#example-backup-restore-and-rollback-with-compose) before upgrading. The history guide includes a tested separate-volume recovery example for Compose.
+For Compose, edit the private `.env` and run the following in the project directory.
+For a published-image installation add `-f compose.yaml -f compose.release.yaml`
+to **every** Compose command here, and explicitly pull a new version before
+recreating if upgrading. For a source installation rebuild first with
+`docker compose build threatmap` if you updated the source. Keep a backup of the existing configuration and [history](HISTORY.md#example-backup-restore-and-rollback-with-compose) before upgrading. The history guide includes a tested separate-volume recovery example for Compose.
 
 ```sh
 docker compose config --quiet

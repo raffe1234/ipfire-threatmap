@@ -164,6 +164,23 @@ jobs:
             exit 1
           fi
           THREATMAP_IP=192.0.2.10 docker compose --env-file .env.example config --format json | check_ports 192.0.2.10
+      - name: Verify release Compose configuration without a registry pull
+        run: |
+          set -o pipefail
+          export IPFIRE_IP=192.0.2.1 THREATMAP_IP=192.0.2.10
+          docker compose --env-file /dev/null -f compose.yaml config --format json > /tmp/threatmap-source-compose.json
+          docker compose --env-file /dev/null -f compose.yaml -f compose.release.yaml config --format json > /tmp/threatmap-release-compose.json
+          jq -e --slurp '
+            (.[0].services.threatmap.build != null) and
+            (.[1].services.threatmap | .build == null and .pull_policy == "never" and
+              .image == "ghcr.io/raffe1234/ipfire-threatmap:1.0.0") and
+            ((.[0].services.threatmap | del(.build,.image,.pull_policy)) ==
+             (.[1].services.threatmap | del(.build,.image,.pull_policy))) and
+            (.[0].volumes == .[1].volumes)
+          ' /tmp/threatmap-source-compose.json /tmp/threatmap-release-compose.json
+          THREATMAP_IMAGE=ghcr.io/raffe1234/ipfire-threatmap@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \
+            docker compose --env-file /dev/null -f compose.yaml -f compose.release.yaml config --format json |
+            jq -e '.services.threatmap.image | endswith("@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")'
       - name: Build and test natively against shared base digests
         run: |
           docker build --platform "linux/$EXPECTED_ARCH" --target test \

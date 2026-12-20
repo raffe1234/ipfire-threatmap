@@ -775,3 +775,24 @@ For the stable candidate, repeat the comparison against the retained
 RC1 evidence for **each** native architecture, review all current findings
 and upstream status, and record the precise new manifests, scan hashes,
 source delivery seal and maintainer risk decision before publication.
+
+
+## 012x — Stable delivery and controlled publication
+
+See [RELEASE.md](RELEASE.md) for the first stable release procedure.
+The new maintainer tool exports only exact source attachments from the
+independently sealed stable delivery, and uses Skopeo to copy the
+original index and both native images with digest preservation.
+A loopback-to-loopback rehearsal, separately authorized private final
+package transfer, independent read-back and anonymous source and image
+verification are distinct operations. The tool checks the exact
+private final package identity and permitted versions before and
+after transfer; it cannot change visibility or create releases/tags.
+The original private staging package remains private. Ordinary CI has
+no new package-write permissions. No public image is released by 012x.
+
+The explicit `compose.release.yaml` overlay clears local builds while
+preserving the same service, storage paths, environment and hardening;
+CI checks the merged configuration without a registry pull. The
+instructions remain conditional on the actual independently verified
+public image and support a source build until then.

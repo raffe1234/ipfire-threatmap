@@ -11,9 +11,11 @@ generator is shared across Demo viewers, but it never uses Live data.
 
 ## Is there a Docker image I can pull?
 
-Not yet. Build from the project source using the documented Docker or Compose
-commands. The version is currently a development preview. Native amd64 and
-arm64 CI and registry rehearsals are not public image releases. See
+Check [GitHub Releases](https://github.com/raffe1234/ipfire-threatmap/releases)
+for an explicitly published container version. Use the matching versioned
+image and configuration from the installation guide, or build from source
+if no public image is listed. Native amd64 and arm64 CI, private staging
+and registry rehearsals are not public image releases. See
 [platform status](INSTALL.md#platform-status) and [distribution preparation](DISTRIBUTION.md).
 
 ## Does ThreatMap change my firewall or block attacks?
