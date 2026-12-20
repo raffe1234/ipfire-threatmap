@@ -7,6 +7,11 @@ on:
         required: true
         default: '1.0.0-rc.1'
         type: string
+      prepare_delivery:
+        description: Automatically prepare the corresponding source collection (no publication)
+        required: true
+        default: true
+        type: boolean
       confirmation:
         description: Type STAGE PRIVATELY to authorize retention in the verified private package
         required: true
@@ -24,4 +29,5 @@ jobs:
       registry_rehearsal: true
       candidate_version: ${{ inputs.version }}
       private_staging: true
+      prepare_delivery: ${{ inputs.prepare_delivery }}
       staging_confirmation: ${{ inputs.confirmation }}

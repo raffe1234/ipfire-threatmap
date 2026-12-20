@@ -213,3 +213,35 @@ being logged in. Maintain the independent source archive and receipts
 outside transient CI artifacts. If any verification fails, do not
 announce the image; investigate and disclose any already-public issue.
 Never silently mutate a published tag.
+
+## 7. Automated preparation rehearsal (013a)
+
+For future versions, use **Retain private candidate bundles (no public
+release)** on the repository's main branch. Enter the intended candidate
+version (for rehearsal, e.g. `1.0.1-rc.1`), leave **prepare_delivery**
+enabled, and enter `STAGE PRIVATELY`. No personal token or local archive
+is needed. The established private staging package must remain private.
+
+After both native builds and independent retrieval, the runner collects
+the exact runtime source/version union. The previously released 1.0.0
+source collection is fetched over HTTPS and verified against its pinned
+SHA-256 before extraction. It supplies retained Debian, Go and Earth
+source inputs. The locally built libloc source is taken from the new
+sealed evidence and checked against both architectures. Any missing
+Debian pairs are fetched using the pinned candidate Debian base and
+authenticated APT source indexes; a missing exact version stops
+preparation. Go version changes are resolved through official Go
+release metadata and checked against the source archive checksum.
+Altered existing sources, incompatible architecture metadata or changed
+Earth inputs stop preparation rather than silently substitute files.
+
+The existing delivery verifier checks the collection and native objects
+and seals the result. The `prepared-release` artifact contains the source
+archive, delivery manifest, local index receipt ZIP, preparation receipt
+and checksums. The ZIP is the runner-generated index archive, not the
+separate GitHub artifact ZIP. No native image bytes are included.
+Temporary Actions artifacts are not the durable public source offer.
+Native carriers remain in the private package. Review scanner evidence
+and preparation status; no public tag, image, release or visibility change
+is made by this workflow. The next milestone will connect automated
+preparation to intentional tag-based publication and release risk gates.

@@ -1,5 +1,10 @@
 # Changelog
 
+## Patch 013a — Automate release preparation (no publication)
+
+- Prepare and seal corresponding source automatically on the independent staging runner, using the checksum-pinned 1.0.0 source collection and exact candidate evidence. Download new runtime source pairs from signed Debian indexes and new Go source from official release metadata.
+- Retain the prepared source archive and receipts, not public image bytes. Ordinary CI and the published 1.0.0 release are unchanged. This rehearsal is not tag-triggered publication or risk approval. No runtime changes.
+
 ## Patch 012x — Prepare first stable distribution and installation
 
 - Add a versioned prebuilt-image Compose overlay and conditional release installation instructions, preserving source builds, named volumes and runtime hardening.

@@ -796,3 +796,15 @@ preserving the same service, storage paths, environment and hardening;
 CI checks the merged configuration without a registry pull. The
 instructions remain conditional on the actual independently verified
 public image and support a source build until then.
+
+### Automated source preparation (013a)
+
+The optional preparation stage uses the SHA-256-pinned public 1.0.0
+source collection to retain exact source versions across builds, verifies
+the newly built libloc source against both native manifests, downloads
+missing exact Debian pairs from authenticated APT indexes and checks
+any new Go source against official release metadata. All inputs are
+verified by the existing delivery collector. It retains source-only
+rehearsal artifacts, not public runnable images. See [Release](RELEASE.md)
+for the operator procedure. This does not automatically approve new
+vulnerability findings or publish a release.

@@ -11,6 +11,9 @@ on:
       private_staging:
         type: boolean
         default: false
+      prepare_delivery:
+        type: boolean
+        default: false
       staging_confirmation:
         type: string
         default: ''
@@ -35,8 +38,12 @@ jobs:
           REHEARSAL: ${{ inputs.registry_rehearsal }}
           CANDIDATE_VERSION: ${{ inputs.candidate_version }}
           PRIVATE_STAGING: ${{ inputs.private_staging }}
+          PREPARE_DELIVERY: ${{ inputs.prepare_delivery }}
           STAGING_CONFIRMATION: ${{ inputs.staging_confirmation }}
         run: |
+          if [ "$PREPARE_DELIVERY" = true ]; then
+            test "$PRIVATE_STAGING" = true
+          fi
           if [ "$PRIVATE_STAGING" = true ]; then
             test "$REHEARSAL" = true
             test "$GITHUB_REPOSITORY" = raffe1234/ipfire-threatmap
@@ -605,7 +612,7 @@ jobs:
     if: inputs.registry_rehearsal
     needs: test
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 45
     env:
       CANDIDATE_VERSION: ${{ inputs.candidate_version }}
     steps:
@@ -657,5 +664,43 @@ jobs:
         with:
           name: release-preflight-index
           path: ${{ runner.temp }}/preflight-index/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Prepare and seal complete candidate source delivery (no publication)
+        if: inputs.prepare_delivery
+        run: |
+          # The verified native bundles are already present on this runner.
+          # Zip these exact receipts locally; include the ZIP in the prepared
+          # artifact rather than claiming the separate upload has this digest.
+          mkdir "$RUNNER_TEMP/auto-backup" "$RUNNER_TEMP/prepared-release"
+          mv "$RUNNER_TEMP/verified-amd64" "$RUNNER_TEMP/auto-backup/amd64"
+          mv "$RUNNER_TEMP/verified-arm64" "$RUNNER_TEMP/auto-backup/arm64"
+          (cd "$RUNNER_TEMP/preflight-index" && zip -q "$RUNNER_TEMP/index-receipts.zip" index.json SHA256SUMS staging-*.json retention-*.json)
+          index_hash="sha256:$(sha256sum "$RUNNER_TEMP/index-receipts.zip" | cut -d ' ' -f1)"
+          node tools/automated-delivery.cjs "$RUNNER_TEMP/auto-backup" "$RUNNER_TEMP/index-receipts.zip" \
+            "$index_hash" "$RUNNER_TEMP/baseline-source.tar.gz" "$RUNNER_TEMP/auto-delivery" \
+            > "$RUNNER_TEMP/prepared-release/preparation.json"
+          seal=$(jq -er '.delivery_digest' "$RUNNER_TEMP/prepared-release/preparation.json")
+          node tools/release-delivery.cjs verify "$RUNNER_TEMP/auto-delivery" "$seal"
+          # Explicit allowlist: no image layers, native archives or carrier
+          # bytes in public CI artifacts. This is not a GitHub Release.
+          cp "$RUNNER_TEMP/auto-delivery/source-delivery.tar.gz" "$RUNNER_TEMP/prepared-release/"
+          cp "$RUNNER_TEMP/auto-delivery/bundle.json" "$RUNNER_TEMP/prepared-release/"
+          cp "$RUNNER_TEMP/index-receipts.zip" "$RUNNER_TEMP/prepared-release/"
+          (cd "$RUNNER_TEMP/prepared-release" && sha256sum source-delivery.tar.gz bundle.json index-receipts.zip preparation.json > SHA256SUMS)
+          {
+            echo '### Automated source delivery rehearsal — no publication'
+            echo "Delivery seal: $seal"
+            echo "Runtime source pairs: $(jq -er '.runtime_source_pairs' "$RUNNER_TEMP/prepared-release/preparation.json")"
+            echo "New Debian source pairs downloaded: $(jq -er '.downloaded_debian_pairs' "$RUNNER_TEMP/prepared-release/preparation.json")"
+            echo 'Source-only artifact and receipts retained; original images remain in private staging.'
+            echo 'Security review and publication are separate and have not been approved by this run.'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Retain prepared source-only rehearsal
+        if: inputs.prepare_delivery
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: prepared-release
+          path: ${{ runner.temp }}/prepared-release/
           if-no-files-found: error
           retention-days: 30

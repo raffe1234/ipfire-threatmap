@@ -627,3 +627,13 @@ sealed RC1 can rehearse Skopeo between two disposable loopback registries
 without any GHCR access. Skopeo is not shipped in the application.
 The merged release Compose model is tested to remove the build
 configuration while preserving all other runtime service settings.
+
+### Automated release preparation
+
+Patch 013a extends the manual private staging workflow with optional
+`prepare_delivery`. Normal CI does not collect or publish release
+artifacts. Run `node --test tests/automated-delivery.test.cjs` to test
+source selection and missing-input handling without network or Docker.
+See [Release](RELEASE.md) for the rehearsal procedure. The helper also
+accepts local already-verified native bundles and the exact published
+1.0.0 source archive for offline regression testing.
