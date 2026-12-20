@@ -126,6 +126,8 @@ type store struct {
 	dnsPrivacy      dnsPrivacy // immutable after startup
 	blocklists      blocklistState
 	ips             ipsState
+	individual      [maxFirewalls]*store          // read-only directory of bounded per-slot session views
+	firewallID      int                           // 0 combined Live or Demo; nonzero only for a session view
 	firewalls       []firewallConfig              // immutable after startup; Live only
 	firewallRuntime [maxFirewalls]firewallRuntime // protected by mu
 	relay           *syslogRelay                  // immutable, live only
@@ -145,6 +147,7 @@ type store struct {
 }
 
 type snapshot struct {
+	FirewallID   int               `json:"firewall_id,omitempty"`
 	DNS          dnsSnapshot       `json:"dns"`
 	Blocklists   blocklistSnapshot `json:"blocklists"`
 	IPS          ipsSnapshot       `json:"ips"`
@@ -187,43 +190,52 @@ func (s *store) add(line string, fw firewallConfig) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.received++
-	s.lastReceived = now.UTC()
 	runtime := &s.firewallRuntime[fw.id-1]
 	runtime.received++
 	runtime.lastReceived = now.UTC()
 	runtime.observed.record(candidate, now)
 	e.FirewallID, a.FirewallID, b.FirewallID, d.FirewallID = fw.id, fw.id, fw.id, fw.id
-	matched := uint64(0)
-	if ok {
-		matched = 1
-		runtime.matched++
+	count := func(ok bool) uint64 {
+		if ok {
+			return 1
+		}
+		return 0
 	}
-	var dnsCount uint64
+	runtime.matched += count(ok)
+	s.activity.recordFirewallProtection(fw.id, 1, count(ok), count(dnsOK), count(ipsOK), count(blocklistOK))
+	s.recordParsed(now, e, ok, d, dnsOK, a, ipsOK, b, blocklistOK)
+	if view := s.individual[fw.id-1]; view != nil {
+		view.mu.Lock()
+		view.recordParsed(now, e, ok, d, dnsOK, a, ipsOK, b, blocklistOK)
+		view.mu.Unlock()
+	}
+}
+
+// Caller holds the destination store's mutex. A slot view has no history
+// writer, relay, activity sampler or GeoIP updater of its own.
+func (s *store) recordParsed(now time.Time, e event, ok bool, d dnsDetail, dnsOK bool, a ipsAlert, ipsOK bool, b blocklistDrop, blocklistOK bool) {
+	s.received++
+	s.lastReceived = now.UTC()
 	if dnsOK {
 		s.addDNSLocked(d)
-		dnsCount = 1
 	}
-	var ipsCount, blocklistCount uint64
-	if ipsOK {
-		ipsCount = 1
-	}
-	if blocklistOK {
-		blocklistCount = 1
-	}
-	s.activity.recordProtection(1, matched, dnsCount, ipsCount, blocklistCount)
 	if ipsOK {
 		s.addIPSLocked(a)
 	}
 	if blocklistOK {
 		s.addBlocklistLocked(b)
 	}
-	if !ok {
-		return
+	if ok {
+		s.events[s.total%capacity] = e
+		s.total++
+		s.history.offer(e)
 	}
-	s.events[s.total%capacity] = e
-	s.total++
-	s.history.offer(e)
+}
+
+func (s *store) initFirewallViews() {
+	for _, fw := range s.firewalls {
+		s.individual[fw.id-1] = &store{firewallID: fw.id, dnsPrivacy: s.dnsPrivacy, geo: s.geo, session: fmt.Sprintf("%s:%d", s.session, fw.id)}
+	}
 }
 
 func (s *store) snapshot() snapshot {
@@ -234,7 +246,7 @@ func (s *store) snapshot() snapshot {
 // snapshotLocked requires s.mu to be held by the caller.
 func (s *store) snapshotLocked(status geoStatus) snapshot {
 	n := min(s.total, capacity)
-	result := snapshot{DNS: s.dnsSnapshotLocked(), Blocklists: s.blocklistSnapshotLocked(), IPS: s.ipsSnapshotLocked(), Session: s.session, Received: s.received, Total: s.total, Events: make([]event, 0, n), GeoIP: status}
+	result := snapshot{FirewallID: s.firewallID, DNS: s.dnsSnapshotLocked(), Blocklists: s.blocklistSnapshotLocked(), IPS: s.ipsSnapshotLocked(), Session: s.session, Received: s.received, Total: s.total, Events: make([]event, 0, n), GeoIP: status}
 	if !s.lastReceived.IsZero() {
 		result.LastReceived = s.lastReceived.Format(time.RFC3339)
 	}
@@ -387,7 +399,7 @@ func run() error {
 		if s.demo != nil {
 			mode = "demo"
 		}
-		s.activity, err = newActivity(time.Now(), s.history, mode)
+		s.activity, err = newActivity(time.Now(), s.history, mode, s.firewalls...)
 		if err != nil {
 			return fmt.Errorf("%s activity startup: %w", mode, err)
 		}
@@ -445,6 +457,7 @@ func run() error {
 		defer conn.Close()
 		udp = conn
 		s.geo = geo
+		s.initFirewallViews()
 		s.relay = startRelay(receiver.targets)
 		defer s.relay.close()
 		s.receiver = receiverSettings{Port: receiver.port}

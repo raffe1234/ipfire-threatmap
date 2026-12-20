@@ -30,6 +30,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 	"unsafe"
 )
@@ -173,7 +174,7 @@ func openHistoryDB(c historyConfig) (historyDB, error) {
 		if err := d.exec("COMMIT"); err != nil {
 			return fail(err)
 		}
-	} else if version != 1 && version != 2 && version != 3 && version != 4 && version != 5 && version != 6 && version != 7 {
+	} else if version != 1 && version != 2 && version != 3 && version != 4 && version != 5 && version != 6 && version != 7 && version != 8 {
 		return fail(fmt.Errorf("unsupported history schema version %d", version))
 	}
 	var mode string
@@ -239,7 +240,58 @@ func openHistoryDB(c historyConfig) (historyDB, error) {
 			return fail(err)
 		}
 	}
+	if version < 8 {
+		if err := d.migrateFirewallHistory(); err != nil {
+			return fail(err)
+		}
+	}
 	return d, nil
+}
+
+// Preserve v7 identities without assigning unknown older rows to a slot.
+// All names below are fixed code constants, not environment or request values.
+func (d *sqliteHistory) migrateFirewallHistory() error {
+	if err := d.exec("BEGIN IMMEDIATE"); err != nil {
+		return err
+	}
+	defer d.exec("ROLLBACK")
+	for _, table := range []string{"events", "ips_alerts", "blocklist_drops"} {
+		if err := d.exec("ALTER TABLE " + table + " ADD COLUMN firewall_id INTEGER NOT NULL DEFAULT 0 CHECK(firewall_id BETWEEN 0 AND 10)"); err != nil {
+			return err
+		}
+		if !d.cfg.demo {
+			// CASE guards JSON functions against a damaged historical payload. Only
+			// valid integer slot IDs are copied; the original JSON stays unchanged.
+			value := "json_extract(payload,'$.firewall_id')"
+			valid := "CASE WHEN json_valid(payload) THEN CASE WHEN json_type(payload,'$.firewall_id')='integer' AND " + value + " BETWEEN 1 AND 10 THEN 1 ELSE 0 END ELSE 0 END"
+			if err := d.exec("UPDATE " + table + " SET firewall_id=" + value + " WHERE " + valid); err != nil {
+				return err
+			}
+		}
+	}
+	for _, table := range []string{"events", "ips_alerts", "blocklist_drops", "dns_details"} {
+		if err := d.exec("CREATE INDEX " + table + "_firewall_ts ON " + table + "(firewall_id,ts,id) WHERE firewall_id>0"); err != nil {
+			return err
+		}
+	}
+	if err := d.exec("CREATE TABLE firewall_activity_minutes(minute INTEGER NOT NULL, firewall_id INTEGER NOT NULL CHECK(firewall_id BETWEEN 1 AND 10), received INTEGER NOT NULL CHECK(received>=0), matched INTEGER NOT NULL CHECK(matched>=0 AND matched<=received), dns INTEGER NOT NULL CHECK(dns>=0), ips INTEGER NOT NULL CHECK(ips>=0), blocklists INTEGER NOT NULL CHECK(blocklists>=0), PRIMARY KEY(minute,firewall_id)) WITHOUT ROWID; PRAGMA user_version=8;"); err != nil {
+		return err
+	}
+	return d.exec("COMMIT")
+}
+
+// Each selected range uses the composite partial index. The ID is bound
+// independently of timestamps; no request text is interpolated into SQL.
+func (d *sqliteHistory) scopedQuery(id int, sql string, row func(*C.sqlite3_stmt) error, args ...any) error {
+	if id < 0 || id > maxFirewalls || (d.cfg.demo && id != 0) || !strings.Contains(sql, "/*scope*/") {
+		return fmt.Errorf("invalid history scope")
+	}
+	filter := ""
+	if id != 0 {
+		filter = "firewall_id=? AND firewall_id>0 AND "
+		args = append([]any{int64(id)}, args...)
+	}
+	return d.query(strings.Replace(sql, "/*scope*/", filter, 1), row, args...)
 }
 
 func (d *sqliteHistory) write(batch []event, now time.Time) error {
@@ -261,7 +313,7 @@ func (d *sqliteHistory) write(batch []event, now time.Time) error {
 		batch = batch[len(batch)-d.cfg.maxRows:]
 	}
 	if len(batch) > 0 {
-		s, err := d.prepare("INSERT INTO events(ts,payload) VALUES(?,?)")
+		s, err := d.prepare("INSERT INTO events(ts,payload,firewall_id) VALUES(?,?,?)")
 		if err != nil {
 			return err
 		}
@@ -280,7 +332,7 @@ func (d *sqliteHistory) write(batch []event, now time.Time) error {
 			t := C.CString(string(b))
 			rc := C.bind_text(s, 2, t)
 			C.free(unsafe.Pointer(t))
-			if rc != C.SQLITE_OK || C.sqlite3_bind_int64(s, 1, C.sqlite3_int64(e.Time.Unix())) != C.SQLITE_OK || C.sqlite3_step(s) != C.SQLITE_DONE {
+			if rc != C.SQLITE_OK || C.sqlite3_bind_int64(s, 1, C.sqlite3_int64(e.Time.Unix())) != C.SQLITE_OK || C.sqlite3_bind_int64(s, 3, C.sqlite3_int64(e.FirewallID)) != C.SQLITE_OK || C.sqlite3_step(s) != C.SQLITE_DONE {
 				return d.err()
 			}
 			if C.sqlite3_reset(s) != C.SQLITE_OK {
@@ -292,6 +344,9 @@ func (d *sqliteHistory) write(batch []event, now time.Time) error {
 		return err
 	}
 	if err := d.query("DELETE FROM protection_minutes WHERE minute < ?", nil, now.Unix()/60-int64(min(activityMinutes, d.cfg.days*1440))); err != nil {
+		return err
+	}
+	if err := d.query("DELETE FROM firewall_activity_minutes WHERE minute < ?", nil, now.Unix()/60-int64(min(activityMinutes, d.cfg.days*1440))); err != nil {
 		return err
 	}
 	if err := d.query("DELETE FROM dns_minutes WHERE minute < ?", nil, now.Unix()/60-int64(min(activityMinutes, d.cfg.days*1440))); err != nil {
@@ -307,7 +362,7 @@ func (d *sqliteHistory) report(now time.Time, p historyPeriod) (historyReport, e
 	for t := from; t < to; t += step {
 		r.Buckets = append(r.Buckets, historyBucket{Start: time.Unix(t, 0).UTC()})
 	}
-	if err := d.query("SELECT count(*),min(ts) FROM events", func(s *C.sqlite3_stmt) error {
+	if err := d.scopedQuery(p.firewallID, "SELECT count(*),min(ts) FROM events WHERE /*scope*/ 1=1", func(s *C.sqlite3_stmt) error {
 		r.Stored = colInt(s, 0)
 		if r.Stored > 0 {
 			t := time.Unix(colInt(s, 1), 0).UTC()
@@ -320,7 +375,7 @@ func (d *sqliteHistory) report(now time.Time, p historyPeriod) (historyReport, e
 	// Index-only range counts avoid SQLite temporary sorting files on the read-only container filesystem.
 	for i := range r.Buckets {
 		start := r.Buckets[i].Start.Unix()
-		if err := d.query("SELECT count(*) FROM events WHERE ts>=? AND ts<?", func(s *C.sqlite3_stmt) error {
+		if err := d.scopedQuery(p.firewallID, "SELECT count(*) FROM events WHERE /*scope*/ ts>=? AND ts<?", func(s *C.sqlite3_stmt) error {
 			r.Buckets[i].Count = colInt(s, 0)
 			r.Total += r.Buckets[i].Count
 			return nil
@@ -329,7 +384,7 @@ func (d *sqliteHistory) report(now time.Time, p historyPeriod) (historyReport, e
 		}
 	}
 
-	if err := d.query("SELECT payload FROM events WHERE ts>=? AND ts<? ORDER BY ts DESC,id DESC LIMIT 20", func(s *C.sqlite3_stmt) error {
+	if err := d.scopedQuery(p.firewallID, "SELECT payload FROM events WHERE /*scope*/ ts>=? AND ts<? ORDER BY ts DESC,id DESC LIMIT 20", func(s *C.sqlite3_stmt) error {
 		var e event
 		if err := json.Unmarshal([]byte(colText(s, 0)), &e); err != nil {
 			return err
@@ -349,6 +404,19 @@ func (d *sqliteHistory) loadActivity(from, limit int64) ([]activityMinute, error
 		rows = append(rows, activityMinute{Minute: colInt(s, 0), Received: uint64(colInt(s, 1)), Matched: uint64(colInt(s, 2)), Valid: true, DNSObserved: colInt(s, 3) >= 0, DNS: uint64(max(0, colInt(s, 3))), ProtectionObserved: colInt(s, 4) >= 0, IPS: uint64(max(0, colInt(s, 4))), Blocklists: uint64(max(0, colInt(s, 5)))})
 		return nil
 	}, from, limit)
+	if err != nil || len(rows) == 0 || d.cfg.demo {
+		return rows, err
+	}
+	byMinute := make(map[int64]int, len(rows))
+	for i, b := range rows {
+		byMinute[b.Minute] = i
+	}
+	err = d.query("SELECT minute,firewall_id,received,matched,dns,ips,blocklists FROM firewall_activity_minutes WHERE minute>=? ORDER BY minute DESC,firewall_id LIMIT ?", func(s *C.sqlite3_stmt) error {
+		if i, ok := byMinute[colInt(s, 0)]; ok {
+			rows[i].Firewalls = append(rows[i].Firewalls, firewallMinute{ID: int(colInt(s, 1)), Received: uint64(colInt(s, 2)), Matched: uint64(colInt(s, 3)), DNS: uint64(colInt(s, 4)), IPS: uint64(colInt(s, 5)), Blocklists: uint64(colInt(s, 6))})
+		}
+		return nil
+	}, from, limit*maxFirewalls)
 	return rows, err
 }
 func (d *sqliteHistory) saveActivity(b activityMinute, limit int64) error {
@@ -378,6 +446,17 @@ func (d *sqliteHistory) saveActivity(b activityMinute, limit int64) error {
 			return err
 		}
 	}
+	if err := d.query("DELETE FROM firewall_activity_minutes WHERE minute < ?", nil, b.Minute+1-limit); err != nil {
+		return err
+	}
+	if d.cfg.demo && len(b.Firewalls) != 0 {
+		return fmt.Errorf("firewall activity in Demo history")
+	}
+	for _, f := range b.Firewalls {
+		if err := d.query("INSERT INTO firewall_activity_minutes(minute,firewall_id,received,matched,dns,ips,blocklists) VALUES(?,?,?,?,?,?,?)", nil, b.Minute, int64(f.ID), int64(f.Received), int64(f.Matched), int64(f.DNS), int64(f.IPS), int64(f.Blocklists)); err != nil {
+			return err
+		}
+	}
 	return d.exec("COMMIT")
 }
 
@@ -390,11 +469,11 @@ func (d *sqliteHistory) statistics(ctx context.Context, now time.Time, p history
 		return r, err
 	}
 	from, to := r.From.Unix(), r.To.Unix()
-	if err := d.query("SELECT count(*) FROM events WHERE ts>=? AND ts<?", func(s *C.sqlite3_stmt) error { r.Total = colInt(s, 0); return ctx.Err() }, from, to); err != nil {
+	if err := d.scopedQuery(p.firewallID, "SELECT count(*) FROM events WHERE /*scope*/ ts>=? AND ts<?", func(s *C.sqlite3_stmt) error { r.Total = colInt(s, 0); return ctx.Err() }, from, to); err != nil {
 		return r, err
 	}
 	var a periodAccumulator
-	err := d.query("SELECT ts,payload FROM events WHERE ts>=? AND ts<? ORDER BY ts DESC,id DESC LIMIT ?", func(s *C.sqlite3_stmt) error {
+	err := d.scopedQuery(p.firewallID, "SELECT ts,payload FROM events WHERE /*scope*/ ts>=? AND ts<? ORDER BY ts DESC,id DESC LIMIT ?", func(s *C.sqlite3_stmt) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -415,10 +494,10 @@ func (d *sqliteHistory) statistics(ctx context.Context, now time.Time, p history
 	if err := ctx.Err(); err != nil {
 		return r, err
 	}
-	ips, err := d.statisticsIPS(ctx, from, to)
+	ips, err := d.statisticsIPS(ctx, from, to, p.firewallID)
 	ips.Unavailable = err != nil
 	r.IPS = &ips
-	blocklists, err := d.statisticsBlocklists(ctx, from, to)
+	blocklists, err := d.statisticsBlocklists(ctx, from, to, p.firewallID)
 	blocklists.Unavailable = err != nil
 	r.Blocklists = &blocklists
 	return r, nil
@@ -456,7 +535,7 @@ func (d *sqliteHistory) writeIPS(batch []ipsAlert, now time.Time) error {
 		if a.Action == "blocked" {
 			blocked = 1
 		}
-		if err := d.query("INSERT INTO ips_alerts(ts,blocked,payload) VALUES(?,?,?)", nil, a.Time.Unix(), blocked, string(b)); err != nil {
+		if err := d.query("INSERT INTO ips_alerts(ts,blocked,payload,firewall_id) VALUES(?,?,?,?)", nil, a.Time.Unix(), blocked, string(b), int64(a.FirewallID)); err != nil {
 			return err
 		}
 	}
@@ -469,14 +548,14 @@ func (d *sqliteHistory) reportIPS(now time.Time, p historyPeriod) (ipsHistoryRep
 	step := int64(p.step / time.Second)
 	for start := from; start < to; start += step {
 		b := historyBucket{Start: time.Unix(start, 0).UTC()}
-		err := d.query("SELECT count(*),coalesce(sum(blocked),0) FROM ips_alerts WHERE ts>=? AND ts<?", func(s *C.sqlite3_stmt) error { b.Count = colInt(s, 0); r.Blocked += colInt(s, 1); return nil }, start, min(to, start+step))
+		err := d.scopedQuery(p.firewallID, "SELECT count(*),coalesce(sum(blocked),0) FROM ips_alerts WHERE /*scope*/ ts>=? AND ts<?", func(s *C.sqlite3_stmt) error { b.Count = colInt(s, 0); r.Blocked += colInt(s, 1); return nil }, start, min(to, start+step))
 		if err != nil {
 			return r, err
 		}
 		r.Total += b.Count
 		r.Buckets = append(r.Buckets, b)
 	}
-	err := d.query("SELECT payload FROM ips_alerts WHERE ts>=? AND ts<? ORDER BY ts DESC,id DESC LIMIT 20", func(s *C.sqlite3_stmt) error {
+	err := d.scopedQuery(p.firewallID, "SELECT payload FROM ips_alerts WHERE /*scope*/ ts>=? AND ts<? ORDER BY ts DESC,id DESC LIMIT 20", func(s *C.sqlite3_stmt) error {
 		var a ipsAlert
 		if err := json.Unmarshal([]byte(colText(s, 0)), &a); err != nil {
 			return err
@@ -488,7 +567,7 @@ func (d *sqliteHistory) reportIPS(now time.Time, p historyPeriod) (ipsHistoryRep
 }
 
 // At most 10,000 saved IPS rows; shares the existing statistics deadline and gate.
-func (d *sqliteHistory) statisticsIPS(ctx context.Context, from, to int64) (securityPeriodStatistics, error) {
+func (d *sqliteHistory) statisticsIPS(ctx context.Context, from, to int64, id int) (securityPeriodStatistics, error) {
 	r := securityPeriodStatistics{Groups: map[string][]periodGroup{}}
 	fields := []string{"signature", "sid", "category", "priority", "action", "direction", "peer", "country"}
 	counts := map[string]map[string]periodGroup{}
@@ -498,7 +577,7 @@ func (d *sqliteHistory) statisticsIPS(ctx context.Context, from, to int64) (secu
 	if err := ctx.Err(); err != nil {
 		return r, err
 	}
-	err := d.query("SELECT payload FROM ips_alerts WHERE ts>=? AND ts<? ORDER BY ts DESC,id DESC LIMIT ?", func(s *C.sqlite3_stmt) error {
+	err := d.scopedQuery(id, "SELECT payload FROM ips_alerts WHERE /*scope*/ ts>=? AND ts<? ORDER BY ts DESC,id DESC LIMIT ?", func(s *C.sqlite3_stmt) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -562,7 +641,7 @@ func (d *sqliteHistory) writeBlocklists(batch []blocklistDrop, now time.Time) er
 		if len(b) > 8192 {
 			return fmt.Errorf("Blocklist history record too large")
 		}
-		if err := d.query("INSERT INTO blocklist_drops(ts,payload) VALUES(?,?)", nil, a.Time.Unix(), string(b)); err != nil {
+		if err := d.query("INSERT INTO blocklist_drops(ts,payload,firewall_id) VALUES(?,?,?)", nil, a.Time.Unix(), string(b), int64(a.FirewallID)); err != nil {
 			return err
 		}
 	}
@@ -575,14 +654,14 @@ func (d *sqliteHistory) reportBlocklists(now time.Time, p historyPeriod) (blockl
 	step := int64(p.step / time.Second)
 	for start := from; start < to; start += step {
 		b := historyBucket{Start: time.Unix(start, 0).UTC()}
-		err := d.query("SELECT count(*) FROM blocklist_drops WHERE ts>=? AND ts<?", func(s *C.sqlite3_stmt) error { b.Count = colInt(s, 0); return nil }, start, min(to, start+step))
+		err := d.scopedQuery(p.firewallID, "SELECT count(*) FROM blocklist_drops WHERE /*scope*/ ts>=? AND ts<?", func(s *C.sqlite3_stmt) error { b.Count = colInt(s, 0); return nil }, start, min(to, start+step))
 		if err != nil {
 			return r, err
 		}
 		r.Total += b.Count
 		r.Buckets = append(r.Buckets, b)
 	}
-	err := d.query("SELECT payload FROM blocklist_drops WHERE ts>=? AND ts<? ORDER BY ts DESC,id DESC LIMIT 20", func(s *C.sqlite3_stmt) error {
+	err := d.scopedQuery(p.firewallID, "SELECT payload FROM blocklist_drops WHERE /*scope*/ ts>=? AND ts<? ORDER BY ts DESC,id DESC LIMIT 20", func(s *C.sqlite3_stmt) error {
 		var a blocklistDrop
 		if err := json.Unmarshal([]byte(colText(s, 0)), &a); err != nil {
 			return err
@@ -594,7 +673,7 @@ func (d *sqliteHistory) reportBlocklists(now time.Time, p historyPeriod) (blockl
 }
 
 // A separate bounded scan; shares the existing history gate and deadline.
-func (d *sqliteHistory) statisticsBlocklists(ctx context.Context, from, to int64) (securityPeriodStatistics, error) {
+func (d *sqliteHistory) statisticsBlocklists(ctx context.Context, from, to int64, id int) (securityPeriodStatistics, error) {
 	r := securityPeriodStatistics{Groups: map[string][]periodGroup{}}
 	fields := []string{"list", "direction", "peer", "country", "asn"}
 	counts := map[string]map[string]periodGroup{}
@@ -604,7 +683,7 @@ func (d *sqliteHistory) statisticsBlocklists(ctx context.Context, from, to int64
 	if err := ctx.Err(); err != nil {
 		return r, err
 	}
-	err := d.query("SELECT payload FROM blocklist_drops WHERE ts>=? AND ts<? ORDER BY ts DESC,id DESC LIMIT ?", func(s *C.sqlite3_stmt) error {
+	err := d.scopedQuery(id, "SELECT payload FROM blocklist_drops WHERE /*scope*/ ts>=? AND ts<? ORDER BY ts DESC,id DESC LIMIT ?", func(s *C.sqlite3_stmt) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -691,7 +770,7 @@ func (d *sqliteHistory) reportDNS(now time.Time, p historyPeriod) ([]dnsDetail, 
 	if d.cfg.dnsPrivacy.Client {
 		client = "client"
 	}
-	err := d.query("SELECT ts,"+domain+","+client+",firewall_id FROM dns_details WHERE ts>=? AND ts<? AND ("+domain+"!='' OR "+client+"!='') ORDER BY ts DESC,id DESC LIMIT 20", func(s *C.sqlite3_stmt) error {
+	err := d.scopedQuery(p.firewallID, "SELECT ts,"+domain+","+client+",firewall_id FROM dns_details WHERE /*scope*/ ts>=? AND ts<? AND ("+domain+"!='' OR "+client+"!='') ORDER BY ts DESC,id DESC LIMIT 20", func(s *C.sqlite3_stmt) error {
 		r = append(r, dnsDetail{Time: time.Unix(colInt(s, 0), 0).UTC(), Domain: colText(s, 1), Client: colText(s, 2), FirewallID: int(colInt(s, 3))})
 		return nil
 	}, end.Add(-p.duration).Unix(), end.Unix())

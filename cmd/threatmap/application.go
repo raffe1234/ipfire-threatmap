@@ -97,8 +97,7 @@ const maxEventResponses = 4
 
 // Share a source's slots with its short URL. Hold the slot through encoding
 // and writing so slow readers cannot accumulate pending snapshots.
-func eventHandler(s *store) http.HandlerFunc {
-	slots := make(chan struct{}, maxEventResponses)
+func eventHandler(s *store, slots chan struct{}) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		select {
 		case slots <- struct{}{}:
@@ -158,17 +157,17 @@ func applicationRoutes(mux *http.ServeMux, live, demo *store, liveHub, demoHub *
 		w.Header().Set("Cache-Control", "no-store")
 		http.Error(w, "Source unavailable", http.StatusServiceUnavailable)
 	})
-	register := func(prefix string, s *store, hub *streamHub, events http.HandlerFunc) {
+	register := func(prefix string, s *store, hub *streamHub, root *store, id int, slots chan struct{}) {
 		if s == nil {
 			for _, name := range []string{"events", "stream", "history", "activity", "statistics"} {
 				mux.Handle("GET "+prefix+name, unavailable)
 			}
 			return
 		}
-		mux.HandleFunc("GET "+prefix+"events", events)
-		mux.Handle("GET "+prefix+"history", s.history.handler())
-		mux.Handle("GET "+prefix+"statistics", s.history.statisticsHandler())
-		mux.HandleFunc("GET "+prefix+"activity", activityHandler(s))
+		mux.HandleFunc("GET "+prefix+"events", eventHandler(s, slots))
+		mux.Handle("GET "+prefix+"history", root.history.handlerFor(id))
+		mux.Handle("GET "+prefix+"statistics", root.history.statisticsHandlerFor(id))
+		mux.HandleFunc("GET "+prefix+"activity", activityHandlerFor(root, id))
 		mux.HandleFunc("GET "+prefix+"stream", func(w http.ResponseWriter, r *http.Request) {
 			select {
 			case budget <- struct{}{}:
@@ -177,16 +176,32 @@ func applicationRoutes(mux *http.ServeMux, live, demo *store, liveHub, demoHub *
 				http.Error(w, "Too many streaming clients", http.StatusServiceUnavailable)
 				return
 			}
+			if hub == nil {
+				unavailable.ServeHTTP(w, r)
+				return
+			}
 			hub.ServeHTTP(w, r)
 		})
 	}
-	liveEvents, demoEvents := eventHandler(live), eventHandler(demo)
-	register("/api/live/", live, liveHub, liveEvents)
-	register("/api/demo/", demo, demoHub, demoEvents)
+	liveSlots, demoSlots := make(chan struct{}, maxEventResponses), make(chan struct{}, maxEventResponses)
+	register("/api/live/", live, liveHub, live, 0, liveSlots)
+	register("/api/demo/", demo, demoHub, demo, 0, demoSlots)
 	if live != nil {
-		register("/api/", live, liveHub, liveEvents)
+		register("/api/", live, liveHub, live, 0, liveSlots)
+		register("/api/live/0/", live, liveHub, live, 0, liveSlots)
+		for _, fw := range live.firewalls {
+			view := live.individual[fw.id-1]
+			if view == nil {
+				continue
+			}
+			var hub *streamHub
+			if liveHub != nil {
+				hub = liveHub.individual[fw.id-1]
+			}
+			register(fmt.Sprintf("/api/live/%d/", fw.id), view, hub, live, fw.id, liveSlots)
+		}
 	} else {
-		register("/api/", demo, demoHub, demoEvents)
+		register("/api/", demo, demoHub, demo, 0, demoSlots)
 	}
 	if demo != nil {
 		mux.Handle("POST /api/demo/control", admin.require(demo.demoHandler()))

@@ -230,9 +230,11 @@ identity. Configure each firewall to send to the same ThreatMap UDP port.
 015a/1.1.0 provides combined Live display and per-firewall receive/match
 session counts in Settings → System Status. It records the slot on new
 parsed event details without changing the aggregate time series. Individual
-dashboard selection, per-firewall historical activity and source-specific
-direct links are planned; Demo remains separate. See [history](HISTORY.md)
-for the schema upgrade.
+dashboard selection and source-specific page links are planned. Since
+015b/1.2.0, individual session events, streaming, history, statistics and
+completed-minutes activity are available under /api/live/1/ through
+/api/live/10/ for configured slots (0 means combined). Demo remains
+separate. See [history](HISTORY.md#schema-v8-015b) for the schema upgrade.
 
 ### Access
 

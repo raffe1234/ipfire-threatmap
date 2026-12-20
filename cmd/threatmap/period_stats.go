@@ -27,6 +27,7 @@ type securityPeriodStatistics struct {
 }
 
 type periodStatistics struct {
+	FirewallID        int                       `json:"firewall_id,omitempty"`
 	Blocklists        *securityPeriodStatistics `json:"blocklists,omitempty"`
 	IPS               *securityPeriodStatistics `json:"ips,omitempty"`
 	Enabled           bool                      `json:"enabled"`
@@ -138,7 +139,9 @@ func topPeriodGroups(groups map[string]periodGroup) []periodGroup {
 	return top
 }
 
-func (h *history) statisticsHandler() http.Handler {
+func (h *history) statisticsHandler() http.Handler { return h.statisticsHandlerFor(0) }
+
+func (h *history) statisticsHandlerFor(id int) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		p, ok := requestPeriod(r)
@@ -146,8 +149,9 @@ func (h *history) statisticsHandler() http.Handler {
 			http.Error(w, "Invalid period", http.StatusBadRequest)
 			return
 		}
+		p.firewallID = id
 		if h == nil {
-			writeJSON(w, periodStatistics{})
+			writeJSON(w, periodStatistics{FirewallID: id})
 			return
 		}
 		// Share the existing history report gate. Never queue behind disk writes.
@@ -176,6 +180,7 @@ func (h *history) statisticsHandler() http.Handler {
 			http.Error(w, "Statistics temporarily unavailable", http.StatusServiceUnavailable)
 			return
 		}
+		result.FirewallID = id
 		result.Enabled = true
 		result.Mode = h.cfg.mode()
 		result.Period = p.name

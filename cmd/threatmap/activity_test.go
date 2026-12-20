@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"math/rand"
 	"net/http/httptest"
+	"reflect"
 	"testing"
 	"time"
 )
@@ -104,12 +105,12 @@ func TestActivityIngestionAndDemoReset(t *testing.T) {
 		t.Fatal(before, demo.snapshot())
 	}
 	demo.controlDemo(demoCommand{Action: "reset"})
-	if demo.received != 0 || demo.total != 0 || demo.activity.current != before || live.received != 2 {
+	if demo.received != 0 || demo.total != 0 || !reflect.DeepEqual(demo.activity.current, before) || live.received != 2 {
 		t.Fatal("reset changed activity")
 	}
 	demo.controlDemo(demoCommand{Action: "pause"})
 	demo.demoTick(rand.New(rand.NewSource(3)), now.Add(time.Second))
-	if demo.activity.current != before {
+	if !reflect.DeepEqual(demo.activity.current, before) {
 		t.Fatal("paused demo generated activity")
 	}
 }

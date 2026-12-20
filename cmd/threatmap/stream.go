@@ -22,16 +22,23 @@ const (
 // A single publisher shares immutable, encoded snapshots across clients.
 // Each client has only one pending frame; newer snapshots replace older ones.
 type streamHub struct {
-	store     *store
-	mu        sync.Mutex
-	clients   map[chan []byte]struct{}
-	latest    []byte
-	previous  snapshot
-	heartbeat time.Duration
+	individual [maxFirewalls]*streamHub
+	store      *store
+	mu         sync.Mutex
+	clients    map[chan []byte]struct{}
+	latest     []byte
+	previous   snapshot
+	heartbeat  time.Duration
 }
 
 func newStreamHub(s *store, heartbeat time.Duration) *streamHub {
-	return &streamHub{store: s, clients: make(map[chan []byte]struct{}), heartbeat: heartbeat}
+	h := &streamHub{store: s, clients: make(map[chan []byte]struct{}), heartbeat: heartbeat}
+	for i, view := range s.individual {
+		if view != nil {
+			h.individual[i] = newStreamHub(view, heartbeat)
+		}
+	}
+	return h
 }
 
 // Called under hub.mu; no network writes occur while holding any lock.
@@ -63,12 +70,21 @@ func (h *streamHub) run(done <-chan struct{}) {
 		case <-done:
 			return
 		case <-ticker.C:
-			h.mu.Lock()
-			if len(h.clients) > 0 {
-				h.publishLocked()
+			h.publishActive()
+			for _, child := range h.individual {
+				if child != nil {
+					child.publishActive()
+				}
 			}
-			h.mu.Unlock()
 		}
+	}
+}
+
+func (h *streamHub) publishActive() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if len(h.clients) > 0 {
+		h.publishLocked()
 	}
 }
 

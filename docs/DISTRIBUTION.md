@@ -19,7 +19,7 @@ The Dockerfile accepts these build arguments:
 | `GO_BASE_IMAGE` | `golang:1.26-trixie` | Multi-platform index digest |
 | `RUNTIME_BASE_IMAGE` | `debian:trixie-slim` | Multi-platform index digest |
 | `SOURCE_REVISION` | `unknown` | Checked-out full Git commit |
-| `IMAGE_VERSION` | `1.1.0-dev` | Development version or explicit preflight candidate |
+| `IMAGE_VERSION` | `1.2.0-dev` | Development version or explicit preflight candidate |
 
 Do not label a modified or uncommitted source tree with a clean commit hash. The archive is authoritative for the actual project files in a local build. Build arguments containing base references must be exact immutable references for release builds; a tag alone is not a recorded digest.
 

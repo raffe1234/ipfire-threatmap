@@ -524,7 +524,7 @@ operator acceptance checks, not inferred from source tests.
 ## Build identity (012p)
 
 `cmd/threatmap/version.go` defines the development patch and default development version
-(`1.1.0-dev`). Docker embeds its version argument, source revision and exact
+(`1.2.0-dev`). Docker embeds its version argument, source revision and exact
 project-source archive SHA-256 using the Go linker. Version reporting is
 independent of environment variables, GeoIP, storage and server startup.
 The build validates version/revision/hash syntax and requires a known
@@ -674,3 +674,21 @@ for historical Live records, never an actual firewall. The next milestone
 will introduce per-firewall time series and report selection. See
 [installation](INSTALL.md#multiple-ipfire-firewalls-optional) for config
 and [history](HISTORY.md) for v7 migration. Do not reassign existing slots.
+
+## 015b — Scoped Live reports
+
+Each configured Live slot owns a bounded recent-record view with its own
+session counters and stream snapshot, populated from the already parsed
+and classified record. The combined view and one history writer still
+receive each record once. No independent listener, updater, publisher
+thread or queue per slot. The existing Live publisher visits subscribed
+slot hubs only; all Live event responses share one semaphore, and all
+Live/SSE clients and history requests retain their existing shared limits.
+One Live sampler records per-slot counters in completed minutes. Minute
+records remain bounded by configured slots (max ten) and the existing
+seven-day ring; Demo has no slot entries. Scope is an immutable route
+binding, not arbitrary request SQL. Tests cover sparse IDs, independent
+session buffers, filtered history/period statistics, transactional
+migration and minute persistence. The browser remains combined Live or Demo
+until the next milestone; see [history](HISTORY.md#schema-v8-015b) for APIs
+and coverage semantics.

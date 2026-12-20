@@ -17,8 +17,14 @@ const activityGap = 3 * time.Second
 // Only fully observed UTC minutes are committed. The initial minute and
 // minutes interrupted by a clock jump, suspension or shutdown are excluded.
 // A paused demo is still observed (its generation rate is zero).
+type firewallMinute struct {
+	ID                                      int
+	Received, Matched, DNS, IPS, Blocklists uint64
+}
+
 type activityMinute struct {
-	Minute             int64 // Unix minute
+	Firewalls          []firewallMinute // immutable once committed; nil for pre-015b minutes and Demo
+	Minute             int64            // Unix minute
 	Received, Matched  uint64
 	Valid              bool
 	DNS                uint64
@@ -28,28 +34,33 @@ type activityMinute struct {
 }
 
 type activityTracker struct {
-	mu       sync.Mutex
-	ring     []activityMinute
-	current  activityMinute
-	last     time.Time
-	high     int64
-	history  *history
-	pending  chan activityMinute
-	lost     uint64
-	failed   bool
-	flushing bool
-	mode     string
-	cache    map[string]activityReport
-	clock    func() time.Time
+	firewallIDs []int // configured slots; immutable
+	mu          sync.Mutex
+	ring        []activityMinute
+	current     activityMinute
+	last        time.Time
+	high        int64
+	history     *history
+	pending     chan activityMinute
+	lost        uint64
+	failed      bool
+	flushing    bool
+	mode        string
+	cache       map[historyPeriod]activityReport
+	clock       func() time.Time
 }
 
-func newActivity(now time.Time, h *history, mode string) (*activityTracker, error) {
+func newActivity(now time.Time, h *history, mode string, firewalls ...firewallConfig) (*activityTracker, error) {
 	n := activityMinutes
 	if h != nil {
 		n = min(n, h.cfg.days*1440)
 	}
 	minute := now.Unix() / 60
-	a := &activityTracker{ring: make([]activityMinute, n), current: activityMinute{Minute: minute}, last: now, high: minute, history: h, mode: mode, cache: make(map[string]activityReport), clock: time.Now}
+	a := &activityTracker{ring: make([]activityMinute, n), current: activityMinute{Minute: minute}, last: now, high: minute, history: h, mode: mode, cache: make(map[historyPeriod]activityReport), clock: time.Now}
+	for _, fw := range firewalls {
+		a.firewallIDs = append(a.firewallIDs, fw.id)
+	}
+	a.current = a.newMinute(minute, false)
 	if h != nil {
 		a.pending = make(chan activityMinute, 8)
 		h.mu.Lock()
@@ -67,6 +78,16 @@ func newActivity(now time.Time, h *history, mode string) (*activityTracker, erro
 	return a, nil
 }
 
+func (a *activityTracker) newMinute(minute int64, valid bool) activityMinute {
+	b := activityMinute{Minute: minute, Valid: valid}
+	if valid && len(a.firewallIDs) > 0 {
+		b.Firewalls = make([]firewallMinute, len(a.firewallIDs))
+		for i, id := range a.firewallIDs {
+			b.Firewalls[i].ID = id
+		}
+	}
+	return b
+}
 func (a *activityTracker) put(b activityMinute) {
 	a.ring[int(b.Minute%int64(len(a.ring))+int64(len(a.ring)))%len(a.ring)] = b
 }
@@ -108,14 +129,14 @@ func (a *activityTracker) advance(now time.Time) {
 			}
 		}
 	}
-	a.current = activityMinute{Minute: m, Valid: nextValid}
+	a.current = a.newMinute(m, nextValid)
 	if m > a.high {
 		a.high = m
 	}
 }
 
 func (a *activityTracker) begin(now time.Time) {
-	a.current = activityMinute{Minute: now.Unix() / 60}
+	a.current = a.newMinute(now.Unix()/60, false)
 	a.high = max(a.high, a.current.Minute)
 	a.last = now
 }
@@ -127,6 +148,10 @@ func (a *activityTracker) recordWithDNS(received, matched, dns uint64) {
 }
 
 func (a *activityTracker) recordProtection(received, matched, dns, ips, blocklists uint64) {
+	a.recordFirewallProtection(0, received, matched, dns, ips, blocklists)
+}
+
+func (a *activityTracker) recordFirewallProtection(id int, received, matched, dns, ips, blocklists uint64) {
 	if a == nil {
 		return
 	}
@@ -137,6 +162,19 @@ func (a *activityTracker) recordProtection(received, matched, dns, ips, blocklis
 		a.current.DNS += dns
 		a.current.IPS += ips
 		a.current.Blocklists += blocklists
+		if id != 0 {
+			for i := range a.current.Firewalls {
+				f := &a.current.Firewalls[i]
+				if f.ID == id {
+					f.Received += received
+					f.Matched += matched
+					f.DNS += dns
+					f.IPS += ips
+					f.Blocklists += blocklists
+					break
+				}
+			}
+		}
 	}
 }
 
@@ -208,6 +246,8 @@ type activityPoint struct {
 	ProtectionObservedSeconds int       `json:"protection_observed_seconds"`
 }
 type activityReport struct {
+	FirewallID                int             `json:"firewall_id,omitempty"`
+	SharedStorage             bool            `json:"shared_storage,omitempty"`
 	Mode                      string          `json:"mode"`
 	Period                    string          `json:"period"`
 	From                      time.Time       `json:"from"`
@@ -256,24 +296,41 @@ func (a *activityTracker) health() *activityHealth {
 	return &activityHealth{a.history != nil, len(a.ring), a.pendingCount(), a.lost, a.failed}
 }
 
+// Project only an explicitly observed configured slot. A missing row is
+// unobserved, not zero; aggregate minutes before 015b stay aggregate-only.
+func (a *activityTracker) getFor(minute int64, id int) activityMinute {
+	b := a.get(minute)
+	if id == 0 {
+		return b
+	}
+	if b.Valid {
+		for _, fw := range b.Firewalls {
+			if fw.ID == id {
+				return activityMinute{Minute: minute, Valid: true, Received: fw.Received, Matched: fw.Matched, DNS: fw.DNS, DNSObserved: true, IPS: fw.IPS, Blocklists: fw.Blocklists, ProtectionObserved: true}
+			}
+		}
+	}
+	return activityMinute{Minute: minute}
+}
+
 func (a *activityTracker) report(now time.Time, p historyPeriod) activityReport {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	end := now.Unix() / 60
-	if r, ok := a.cache[p.name]; ok && r.To.Unix() == end*60 {
+	if r, ok := a.cache[p]; ok && r.To.Unix() == end*60 {
 		r.Pending = a.pendingCount()
 		r.Lost = a.lost
 		r.WriteError = a.failed
 		return r
 	}
 	n, step := int64(p.duration/time.Minute), int64(p.step/time.Minute)
-	r := activityReport{Mode: a.mode, Period: p.name, From: time.Unix((end-n)*60, 0).UTC(), To: time.Unix(end*60, 0).UTC(), RequestedSeconds: int(n * 60), Persistent: a.history != nil, Pending: a.pendingCount(), Lost: a.lost, WriteError: a.failed}
+	r := activityReport{FirewallID: p.firewallID, SharedStorage: p.firewallID != 0, Mode: a.mode, Period: p.name, From: time.Unix((end-n)*60, 0).UTC(), To: time.Unix(end*60, 0).UTC(), RequestedSeconds: int(n * 60), Persistent: a.history != nil, Pending: a.pendingCount(), Lost: a.lost, WriteError: a.failed}
 	// Only the configured retained range is eligible, including when a ring slot
 	// happens to contain an older minute not yet overwritten.
 	for start := end - n; start < end; start += step {
 		point := activityPoint{Start: time.Unix(start*60, 0).UTC()}
 		for m := max(start, end-int64(len(a.ring))); m < min(start+step, end); m++ {
-			b := a.get(m)
+			b := a.getFor(m, p.firewallID)
 			if !b.Valid {
 				continue
 			}
@@ -301,7 +358,7 @@ func (a *activityTracker) report(now time.Time, p historyPeriod) activityReport 
 		r.Buckets = append(r.Buckets, point)
 	}
 	r.LastMinute = activityPoint{Start: time.Unix((end-1)*60, 0).UTC()}
-	if b := a.get(end - 1); b.Valid {
+	if b := a.getFor(end-1, p.firewallID); b.Valid {
 		r.LastMinute.ObservedSeconds = 60
 		r.LastMinute.Received = b.Received
 		r.LastMinute.Matched = b.Matched
@@ -317,16 +374,18 @@ func (a *activityTracker) report(now time.Time, p historyPeriod) activityReport 
 	}
 	r.DNSRecent = make([]activityPoint, 0, 3)
 	for m := end - 1; m >= end-int64(len(a.ring)) && len(r.DNSRecent) < 3; m-- {
-		b := a.get(m)
+		b := a.getFor(m, p.firewallID)
 		if b.Valid && b.DNSObserved {
 			r.DNSRecent = append(r.DNSRecent, activityPoint{Start: time.Unix(m*60, 0).UTC(), DNS: b.DNS, DNSObservedSeconds: 60})
 		}
 	}
-	a.cache[p.name] = r
+	a.cache[p] = r
 	return r
 }
 
-func activityHandler(s *store) http.HandlerFunc {
+func activityHandler(s *store) http.HandlerFunc { return activityHandlerFor(s, 0) }
+
+func activityHandlerFor(s *store, id int) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		p, ok := requestPeriod(r)
 		if !ok || p.name == "30d" {
@@ -337,6 +396,7 @@ func activityHandler(s *store) http.HandlerFunc {
 			http.Error(w, "Activity unavailable", http.StatusServiceUnavailable)
 			return
 		}
+		p.firewallID = id
 		writeJSON(w, s.activity.report(time.Now(), p))
 	}
 }

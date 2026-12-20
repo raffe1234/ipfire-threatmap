@@ -118,13 +118,14 @@ func (c historyConfig) storageBytes() *int64 {
 type historyPeriod struct {
 	name           string
 	duration, step time.Duration
+	firewallID     int // 0 is aggregate
 }
 
 var historyPeriods = map[string]historyPeriod{
-	"1h":  {"1h", time.Hour, 5 * time.Minute},
-	"24h": {"24h", 24 * time.Hour, time.Hour},
-	"7d":  {"7d", 7 * 24 * time.Hour, 6 * time.Hour},
-	"30d": {"30d", 30 * 24 * time.Hour, 24 * time.Hour},
+	"1h":  {"1h", time.Hour, 5 * time.Minute, 0},
+	"24h": {"24h", 24 * time.Hour, time.Hour, 0},
+	"7d":  {"7d", 7 * 24 * time.Hour, 6 * time.Hour, 0},
+	"30d": {"30d", 30 * 24 * time.Hour, 24 * time.Hour, 0},
 }
 
 type historyBucket struct {
@@ -153,6 +154,8 @@ type blocklistHistoryReport struct {
 }
 
 type historyReport struct {
+	FirewallID    int                     `json:"firewall_id,omitempty"`
+	SharedStorage bool                    `json:"shared_storage,omitempty"`
 	DNS           *dnsHistoryReport       `json:"dns,omitempty"`
 	Blocklists    *blocklistHistoryReport `json:"blocklists,omitempty"`
 	IPS           *ipsHistoryReport       `json:"ips,omitempty"`
@@ -469,7 +472,9 @@ func (h *history) close() {
 	}
 }
 
-func (h *history) handler() http.Handler {
+func (h *history) handler() http.Handler { return h.handlerFor(0) }
+
+func (h *history) handlerFor(id int) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		p, ok := requestPeriod(r)
@@ -477,9 +482,10 @@ func (h *history) handler() http.Handler {
 			http.Error(w, "Invalid period", http.StatusBadRequest)
 			return
 		}
+		p.firewallID = id
 		w.Header().Set("Content-Type", "application/json")
 		if h == nil {
-			json.NewEncoder(w).Encode(historyReport{})
+			json.NewEncoder(w).Encode(historyReport{FirewallID: id, SharedStorage: id != 0})
 			return
 		}
 		select {
@@ -520,6 +526,8 @@ func (h *history) handler() http.Handler {
 			http.Error(w, "History temporarily unavailable", http.StatusServiceUnavailable)
 			return
 		}
+		result.FirewallID = id
+		result.SharedStorage = id != 0
 		result.Enabled = true
 		result.Mode = h.cfg.mode()
 		result.Period = p.name

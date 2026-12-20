@@ -208,7 +208,7 @@ storage drivers or future releases.
 
 Live retains the settings above. In combined mode, `DEMO_HISTORY_ENABLED` (default false), `DEMO_HISTORY_DIR` (default `/demo-history`), `DEMO_RETENTION_DAYS` (default 7) and `DEMO_HISTORY_MAX_ROWS` (default 250000) configure independent synthetic history. Demo-only mode retains the 009 `HISTORY_*` settings and `/history` path; the `DEMO_*` history settings are not used in that mode. Use distinct dedicated mounts for the sources. Explicitly enabled history failures at startup fail the process; runtime queue or write errors are source-local.
 
-Both databases use schema v7 (015a) and the existing per-file 256 MiB main-database ceiling: combined main files may therefore reach 512 MiB, plus WAL/SHM and backup space. This is a fixed sum of two ceilings, not a dynamic shared filesystem quota. Queues are bounded independently per record family and source. Provision sufficient free disk space or disable one history source; disabling does not delete files.
+Both databases use schema v8 (015b) and the existing per-file 256 MiB main-database ceiling: combined main files may therefore reach 512 MiB, plus WAL/SHM and backup space. This is a fixed sum of two ceilings, not a dynamic shared filesystem quota. Queues are bounded independently per record family and source. Provision sufficient free disk space or disable one history source; disabling does not delete files.
 
 For the original 009 to 010 upgrade (both schema v1), cleanly stop both old containers and back up the complete history directories (including sidecars) offline. Mount the old live volume at `/history` and the old demo volume at `/demo-history` in the combined container, and reuse the existing live GeoIP mount. Do not mount either database into two running writers. No schema migration was required for that upgrade. To roll back from schema v1, stop the combined container cleanly, reuse the old volumes at `/history` in the respective 009 containers, and restore an offline backup only if required. Retention pruning and newly stored rows are normal writes, so rollback of the binary does not restore a point-in-time database. Keep old images and verify backups before replacing containers.
 
@@ -286,3 +286,36 @@ The migration preserves existing records and needs no manual import or
 new volume. Stop the previous container before attaching the volumes to
 the new one. A v6 binary cannot open a v7 database; if rollback is needed,
 use an unchanged v6 backup or fresh volumes, not a migrated database.
+
+
+## Schema v8 (015b)
+
+The migration adds checked slot columns and partial composite indexes to
+Live packet, IPS, blocklist and DNS detail queries. Existing v7 JSON
+identities are copied to the indexed columns without changing the original
+records. Older records with no slot (or slot 0) remain in combined Live
+history only. Demo stays in its own file. The API filters before counting,
+ranking or applying recent-record limits.
+
+New completed minute rows record received, matched, DNS, IPS and blocklist
+counts for every configured slot, in the same transaction as combined
+activity. The old combined minute rows are not split or inferred from
+incomplete event details. Individual minute coverage starts after upgrade
+and distinguishes a fully observed zero minute from unavailable coverage.
+Coverage describes the receiver, not whether a firewall was reachable.
+The existing retention and file ceilings apply to the shared Live file;
+there is no extra history database, per-slot quota or writer.
+
+Use GET /api/live/0/{events,stream,history,statistics,activity} for combined
+Live (the unnumbered paths still work); replace 0 with a configured slot ID
+(1–10) for individual reports. The period query and existing limits remain
+unchanged. Nonexistent slots return 404. Demo URLs are unchanged.
+Individual history/activity responses include firewall_id and shared_storage;
+queue, dropped-record, loss, write-error and file-size diagnostics describe
+shared Live storage, not an individual firewall. Stored/period record
+counts and recent records are selected by slot. Statistics use the same
+shared query gate and per-family analysis limits after selection.
+
+Upgrade in place with the previous container stopped. No manual import or
+new volume is required. The v7 binary cannot open a migrated v8 database.
+Keep slot IDs stable across changes; old records are not reassigned.

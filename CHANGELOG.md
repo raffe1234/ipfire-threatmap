@@ -1,5 +1,12 @@
 # Changelog
 
+## Patch 015b — Per-firewall history and statistics
+
+- Add bounded independent session rings and selected Live event, SSE, history, activity and period statistics endpoints for each configured firewall, with slot 0 as the combined view. Existing combined URLs and Demo remain unchanged.
+- Migrate both history files to schema v8. Index attributed records, retain unattributed older records in combined Live history, and persist per-firewall completed minute counts alongside existing aggregate counts. No historical minute estimates.
+- Keep one Live database, bounded storage/queues, shared request budgets and one Live receiver, publisher and sampler. Expose shared storage diagnostics explicitly.
+- Report development patch 015b and default version 1.2.0-dev. Source selection in the browser follows in 015c.
+
 ## Patch 015a — Receive multiple IPFire firewalls
 
 - Accept up to ten explicitly configured transport senders in one Live receiver, with fixed numbered slots, optional names, per-firewall WAN interfaces and protected networks. Preserve the existing single-firewall environment configuration. Reject ambiguous configuration, duplicate senders and relay targets that match any sender.

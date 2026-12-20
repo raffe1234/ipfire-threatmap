@@ -30,6 +30,13 @@ func testDB(t *testing.T, c historyConfig) *sqliteHistory {
 	}
 	return d.(*sqliteHistory)
 }
+func removeV8Fixture(t *testing.T, d *sqliteHistory) {
+	t.Helper()
+	if err := d.exec("DROP TABLE firewall_activity_minutes; DROP INDEX events_firewall_ts; DROP INDEX ips_alerts_firewall_ts; DROP INDEX blocklist_drops_firewall_ts; DROP INDEX dns_details_firewall_ts; ALTER TABLE events DROP COLUMN firewall_id; ALTER TABLE ips_alerts DROP COLUMN firewall_id; ALTER TABLE blocklist_drops DROP COLUMN firewall_id"); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func mustWrite(t *testing.T, d historyDB, e []event, now time.Time) {
 	t.Helper()
 	if err := d.write(e, now); err != nil {
@@ -357,6 +364,8 @@ func TestActivityMigrationPersistenceFailureAndRetention(t *testing.T) {
 	d := testDB(t, c)
 	mustWrite(t, d, []event{histEvent(now)}, now)
 	// Reconstruct the v1 schema with an existing packet before upgrading.
+
+	removeV8Fixture(t, d)
 	if err := d.exec("DROP TABLE protection_minutes; DROP TABLE dns_minutes; DROP TABLE dns_details; DROP TABLE blocklist_drops; DROP TABLE ips_alerts; DROP TABLE activity_minutes; PRAGMA user_version=1"); err != nil {
 		t.Fatal(err)
 	}
@@ -442,6 +451,8 @@ func TestIPSHistoryMigrationRetentionAndIsolation(t *testing.T) {
 	d := testDB(t, c)
 	mustWrite(t, d, []event{histEvent(now)}, now)
 	// Recreate the accepted v2 database without losing firewall records.
+
+	removeV8Fixture(t, d)
 	if err := d.exec("DROP TABLE protection_minutes; DROP TABLE dns_minutes; DROP TABLE dns_details; DROP TABLE blocklist_drops; DROP TABLE ips_alerts; PRAGMA user_version=2"); err != nil {
 		t.Fatal(err)
 	}
@@ -506,6 +517,8 @@ func TestBlocklistHistoryV3MigrationAndBounds(t *testing.T) {
 	if err := d.writeIPS([]ipsAlert{ips}, now); err != nil {
 		t.Fatal(err)
 	}
+
+	removeV8Fixture(t, d)
 	if err := d.exec("DROP TABLE protection_minutes; DROP TABLE dns_minutes; DROP TABLE dns_details; DROP TABLE blocklist_drops; PRAGMA user_version=3"); err != nil {
 		t.Fatal(err)
 	}
@@ -579,6 +592,8 @@ func TestBlocklistHistoryFailedBatchAndMigrationRollback(t *testing.T) {
 		t.Fatal("partial batch", r, err)
 	}
 	// A conflicting index makes the migration fail after CREATE TABLE.
+
+	removeV8Fixture(t, d)
 	if err := d.exec("DROP TABLE protection_minutes; DROP TABLE dns_minutes; DROP TABLE dns_details; DROP TABLE blocklist_drops; CREATE INDEX blocklist_drops_ts ON events(ts); PRAGMA user_version=3"); err != nil {
 		t.Fatal(err)
 	}
@@ -611,6 +626,8 @@ func TestDNSHistoryMigrationAndPrivacy(t *testing.T) {
 	if err := d.saveActivity(activityMinute{Minute: minute - 2, Received: 3, Valid: true}, 10); err != nil {
 		t.Fatal(err)
 	}
+
+	removeV8Fixture(t, d)
 	if err := d.exec("DROP TABLE protection_minutes; DROP TABLE dns_minutes; DROP TABLE dns_details; PRAGMA user_version=4"); err != nil {
 		t.Fatal(err)
 	}
@@ -704,6 +721,8 @@ func TestDNSHistoryMigrationAndPrivacy(t *testing.T) {
 func TestDNSHistoryMigrationRollback(t *testing.T) {
 	c := testHistCfg(t)
 	d := testDB(t, c)
+
+	removeV8Fixture(t, d)
 	if err := d.exec("DROP TABLE protection_minutes; DROP TABLE dns_minutes; DROP TABLE dns_details; CREATE INDEX dns_details_ts ON events(ts); PRAGMA user_version=4"); err != nil {
 		t.Fatal(err)
 	}
@@ -762,6 +781,8 @@ func TestProtectionHistoryV5MigrationAndAtomicity(t *testing.T) {
 	if err := d.saveActivity(activityMinute{Minute: m - 3, Received: 7, Matched: 2, Valid: true, DNSObserved: true, DNS: 1}, 10); err != nil {
 		t.Fatal(err)
 	}
+
+	removeV8Fixture(t, d)
 	if err := d.exec("DROP TABLE protection_minutes; ALTER TABLE dns_details DROP COLUMN firewall_id; PRAGMA user_version=5"); err != nil {
 		t.Fatal(err)
 	}
@@ -907,6 +928,8 @@ func TestFirewallHistoryV6Migration(t *testing.T) {
 	d := testDB(t, c)
 	now := time.Now().UTC().Truncate(time.Second)
 	// Establish a v6 database with legacy records before migration.
+
+	removeV8Fixture(t, d)
 	if err := d.exec("ALTER TABLE dns_details DROP COLUMN firewall_id; PRAGMA user_version=6"); err != nil {
 		t.Fatal(err)
 	}
@@ -914,7 +937,8 @@ func TestFirewallHistoryV6Migration(t *testing.T) {
 		t.Fatal(err)
 	}
 	old := histEvent(now.Add(-time.Minute))
-	if err := d.write([]event{old}, now); err != nil {
+	payload, _ := json.Marshal(old)
+	if err := d.query("INSERT INTO events(ts,payload) VALUES(?,?)", nil, old.Time.Unix(), string(payload)); err != nil {
 		t.Fatal(err)
 	}
 	if err := d.close(); err != nil {
@@ -960,5 +984,114 @@ func TestFirewallHistoryV6Migration(t *testing.T) {
 	details, err := d.reportDNS(now, p)
 	if err != nil || len(details) != 2 || details[0].FirewallID != 3 || details[1].FirewallID != 0 {
 		t.Fatal(details, err)
+	}
+}
+
+func TestScopedHistoryV7MigrationAndPersistence(t *testing.T) {
+	c := testHistCfg(t)
+	c.dnsPrivacy = dnsPrivacy{true, true}
+	d := testDB(t, c)
+	now := time.Now().UTC().Truncate(time.Second)
+	for _, id := range []int{0, 1, 1, 3} {
+		e := histEvent(now)
+		e.FirewallID = id
+		a, _ := parseIPS(sampleIPS, now)
+		a.FirewallID = id
+		b, _ := parseBlocklist(sampleBlocklist, "red0", now)
+		b.FirewallID = id
+		dns := dnsDetail{Time: now, Domain: "test.example", Client: "192.0.2.1", FirewallID: id}
+		for _, err := range []error{d.write([]event{e}, now), d.writeIPS([]ipsAlert{a}, now), d.writeBlocklists([]blocklistDrop{b}, now), d.writeDNS([]dnsDetail{dns}, now)} {
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	minute := now.Unix() / 60
+	if err := d.saveActivity(activityMinute{Minute: minute - 2, Received: 10, Matched: 5, Valid: true}, 10); err != nil {
+		t.Fatal(err)
+	}
+	removeV8Fixture(t, d)
+	if err := d.exec("PRAGMA user_version=7"); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.close(); err != nil {
+		t.Fatal(err)
+	}
+	d = testDB(t, c)
+	defer func() { d.close() }()
+	for _, v := range []struct {
+		id int
+		n  int64
+	}{{0, 4}, {1, 2}, {3, 1}, {2, 0}} {
+		p := historyPeriods["1h"]
+		p.firewallID = v.id
+		r, err := d.report(now, p)
+		if err != nil || r.Stored != v.n || r.Total != v.n || int64(len(r.Recent)) != v.n {
+			t.Fatal(v, r, err)
+		}
+		i, err := d.reportIPS(now, p)
+		if err != nil || i.Total != v.n || int64(len(i.Recent)) != v.n {
+			t.Fatal(v, i, err)
+		}
+		b, err := d.reportBlocklists(now, p)
+		if err != nil || b.Total != v.n || int64(len(b.Recent)) != v.n {
+			t.Fatal(v, b, err)
+		}
+		dns, err := d.reportDNS(now, p)
+		if err != nil || int64(len(dns)) != v.n {
+			t.Fatal(v, dns, err)
+		}
+		rstats, err := d.statistics(context.Background(), now, p)
+		if err != nil || rstats.Total != v.n || int64(rstats.Analyzed) != v.n || int64(rstats.IPS.Analyzed) != v.n || int64(rstats.Blocklists.Analyzed) != v.n || rstats.IPS.Unavailable || rstats.Blocklists.Unavailable {
+			t.Fatal(v, rstats, err)
+		}
+		if v.id != 0 {
+			for _, e := range r.Recent {
+				if e.FirewallID != v.id {
+					t.Fatal("mixed firewall", e)
+				}
+			}
+			for _, e := range i.Recent {
+				if e.FirewallID != v.id {
+					t.Fatal("mixed IPS", e)
+				}
+			}
+			for _, e := range b.Recent {
+				if e.FirewallID != v.id {
+					t.Fatal("mixed blocklists", e)
+				}
+			}
+			for _, e := range dns {
+				if e.FirewallID != v.id {
+					t.Fatal("mixed DNS", e)
+				}
+			}
+		}
+	}
+	// A selected minute write is part of the same transaction as the aggregate.
+	row := activityMinute{Minute: minute - 1, Valid: true, DNSObserved: true, ProtectionObserved: true, Received: 7, Matched: 3, DNS: 1, IPS: 1, Blocklists: 1, Firewalls: []firewallMinute{{ID: 1, Received: 5, Matched: 2, DNS: 1}, {ID: 3, Received: 2, Matched: 1, IPS: 1, Blocklists: 1}}}
+	bad := row
+	bad.Firewalls = []firewallMinute{{ID: 1, Received: 1, Matched: 2}}
+	if err := d.saveActivity(bad, 10); err == nil {
+		t.Fatal("invalid slot minute committed")
+	}
+	if err := d.saveActivity(row, 10); err != nil {
+		t.Fatal("aggregate not rolled back", err)
+	}
+	if err := d.close(); err != nil {
+		t.Fatal(err)
+	}
+	d = testDB(t, c)
+	rows, err := d.loadActivity(minute-10, 10)
+	if err != nil || len(rows) != 2 || len(rows[0].Firewalls) != 2 || rows[0].Firewalls[1].ID != 3 || rows[0].Firewalls[1].IPS != 1 || len(rows[1].Firewalls) != 0 {
+		t.Fatal(rows, err)
+	}
+	row.Minute = minute
+	if err := d.saveActivity(row, 1); err != nil {
+		t.Fatal(err)
+	}
+	rows, err = d.loadActivity(minute-10, 10)
+	if err != nil || len(rows) != 1 || rows[0].Minute != minute || len(rows[0].Firewalls) != 2 {
+		t.Fatal(rows, err)
 	}
 }
