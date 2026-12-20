@@ -22,6 +22,7 @@ var blocklistInterface = regexp.MustCompile(`^[A-Za-z0-9_.-]{0,15}$`)
 var blocklistProtocol = regexp.MustCompile(`^[A-Z][A-Z0-9]{0,15}$`)
 
 type blocklistDrop struct {
+	FirewallID      int           `json:"firewall_id,omitempty"`
 	Time            time.Time     `json:"time"`
 	List            string        `json:"list"`
 	In              string        `json:"in"`

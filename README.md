@@ -159,7 +159,7 @@ THREATMAP_IP=192.168.1.10
 IPFIRE_IP=192.168.1.1
 ```
 
-Optionally set `ADMIN_PASSWORD` before starting. **Without a password, everyone who can reach the app can use Settings and control Demo.** Viewer access is always anonymous. HTTP is unencrypted. See [access and storage options](docs/INSTALL.md#configuration-reference).
+For multiple firewalls, use [numbered firewall configuration](docs/INSTALL.md#multiple-ipfire-firewalls-optional) with a 1.1.0 or newer image (or build from this source). Optionally set `ADMIN_PASSWORD` before starting. **Without a password, everyone who can reach the app can use Settings and control Demo.** Viewer access is always anonymous. HTTP is unencrypted. See [access and storage options](docs/INSTALL.md#configuration-reference).
 
 ### 3. Check and start
 
@@ -268,7 +268,7 @@ docker compose up -d
 
 These are example destinations, not defaults. Configure up to four literal IPv4 `IP:port` or IPv6 `[IP]:port` endpoints. All accepted UDP datagrams (up to 8192 bytes), including logs not matched by ThreatMap, are offered for forwarding unchanged before parsing. Demo never forwards. See **Settings > System status > Syslog forwarding** for per-target counters and last local send. `Sent` does not prove remote delivery or persistence. UDP is unencrypted and best effort; logs may contain sensitive information. Use trusted LAN destinations and network access controls. There is no browser-based configuration or test-send endpoint.
 
-For audit-critical logging, prefer **IPFire → existing log server → ThreatMap** (a one-way copy). Set `IPFIRE_IP` to the upstream server's transport address instead of the firewall's address and leave ThreatMap forwarding disabled unless an acyclic downstream route is deliberately configured. ThreatMap accepts exactly one configured transport sender; it does not authenticate it. Never forward back to an upstream server. See [relay details and limits](docs/DEVELOPMENT.md#syslog-relay-010c). IPFire's [remote logging documentation](https://www.ipfire.org/docs/configuration/logs/logsettings) recommends UDP.
+For audit-critical logging, prefer **IPFire → existing log server → ThreatMap** (a one-way copy). Set `IPFIRE_IP` to the upstream server's transport address instead of the firewall's address and leave ThreatMap forwarding disabled unless an acyclic downstream route is deliberately configured. ThreatMap accepts only the configured transport senders (one by default, up to ten with numbered firewall slots); it does not authenticate them. A shared relay address cannot distinguish different firewalls. Never forward back to an upstream server. See [relay details and limits](docs/DEVELOPMENT.md#syslog-relay-010c). IPFire's [remote logging documentation](https://www.ipfire.org/docs/configuration/logs/logsettings) recommends UDP.
 
 ## IPS / Suricata
 

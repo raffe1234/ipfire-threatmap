@@ -24,6 +24,7 @@ var reporterTag = regexp.MustCompile(`^<172>suricata-reporter\[[0-9]{1,10}\]: `)
 var reporterBody = regexp.MustCompile(`^(\[Drop\] )?\[\*\*\] \[([0-9]{1,10}):([0-9]{1,10}):([0-9]{1,10})\] (.+) \[\*\*\] \[Classification: (.+)\] \[Priority: ([0-9]{1,3})\] \{([A-Za-z0-9]{1,16})\} (\S+) -> (\S+)$`)
 
 type ipsAlert struct {
+	FirewallID      int           `json:"firewall_id,omitempty"`
 	Time            time.Time     `json:"time"`
 	GID             uint32        `json:"gid"`
 	SID             uint32        `json:"sid"`

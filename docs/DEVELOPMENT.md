@@ -200,7 +200,7 @@ Stored-period statistics use the selected history period and a bounded source-sp
 ## Syslog relay (010c)
 
 - `SYSLOG_RELAY_ENABLED=false` (default): no relay sockets, queues or forwarding. Set to `true` and specify `SYSLOG_RELAY_TARGETS` as a comma-separated list of one to four distinct literal IP:port endpoints. IPv6 requires brackets; DNS names, multicast, unspecified and scoped addresses are not supported. Invalid enabled configuration fails startup. Demo-only ignores live configuration entirely.
-- Keep `IPFIRE_IP` set to the one actual transport sender (firewall or upstream relay). It is not the firewall record's `SRC` field. Source filtering and the existing 8192-byte size ceiling apply before copying and parsing; rejected datagrams never enter relay queues. The forwarding source IP/port is ThreatMap's UDP socket, not the original transport sender; original payload bytes, including any PRI/hostname/timestamp, are unchanged. No raw relay data is persisted.
+- Keep `IPFIRE_IP` (or each numbered slot’s IP) set to the actual transport sender (firewall or upstream relay). It is not the firewall record's `SRC` field. Source filtering and the existing 8192-byte size ceiling apply before copying and parsing; rejected datagrams never enter relay queues. The forwarding source IP/port is ThreatMap's UDP socket, not the original transport sender; original payload bytes, including any PRI/hostname/timestamp, are unchanged. No raw relay data is persisted.
 - Local interface addresses, loopback and the configured `THREATMAP_IP` are checked against the listening UDP port and standard published port 514. Destinations equal to the allowed upstream sender are rejected on every port. Compose passes its explicit host address; for other NAT deployments supply `THREATMAP_IP` and avoid other published aliases/ports leading back to the receiver. These checks cover known direct loops, not arbitrary remote routing/NAT changes or distributed loops. Do not construct cyclic forwarding paths; no deduplication or payload hop markers are used. Only one transport sender is trusted, not a multi-firewall allowlist.
 - Four independent workers at most, 128 datagrams per target plus one in flight: at most 4 × 129 × 8192 bytes (about 4.04 MiB) of retained payload, excluding small queue/socket overhead. One immutable copy can be shared across targets. Full queues drop newest per target. A shared token bucket permits 500 accepted datagrams/s with a burst of 128, irrespective of how many targets are configured; rate drops affect forwarding only. These fixed safety limits are not delivery guarantees. The receiver and history never wait for network writes. Write deadline 200 ms; after a local send/dial failure the worker discards queued messages during a one-second reconnect cooldown, counted as send errors. No retries of individual messages. Shutdown drains for up to two seconds plus an in-flight write deadline, then counts discarded queued datagrams; summary counters are logged without raw content.
 - Settings reports process-lifetime counters per destination (including its configured endpoint, visible to Admin): enqueued, sent, local send errors (including cooldown discards), queue/rate drops, pending and sanitized last error category; shutdown drops are included in API and shutdown logs. Snapshots are approximate while workers update counters concurrently. Local send success is not a remote acknowledgement. Relay cannot detect a silently unreachable UDP receiver. No automatic health probing or outbound traffic without accepted live input. No new history schema or settings write API.
@@ -524,7 +524,7 @@ operator acceptance checks, not inferred from source tests.
 ## Build identity (012p)
 
 `cmd/threatmap/version.go` defines the development patch and default development version
-(`1.0.3-dev`). Docker embeds its version argument, source revision and exact
+(`1.1.0-dev`). Docker embeds its version argument, source revision and exact
 project-source archive SHA-256 using the Go linker. Version reporting is
 independent of environment variables, GeoIP, storage and server startup.
 The build validates version/revision/hash syntax and requires a known
@@ -657,3 +657,20 @@ accepts local already-verified native bundles and the exact published
 ### Automated stable publication (013b)
 
 The owner can release a tested main commit by pushing a new stable v-tag. Use the manual dispatch of the same workflow for a no-publication rehearsal. See [RELEASE.md](RELEASE.md). Run `node --test tests/automated-publish.test.cjs tests/release-delivery.test.cjs tests/private-staging.test.cjs` to test publication ordering, event guards and advisory scan reporting without public writes.
+
+
+## 015a — Multiple firewall receiver
+
+The single UDP listener resolves the normalized transport address against
+at most ten immutable configured slots before forwarding or parsing.
+All accepted records enter the existing bounded aggregate Live store once;
+each firewall uses its own WAN interface, protected boundaries and WAN
+observation. Session receive/match counters are kept in a fixed-size
+array and exposed with ID/name in Live status; detailed network boundaries
+are only present in Admin Settings. No new sockets, queues, workers,
+GeoIP instances or per-firewall database files. Demo does not enter this
+path. New live parsed records carry firewall_id; missing/zero is unknown
+for historical Live records, never an actual firewall. The next milestone
+will introduce per-firewall time series and report selection. See
+[installation](INSTALL.md#multiple-ipfire-firewalls-optional) for config
+and [history](HISTORY.md) for v7 migration. Do not reassign existing slots.

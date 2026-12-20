@@ -53,12 +53,19 @@ test('Settings renders controls, saves per source and does not open event stream
  const location={hash:'#system'},listeners={};
  const window={threatMapPreferences:()=>p,matchMedia:()=>({matches:false}),scrollTo(){},addEventListener(k,v){listeners[k]=v}};
  const requests=[];
- const fetch=async path=>{requests.push(path);return {ok:true,json:async()=>({version:'1.0.0-dev',patch:'012p',source_revision:'unknown',source_sha256:'b'.repeat(64),platform:'linux/amd64',http_port:8098,live:{status:{enabled:true,udp_listening:true},receiver:{port:1514,wan_interface:'red0'},geoip:{enabled:false},history:{enabled:false}},demo:{status:{enabled:true,paused:true},history:{enabled:false}}})};};
+ const fetch=async path=>{requests.push(path);return {ok:true,json:async()=>({version:'1.0.0-dev',patch:'012p',source_revision:'unknown',source_sha256:'b'.repeat(64),platform:'linux/amd64',http_port:8098,live:{status:{enabled:true,udp_listening:true,firewalls:[{id:1,name:'Home',received:4,matched:2},{id:3,name:'Remote',received:8,matched:6}]},receiver:{port:1514},firewalls:[{id:1,name:'Home',wan_interface:'red0',protected_networks:{wan_addresses:['8.8.8.8'],networks:['10.1.0.0/16']}},{id:3,name:'Remote',wan_interface:'ppp0',protected_networks:{wan_addresses:['1.0.0.1'],networks:['10.3.0.0/16'],candidate:{address:'1.0.0.1',consecutive:3}}}],geoip:{enabled:false},history:{enabled:false}},demo:{status:{enabled:true,paused:true},history:{enabled:false}}})};};
  vm.runInNewContext(fs.readFileSync('web/demo-controls.js','utf8'),{window,document,fetch,AbortController,setTimeout,clearTimeout});
  vm.runInNewContext(fs.readFileSync('web/settings.js','utf8'),{window,document,location,threatMapWorld:[['SE','Sweden'],['DE','Germany']],fetch,AbortController,setTimeout,clearTimeout,Date});
  await new Promise(resolve=>setImmediate(resolve));
  assert.deepEqual(requests,['/api/settings']);assert.match(el('status-message').textContent,/Snapshot received/);
  assert.deepEqual(el('build-status').children.slice(0,10).map(n=>n.textContent),['Version','1.0.0-dev','Development patch','012p','Source revision','unknown','Source archive SHA-256','b'.repeat(64),'Platform','linux/amd64']);assert.equal(el('live-preferences').children.length,7);
+ const liveStatus=el('live-status').children.map(n=>n.textContent);
+ assert.ok(liveStatus.includes('2 configured transport sender(s) (firewall or upstream relay)'));
+ assert.ok(liveStatus.includes('#1 · Home · Received / matched'));assert.ok(liveStatus.includes('4 / 2'));
+ assert.ok(liveStatus.includes('#3 · Remote · Received / matched'));assert.ok(liveStatus.includes('8 / 6'));
+ const protectedStatus=el('protected-status').children.map(n=>n.textContent);
+ assert.ok(protectedStatus.includes('#3 · Remote · WAN interface'));assert.ok(protectedStatus.includes('ppp0'));
+ assert.ok(protectedStatus.includes('10.1.0.0/16'));assert.ok(protectedStatus.includes('10.3.0.0/16'));
  for(const link of links){
    const before=requests.length;
    location.hash=link.hash;listeners.hashchange();

@@ -18,22 +18,22 @@ func TestRelayConfig(t *testing.T) {
 	local := []netip.Addr{netip.MustParseAddr("192.0.2.10"), netip.MustParseAddr("2001:db8::10")}
 	env := map[string]string{"THREATMAP_IP": "192.0.2.11", "SYSLOG_RELAY_TARGETS": "bad"}
 	get := func(k string) string { return env[k] }
-	if v, err := relayConfig(get, sender, 1514, local); err != nil || len(v) != 0 {
+	if v, err := relayConfig(get, []firewallConfig{{sender: sender}}, 1514, local); err != nil || len(v) != 0 {
 		t.Fatal(v, err)
 	}
 	env["SYSLOG_RELAY_ENABLED"] = "true"
 	for _, bad := range []string{"", "host:514", "192.0.2.2:0", "192.0.2.2:65536", "192.0.2.1:9999", "[::ffff:192.0.2.1]:514", "192.0.2.10:1514", "192.0.2.11:514", "[2001:db8::10]:1514", "[::1]:1514", "127.0.0.2:514", "0.0.0.0:514", "224.0.0.1:514", "255.255.255.255:514", "[ff02::1]:514", "192.0.2.2:514,[::ffff:192.0.2.2]:514", strings.Repeat("192.0.2.2:514,", 4) + "192.0.2.3:514"} {
 		env["SYSLOG_RELAY_TARGETS"] = bad
-		if _, err := relayConfig(get, sender, 1514, local); err == nil {
+		if _, err := relayConfig(get, []firewallConfig{{sender: sender}}, 1514, local); err == nil {
 			t.Errorf("accepted %q", bad)
 		}
 	}
 	env["SYSLOG_RELAY_TARGETS"] = "192.0.2.2:514, [2001:db8::2]:514"
-	if v, err := relayConfig(get, sender, 1514, local); err != nil || len(v) != 2 {
+	if v, err := relayConfig(get, []firewallConfig{{sender: sender}}, 1514, local); err != nil || len(v) != 2 {
 		t.Fatal(v, err)
 	}
 	env["SYSLOG_RELAY_ENABLED"] = "invalid"
-	if _, err := relayConfig(get, sender, 1514, local); err == nil {
+	if _, err := relayConfig(get, []firewallConfig{{sender: sender}}, 1514, local); err == nil {
 		t.Fatal("accepted invalid boolean")
 	}
 }
@@ -55,13 +55,13 @@ func TestRelayRawFanoutAndSourcePolicy(t *testing.T) {
 	demo := newDemoStore()
 	demo.relay = r // even accidental wiring cannot forward demo
 	allowed := netip.MustParseAddr("192.0.2.1")
-	acceptSyslog(s, allowed, netip.MustParseAddr("192.0.2.2"), []byte("rejected"), "red0")
-	acceptSyslog(s, allowed, allowed, make([]byte, maxSyslogBytes+1), "red0")
-	acceptSyslog(demo, allowed, allowed, []byte("synthetic"), "red0")
+	acceptTestSyslog(s, allowed, netip.MustParseAddr("192.0.2.2"), []byte("rejected"), "red0")
+	acceptTestSyslog(s, allowed, allowed, make([]byte, maxSyslogBytes+1), "red0")
+	acceptTestSyslog(demo, allowed, allowed, []byte("synthetic"), "red0")
 	messages := [][]byte{[]byte(testDrop), []byte("<13>Jan  1 00:00:00 firewall dns: \x00\xff\t \r\n"), bytes.Repeat([]byte{0xab}, maxSyslogBytes)}
 	for _, msg := range messages {
 		buf := bytes.Clone(msg)
-		acceptSyslog(s, allowed, allowed, buf, "red0")
+		acceptTestSyslog(s, allowed, allowed, buf, "red0")
 		clear(buf)
 	}
 	r.close()
@@ -103,7 +103,7 @@ func TestRelayQueueIsolationRateAndShutdown(t *testing.T) {
 	r.targets = append(r.targets, stalled)
 	s := &store{relay: r}
 	sender := netip.MustParseAddr("192.0.2.1")
-	acceptSyslog(s, sender, sender, []byte(testDrop), "red0")
+	acceptTestSyslog(s, sender, sender, []byte(testDrop), "red0")
 	if stalled.queueDrops.Load() != 1 || s.total != 1 {
 		t.Fatal("stalled target interfered with live")
 	}

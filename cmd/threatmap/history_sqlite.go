@@ -173,7 +173,7 @@ func openHistoryDB(c historyConfig) (historyDB, error) {
 		if err := d.exec("COMMIT"); err != nil {
 			return fail(err)
 		}
-	} else if version != 1 && version != 2 && version != 3 && version != 4 && version != 5 && version != 6 {
+	} else if version != 1 && version != 2 && version != 3 && version != 4 && version != 5 && version != 6 && version != 7 {
 		return fail(fmt.Errorf("unsupported history schema version %d", version))
 	}
 	var mode string
@@ -231,6 +231,11 @@ func openHistoryDB(c historyConfig) (historyDB, error) {
 	}
 	if version < 6 {
 		if err := d.exec("BEGIN IMMEDIATE; CREATE TABLE protection_minutes(minute INTEGER PRIMARY KEY, ips INTEGER NOT NULL CHECK(ips>=0), blocklists INTEGER NOT NULL CHECK(blocklists>=0)); PRAGMA user_version=6; COMMIT;"); err != nil {
+			return fail(err)
+		}
+	}
+	if version < 7 {
+		if err := d.exec("BEGIN IMMEDIATE; ALTER TABLE dns_details ADD COLUMN firewall_id INTEGER NOT NULL DEFAULT 0 CHECK(firewall_id BETWEEN 0 AND 10); PRAGMA user_version=7; COMMIT;"); err != nil {
 			return fail(err)
 		}
 	}
@@ -667,7 +672,7 @@ func (d *sqliteHistory) writeDNS(batch []dnsDetail, now time.Time) error {
 		if len(e.Domain) > 253 || len(e.Client) > 45 {
 			return fmt.Errorf("DNS detail too large")
 		}
-		if err := d.query("INSERT INTO dns_details(ts,domain,client) VALUES(?,?,?)", nil, e.Time.Unix(), e.Domain, e.Client); err != nil {
+		if err := d.query("INSERT INTO dns_details(ts,domain,client,firewall_id) VALUES(?,?,?,?)", nil, e.Time.Unix(), e.Domain, e.Client, int64(e.FirewallID)); err != nil {
 			return err
 		}
 	}
@@ -686,8 +691,8 @@ func (d *sqliteHistory) reportDNS(now time.Time, p historyPeriod) ([]dnsDetail, 
 	if d.cfg.dnsPrivacy.Client {
 		client = "client"
 	}
-	err := d.query("SELECT ts,"+domain+","+client+" FROM dns_details WHERE ts>=? AND ts<? AND ("+domain+"!='' OR "+client+"!='') ORDER BY ts DESC,id DESC LIMIT 20", func(s *C.sqlite3_stmt) error {
-		r = append(r, dnsDetail{Time: time.Unix(colInt(s, 0), 0).UTC(), Domain: colText(s, 1), Client: colText(s, 2)})
+	err := d.query("SELECT ts,"+domain+","+client+",firewall_id FROM dns_details WHERE ts>=? AND ts<? AND ("+domain+"!='' OR "+client+"!='') ORDER BY ts DESC,id DESC LIMIT 20", func(s *C.sqlite3_stmt) error {
+		r = append(r, dnsDetail{Time: time.Unix(colInt(s, 0), 0).UTC(), Domain: colText(s, 1), Client: colText(s, 2), FirewallID: int(colInt(s, 3))})
 		return nil
 	}, end.Add(-p.duration).Unix(), end.Unix())
 	return r, err

@@ -15,7 +15,7 @@ import (
 func TestSettingsReadOnlyAndIsolation(t *testing.T) {
 	live, demo := &store{receiver: receiverSettings{Port: 1514, WAN: "red0"}}, newDemoStore()
 	demo.demo.Paused = true
-	live.add(testDrop, "red0")
+	live.addTest(testDrop, "red0")
 	mux := http.NewServeMux()
 	admin, cookie := testAdmin(t)
 	applicationRoutes(mux, live, demo, nil, nil, admin)

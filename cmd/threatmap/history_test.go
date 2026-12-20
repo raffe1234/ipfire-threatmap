@@ -270,8 +270,8 @@ func TestHistoryLiveAndDemoProducers(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := &store{history: h}
-	s.add("kernel: DROP_INPUT IN=red0 SRC=8.8.8.8 PROTO=TCP DPT=443", "red0")
-	s.add("not matched", "red0")
+	s.addTest("kernel: DROP_INPUT IN=red0 SRC=8.8.8.8 PROTO=TCP DPT=443", "red0")
+	s.addTest("not matched", "red0")
 	h.close()
 	d := testDB(t, c)
 	defer d.close()
@@ -325,7 +325,7 @@ func TestCombinedHistoryIsolationAndReopen(t *testing.T) {
 		live.history.close()
 		t.Fatal(err)
 	}
-	live.add(testDrop, "red0")
+	live.addTest(testDrop, "red0")
 	for i := 0; i < 20; i++ {
 		demo.demoTick(rand.New(rand.NewSource(int64(i))), time.Now().Add(time.Duration(i)*time.Second))
 	}
@@ -762,7 +762,7 @@ func TestProtectionHistoryV5MigrationAndAtomicity(t *testing.T) {
 	if err := d.saveActivity(activityMinute{Minute: m - 3, Received: 7, Matched: 2, Valid: true, DNSObserved: true, DNS: 1}, 10); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.exec("DROP TABLE protection_minutes; PRAGMA user_version=5"); err != nil {
+	if err := d.exec("DROP TABLE protection_minutes; ALTER TABLE dns_details DROP COLUMN firewall_id; PRAGMA user_version=5"); err != nil {
 		t.Fatal(err)
 	}
 	if err := d.close(); err != nil {
@@ -898,5 +898,67 @@ func TestHistoryLinkedDirectory(t *testing.T) {
 	}
 	if _, err := os.Lstat(target); !os.IsNotExist(err) {
 		t.Fatal("created database via linked directory")
+	}
+}
+
+func TestFirewallHistoryV6Migration(t *testing.T) {
+	c := testHistCfg(t)
+	c.dnsPrivacy = dnsPrivacy{true, true}
+	d := testDB(t, c)
+	now := time.Now().UTC().Truncate(time.Second)
+	// Establish a v6 database with legacy records before migration.
+	if err := d.exec("ALTER TABLE dns_details DROP COLUMN firewall_id; PRAGMA user_version=6"); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.query("INSERT INTO dns_details(ts,domain,client) VALUES(?,?,?)", nil, now.Add(-time.Minute).Unix(), "old.example", "192.0.2.1"); err != nil {
+		t.Fatal(err)
+	}
+	old := histEvent(now.Add(-time.Minute))
+	if err := d.write([]event{old}, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.close(); err != nil {
+		t.Fatal(err)
+	}
+	d = testDB(t, c)
+	e := histEvent(now)
+	e.FirewallID = 2
+	a, ok := parseIPS(sampleIPS, now)
+	if !ok {
+		t.Fatal("IPS fixture")
+	}
+	a.FirewallID = 2
+	b, ok := parseBlocklist(sampleBlocklist, "red0", now)
+	if !ok {
+		t.Fatal("blocklist fixture")
+	}
+	b.FirewallID = 3
+	dns := dnsDetail{Time: now, Domain: "new.example", Client: "192.0.2.2", FirewallID: 3}
+	for _, err := range []error{d.write([]event{e}, now), d.writeIPS([]ipsAlert{a}, now), d.writeBlocklists([]blocklistDrop{b}, now), d.writeDNS([]dnsDetail{dns}, now)} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := d.close(); err != nil {
+		t.Fatal(err)
+	}
+	d = testDB(t, c)
+	defer d.close()
+	p := historyPeriods["1h"]
+	r, err := d.report(now, p)
+	if err != nil || len(r.Recent) != 2 || r.Recent[0].FirewallID != 2 || r.Recent[1].FirewallID != 0 {
+		t.Fatal(r, err)
+	}
+	i, err := d.reportIPS(now, p)
+	if err != nil || len(i.Recent) != 1 || i.Recent[0].FirewallID != 2 {
+		t.Fatal(i, err)
+	}
+	bl, err := d.reportBlocklists(now, p)
+	if err != nil || len(bl.Recent) != 1 || bl.Recent[0].FirewallID != 3 {
+		t.Fatal(bl, err)
+	}
+	details, err := d.reportDNS(now, p)
+	if err != nil || len(details) != 2 || details[0].FirewallID != 3 || details[1].FirewallID != 0 {
+		t.Fatal(details, err)
 	}
 }

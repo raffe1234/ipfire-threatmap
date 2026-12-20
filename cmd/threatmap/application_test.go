@@ -47,7 +47,7 @@ func TestApplicationModesAndHistoryConfig(t *testing.T) {
 func TestApplicationRouteIsolation(t *testing.T) {
 	live, demo := &store{}, newDemoStore()
 	demo.demo.Paused = true
-	live.add(testDrop, "red0")
+	live.addTest(testDrop, "red0")
 	mux := http.NewServeMux()
 	admin, cookie := testAdmin(t)
 	applicationRoutes(mux, live, demo, newStreamHub(live, time.Second), newStreamHub(demo, time.Second), admin)
@@ -108,7 +108,7 @@ func TestApplicationRouteIsolation(t *testing.T) {
 	if demo.snapshot().Total == 0 {
 		t.Fatal("no demo packets")
 	}
-	live.add(testDrop, "red0")
+	live.addTest(testDrop, "red0")
 	command("pause")
 	command("reset")
 	if s := snap("/api/live/events"); s.Total != 2 || s.Demo != nil {

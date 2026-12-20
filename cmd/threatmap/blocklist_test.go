@@ -60,15 +60,15 @@ func TestBlocklistParse(t *testing.T) {
 func TestBlocklistGeoAndIsolation(t *testing.T) {
 	p := protectedTestConfig(t, "192.0.2.20", "10.0.0.0/8,8.8.4.0/24")
 	g := &protectedTestGeo{}
-	live := &store{protected: p, geo: g}
+	live := &store{firewalls: []firewallConfig{{id: 1, protected: p}}, geo: g}
 	demo := newDemoStore()
 	// Public IPs used solely with an in-process fake lookup; no network access.
 	inbound := strings.Replace(sampleBlocklist, "203.0.113.10", "8.8.8.8", 1)
 	outbound := strings.Replace(outboundBlocklist, "198.51.100.10", "1.1.1.1", 1)
-	live.add(inbound, "red0")
-	live.add(outbound, "red0")
-	live.add(strings.Replace(inbound, "8.8.8.8", "8.8.4.4", 1), "red0")
-	live.add(sampleBlocklist, "red0")
+	live.addTest(inbound, "red0")
+	live.addTest(outbound, "red0")
+	live.addTest(strings.Replace(inbound, "8.8.8.8", "8.8.4.4", 1), "red0")
+	live.addTest(sampleBlocklist, "red0")
 	if len(g.calls) != 2 || g.calls[0] != "8.8.8.8" || g.calls[1] != "1.1.1.1" {
 		t.Fatal(g.calls)
 	}
@@ -76,18 +76,18 @@ func TestBlocklistGeoAndIsolation(t *testing.T) {
 	if snap.Total != 0 || snap.IPS.Total != 0 || snap.Received != 4 || snap.Blocklists.Total != 4 || snap.Blocklists.Events[0].Location != nil || snap.Blocklists.Events[1].Location != nil || snap.Blocklists.Events[2].Direction != "outbound" || snap.Blocklists.Events[2].Location == nil {
 		t.Fatal(snap)
 	}
-	live.add(sampleBlocklist+" kernel: DROP_HOSTILE IN=red0 SRC=203.0.113.10 PROTO=TCP", "red0")
+	live.addTest(sampleBlocklist+" kernel: DROP_HOSTILE IN=red0 SRC=203.0.113.10 PROTO=TCP", "red0")
 	if live.snapshot().Total != 0 || live.snapshot().Blocklists.Total != 4 {
 		t.Fatal("malformed cross-family record accepted")
 	}
 	for i := 0; i < 101; i++ {
-		live.add(sampleBlocklist, "red0")
+		live.addTest(sampleBlocklist, "red0")
 	}
 	snap = live.snapshot()
 	if len(snap.Blocklists.Events) != blocklistCapacity || snap.Blocklists.Total != 105 || snap.Total != 0 {
 		t.Fatal(snap.Blocklists.Total)
 	}
-	demo.add(sampleBlocklist, "red0")
+	demo.addTest(sampleBlocklist, "red0")
 	if demo.snapshot().Blocklists.Total != 0 {
 		t.Fatal("demo accepted UDP")
 	}

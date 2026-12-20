@@ -25,9 +25,9 @@ func (g *fakeGeo) Close()            {}
 func TestGeoEnrichment(t *testing.T) {
 	g := &fakeGeo{}
 	s := &store{geo: g}
-	s.add("unrelated", "red0")
-	s.add("<4>kernel: DROP_INPUT IN=red0 SRC=192.0.2.1 PROTO=TCP DPT=443", "red0")
-	s.add("<4>kernel: DROP_HOSTILE IN=red0 SRC=192.0.2.2 PROTO=UDP DPT=53", "red0")
+	s.addTest("unrelated", "red0")
+	s.addTest("<4>kernel: DROP_INPUT IN=red0 SRC=192.0.2.1 PROTO=TCP DPT=443", "red0")
+	s.addTest("<4>kernel: DROP_HOSTILE IN=red0 SRC=192.0.2.2 PROTO=UDP DPT=53", "red0")
 	got := s.snapshot()
 	if g.calls != 2 || got.Received != 3 || got.Total != 2 || got.Events[0].Location != nil || got.Events[1].Location == nil || got.Events[1].Location.ASN != 64496 || !got.GeoIP.Verified {
 		t.Fatalf("unexpected snapshot: %+v", got)
@@ -40,7 +40,7 @@ func TestGeoEnrichment(t *testing.T) {
 
 func TestGeoDisabled(t *testing.T) {
 	s := &store{}
-	s.add("<4>kernel: DROP_INPUT IN=red0 SRC=192.0.2.1 PROTO=TCP DPT=443", "red0")
+	s.addTest("<4>kernel: DROP_INPUT IN=red0 SRC=192.0.2.1 PROTO=TCP DPT=443", "red0")
 	got := s.snapshot()
 	if got.GeoIP.Enabled || got.Events[0].Location != nil {
 		t.Fatalf("unexpected GeoIP status: %+v", got)

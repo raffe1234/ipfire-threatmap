@@ -169,9 +169,11 @@ jobs:
             echo 'Expected explicit host address to be required' >&2
             exit 1
           fi
-          if IPFIRE_IP= THREATMAP_IP=192.0.2.10 docker compose --env-file .env.example config --quiet; then
-            exit 1
-          fi
+          # Compose forwards raw options; the application validates either
+          # legacy or numbered mode before opening any sockets or storage.
+          IPFIRE_IP= FIREWALL_1_IP=192.0.2.1 FIREWALL_1_NAME=Home FIREWALL_10_IP=192.0.2.10 FIREWALL_10_WAN_INTERFACE=ppp0 THREATMAP_IP=192.0.2.10 \
+            docker compose --env-file .env.example config --format json |
+            jq -e '.services.threatmap.environment | .IPFIRE_IP == "" and .WAN_INTERFACE == "" and .FIREWALL_1_IP == "192.0.2.1" and .FIREWALL_1_NAME == "Home" and .FIREWALL_10_IP == "192.0.2.10" and .FIREWALL_10_WAN_INTERFACE == "ppp0"'
           THREATMAP_IP=192.0.2.10 docker compose --env-file .env.example config --format json | check_ports 192.0.2.10
       - name: Verify release Compose configuration without a registry pull
         run: |
@@ -292,6 +294,15 @@ jobs:
             exit 1
           fi
           grep -F 'DEMO_RETENTION_DAYS' /tmp/invalid-config
+          timeout 30 docker run --rm --network none --read-only -e FIREWALL_1_IP=192.0.2.1 -e FIREWALL_2_IP=192.0.2.2 ipfire-threatmap:ci --check-config | grep -Fx 'Configuration OK'
+          if timeout 30 docker run --rm --network none --read-only ipfire-threatmap:ci --check-config > /tmp/invalid-config 2>&1; then
+            exit 1
+          fi
+          grep -F 'IPFIRE_IP' /tmp/invalid-config
+          if timeout 30 docker run --rm --network none --read-only -e FIREWALL_1_IP=192.0.2.1 -e FIREWALL_2_IP=::ffff:192.0.2.1 ipfire-threatmap:ci --check-config > /tmp/invalid-config 2>&1; then
+            exit 1
+          fi
+          grep -F 'duplicates another configured transport sender' /tmp/invalid-config
       - name: Verify packaged project source
         run: |
           docker run --rm --entrypoint /bin/cat ipfire-threatmap:ci /usr/share/threatmap/source.tar.gz > /tmp/threatmap-source.tar.gz
@@ -472,6 +483,29 @@ jobs:
           curl -fsS "$base/api/live/history?period=1h" | jq -e '.mode == "live" and .stored == 1 and .ips.total == 1 and .blocklists.total == 2 and (has("dns") | not)'
           curl -fsS "$base/api/demo/history?period=1h" | jq -e --argjson before "$before" '.mode == "demo" and .stored >= $before and .blocklists.total > 0 and (.dns.recent | length > 0)'
           curl -fsS "$base/api/demo/events" | jq -e '.demo.paused and .total == 0'
+      - name: Verify multiple native UDP transport senders
+        run: |
+          id=$(docker run -d --network host --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+            -e FIREWALL_1_IP=127.0.0.1 -e FIREWALL_1_NAME=Home \
+            -e FIREWALL_3_IP=127.0.0.2 -e FIREWALL_3_NAME=Remote -e FIREWALL_3_WAN_INTERFACE=ppp0 \
+            -e SYSLOG_PORT=15149 -e HTTP_ALLOWED_NETWORKS=127.0.0.0/8 ipfire-threatmap:ci)
+          trap 'docker logs "$id"; docker rm -f "$id"' EXIT
+          base=http://127.0.0.1:8098
+          curl -fsS --retry 20 --retry-all-errors --retry-delay 1 --retry-max-time 30 "$base/healthz"
+          python3 - <<'PYTHON'
+          import socket
+          for sender, wan in [('127.0.0.1','red0'), ('127.0.0.2','ppp0'), ('127.0.0.2','red0'), ('127.0.0.3','red0')]:
+              with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+                  sock.bind((sender, 0))
+                  sock.sendto(f'<4>kernel: DROP_INPUT IN={wan} SRC=192.0.2.77 PROTO=TCP DPT=443'.encode(), ('127.0.0.1',15149))
+          PYTHON
+          for i in $(seq 1 10); do
+            if curl -fsS "$base/api/live/events" | jq -e '.received == 3 and .total == 2'; then break; fi
+            sleep 1
+          done
+          curl -fsS "$base/api/live/events" | jq -e '.received == 3 and .total == 2 and ([.events[].firewall_id] | sort) == [1,3]'
+          curl -fsS "$base/api/status" | jq -e '.live.firewalls | length == 2 and .[0].id == 1 and .[0].name == "Home" and .[0].received == 1 and .[0].matched == 1 and .[1].id == 3 and .[1].name == "Remote" and .[1].received == 2 and .[1].matched == 1'
+          curl -fsS "$base/api/demo/events" | jq -e '.demo.paused and .received == 0'
       - name: Verify native lookup against signed public database
         run: |
           curl --fail --location --retry 3 --max-time 180 https://location.ipfire.org/databases/1/location.db.xz -o /tmp/location.db.xz

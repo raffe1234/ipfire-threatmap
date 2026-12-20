@@ -208,7 +208,7 @@ storage drivers or future releases.
 
 Live retains the settings above. In combined mode, `DEMO_HISTORY_ENABLED` (default false), `DEMO_HISTORY_DIR` (default `/demo-history`), `DEMO_RETENTION_DAYS` (default 7) and `DEMO_HISTORY_MAX_ROWS` (default 250000) configure independent synthetic history. Demo-only mode retains the 009 `HISTORY_*` settings and `/history` path; the `DEMO_*` history settings are not used in that mode. Use distinct dedicated mounts for the sources. Explicitly enabled history failures at startup fail the process; runtime queue or write errors are source-local.
 
-Both databases use schema v6 (011d) and the existing per-file 256 MiB main-database ceiling: combined main files may therefore reach 512 MiB, plus WAL/SHM and backup space. This is a fixed sum of two ceilings, not a dynamic shared filesystem quota. Queues are bounded independently per record family and source. Provision sufficient free disk space or disable one history source; disabling does not delete files.
+Both databases use schema v7 (015a) and the existing per-file 256 MiB main-database ceiling: combined main files may therefore reach 512 MiB, plus WAL/SHM and backup space. This is a fixed sum of two ceilings, not a dynamic shared filesystem quota. Queues are bounded independently per record family and source. Provision sufficient free disk space or disable one history source; disabling does not delete files.
 
 For the original 009 to 010 upgrade (both schema v1), cleanly stop both old containers and back up the complete history directories (including sidecars) offline. Mount the old live volume at `/history` and the old demo volume at `/demo-history` in the combined container, and reuse the existing live GeoIP mount. Do not mount either database into two running writers. No schema migration was required for that upgrade. To roll back from schema v1, stop the combined container cleanly, reuse the old volumes at `/history` in the respective 009 containers, and restore an offline backup only if required. Retention pruning and newly stored rows are normal writes, so rollback of the binary does not restore a point-in-time database. Keep old images and verify backups before replacing containers.
 
@@ -268,3 +268,21 @@ Schema v6 adds `protection_minutes(minute,ips,blocklists)` in a transaction afte
 Older 011b.1 binaries reject schema v6. Keep the prior volumes intact for rollback during development. For an in-place upgrade, stop all writers and back up the complete source-specific history directories offline; rollback uses the original v5 backup, not the upgraded database. Compose continues using named volumes.
 
 History and stored statistics are fetched only while at least one relevant detail section is open and the page is visible. Statistics are not fetched for DNS-only expansion. The existing shared source-specific report and query gate remain; no extra per-family network requests.
+
+
+## Schema v7 (015a)
+
+A transactional migration adds an integer firewall_id column to DNS
+detail rows (0 through 10); existing DNS detail rows default to 0.
+New live packet, IPS and blocklist records include firewall_id in their
+existing JSON payload. Old live records without attribution stay unknown
+rather than being assigned to any firewall. Demo records have no firewall
+identity. All activity/minute history is still combined Live; separate
+per-firewall period counters will begin with a future patch, with no
+retroactive reconstruction from incomplete details. DNS detail privacy
+and the existing row and file ceilings remain unchanged.
+
+The migration preserves existing records and needs no manual import or
+new volume. Stop the previous container before attaching the volumes to
+the new one. A v6 binary cannot open a v7 database; if rollback is needed,
+use an unchanged v6 backup or fresh volumes, not a migrated database.

@@ -49,22 +49,22 @@ func TestIPSIsolationAndBounds(t *testing.T) {
 	live := &store{}
 	demo := newDemoStore()
 	allowed := netip.MustParseAddr("192.0.2.1")
-	acceptSyslog(live, allowed, netip.MustParseAddr("192.0.2.2"), []byte(sampleIPS), "red0")
-	acceptSyslog(live, allowed, allowed, []byte(sampleIPS+strings.Repeat("x", maxSyslogBytes)), "red0")
+	acceptTestSyslog(live, allowed, netip.MustParseAddr("192.0.2.2"), []byte(sampleIPS), "red0")
+	acceptTestSyslog(live, allowed, allowed, []byte(sampleIPS+strings.Repeat("x", maxSyslogBytes)), "red0")
 	for i := 0; i < ipsCapacity+3; i++ {
-		acceptSyslog(live, allowed, allowed, []byte(sampleIPS), "red0")
+		acceptTestSyslog(live, allowed, allowed, []byte(sampleIPS), "red0")
 	}
-	live.add(testDrop, "red0")
+	live.addTest(testDrop, "red0")
 	snap := live.snapshot()
 	if snap.IPS.Total != 103 || snap.IPS.Blocked != 103 || len(snap.IPS.Events) != 100 || snap.Total != 1 || snap.Received != 104 {
 		t.Fatal(snap.IPS.Total, snap.Total, snap.Received)
 	}
 	// A malformed Reporter message must not be reinterpreted as a firewall record.
-	live.add("<172>suricata-reporter[1]: "+testDrop, "red0")
+	live.addTest("<172>suricata-reporter[1]: "+testDrop, "red0")
 	if live.snapshot().Total != 1 {
 		t.Fatal("cross-family match")
 	}
-	acceptSyslog(demo, allowed, allowed, []byte(sampleIPS), "red0")
+	acceptTestSyslog(demo, allowed, allowed, []byte(sampleIPS), "red0")
 	if demo.snapshot().IPS.Total != 0 {
 		t.Fatal("demo accepted UDP")
 	}

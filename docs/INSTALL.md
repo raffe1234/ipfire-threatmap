@@ -184,7 +184,7 @@ Use the exact names below. Switches take `true` or `false`. Compose forwards the
 | Variable | Default | Example or effect |
 | --- | --- | --- |
 | `THREATMAP_IP` | Required by Compose | `192.168.1.10` binds both published ports. Optional with direct Docker, where `-p` controls binding. Also used for relay loop checks. |
-| `IPFIRE_IP` | Required for Live | Single sender IP, e.g. `192.168.1.1` or the trusted relay's address. No port or CIDR. |
+| `IPFIRE_IP` | Required for legacy single-firewall Live | Single sender IP, e.g. `192.168.1.1` or the trusted relay's address. No port or CIDR. |
 | `WAN_INTERFACE` | `red0` | Match IPFire's logged interface, e.g. `ppp0`. |
 | `PROTECTED_WAN_IPS` | Empty | Up to 32 comma-separated protected WAN addresses for IPS direction, e.g. `192.0.2.10`. |
 | `PROTECTED_NETWORKS` | Empty | Up to 32 protected CIDRs, e.g. `192.168.1.0/24,10.20.0.0/16`. Include relevant VLANs and VPNs. |
@@ -195,6 +195,44 @@ Use the exact names below. Switches take `true` or `false`. Compose forwards the
 | `GEOIP_AUTO_UPDATE` | Compose true, direct false | Download and verify the signed location database. |
 | `GEOIP_UPDATE_INTERVAL` | `168h` | Duration from `1h` to `720h`, e.g. `24h`. |
 | `GEOIP_FILE` | Automatic updates use `/data/location.db` | With updates off, supply a signed database path or leave blank for no lookup. |
+
+### Multiple IPFire firewalls (optional)
+
+Use a published image of version 1.1.0 or later (set `THREATMAP_IMAGE` explicitly when using the prebuilt Compose overlay), or build this source.
+A single container can accept syslog from up to ten distinct transport IP
+addresses. Existing installations with `IPFIRE_IP`, `WAN_INTERFACE`,
+`PROTECTED_WAN_IPS` and `PROTECTED_NETWORKS` still work unchanged as firewall
+1. For numbered mode, leave all four legacy variables empty and set the
+numbered variables in your private `.env` (or pass them with Docker `-e`):
+
+```dotenv
+FIREWALL_1_IP=192.168.1.1
+FIREWALL_1_NAME=Home
+FIREWALL_1_PROTECTED_NETWORKS=192.168.1.0/24
+FIREWALL_2_IP=10.10.0.1
+FIREWALL_2_NAME=Remote
+FIREWALL_2_WAN_INTERFACE=ppp0
+FIREWALL_2_PROTECTED_NETWORKS=10.10.0.0/24
+# FIREWALL_2_PROTECTED_WAN_IPS=...
+```
+
+Each slot 1–10 requires an IP; names are optional (default: Firewall N,
+maximum 64 UTF-8 bytes), WAN interface defaults to red0, and protected WAN
+addresses/networks each use the same format and limits as the legacy
+options. Numbers are stable and may have gaps. Do not reuse a number for
+a different firewall while retaining its history. Each configured IP must
+be unique, including IPv4-mapped IPv6 aliases. Route syslog over trusted
+networks or VPNs; the IP is the actual UDP transport sender seen by the
+container, not the hostname or packet SRC in a message. NAT or an upstream
+relay that collapses multiple senders into one address cannot preserve their
+identity. Configure each firewall to send to the same ThreatMap UDP port.
+
+015a/1.1.0 provides combined Live display and per-firewall receive/match
+session counts in Settings → System Status. It records the slot on new
+parsed event details without changing the aggregate time series. Individual
+dashboard selection, per-firewall historical activity and source-specific
+direct links are planned; Demo remains separate. See [history](HISTORY.md)
+for the schema upgrade.
 
 ### Access
 

@@ -191,19 +191,26 @@ type protectedStatus struct {
 	Candidate *wanObservation `json:"candidate,omitempty"`
 }
 
-func (s *store) protectedStatus() protectedStatus {
+func protectedSnapshot(p protectedNetworks, observed wanObservation) protectedStatus {
 	r := protectedStatus{WAN: []string{}, Networks: []string{}}
-	for _, a := range s.protected.wan {
+	for _, a := range p.wan {
 		r.WAN = append(r.WAN, a.String())
 	}
-	for _, n := range s.protected.networks {
+	for _, n := range p.networks {
 		r.Networks = append(r.Networks, n.String())
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.wanObserved.Address != "" {
-		copy := s.wanObserved
-		r.Candidate = &copy
+	if observed.Address != "" {
+		r.Candidate = &observed
 	}
 	return r
+}
+
+func (s *store) protectedStatus() protectedStatus {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.firewalls) == 1 {
+		fw := s.firewalls[0]
+		return protectedSnapshot(fw.protected, s.firewallRuntime[fw.id-1].observed)
+	}
+	return protectedSnapshot(protectedNetworks{}, wanObservation{})
 }

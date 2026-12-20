@@ -118,19 +118,19 @@ func TestStreamHTTP(t *testing.T) {
 			t.Fatalf("unexpected idle frame %q", frame)
 		}
 	}
-	s.add("unrelated", "red0")
+	s.addTest("unrelated", "red0")
 	for _, r := range []*bufio.Reader{ra, rb} {
 		if got := readStreamSnapshot(t, r); got.Received != 1 || got.Total != 0 {
 			t.Fatalf("unmatched message missing: %+v", got)
 		}
 	}
-	s.add(testDrop, "red0")
+	s.addTest(testDrop, "red0")
 	for _, r := range []*bufio.Reader{ra, rb} {
 		if got := readStreamSnapshot(t, r); got.Total != 1 || len(got.Events) != 1 {
 			t.Fatalf("drop missing: %+v", got)
 		}
 	}
-	s.add(sampleBlocklist, "red0")
+	s.addTest(sampleBlocklist, "red0")
 	for _, r := range []*bufio.Reader{ra, rb} {
 		if got := readStreamSnapshot(t, r); got.Received != 3 || got.Total != 1 || got.Blocklists.Total != 1 || len(got.Blocklists.Events) != 1 {
 			t.Fatalf("blocklist-only snapshot missing: %+v", got)
@@ -180,7 +180,7 @@ func TestStreamBoundedFanout(t *testing.T) {
 	go func() {
 		defer close(done)
 		for i := 0; i < capacity+20; i++ {
-			s.add(testDrop, "red0")
+			s.addTest(testDrop, "red0")
 			h.mu.Lock()
 			h.publishLocked()
 			h.mu.Unlock()

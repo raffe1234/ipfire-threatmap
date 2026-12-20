@@ -41,12 +41,13 @@ func registerSatelliteAssets(mux *http.ServeMux) {
 const capacity = 100
 
 type event struct {
-	Time     time.Time     `json:"time"`
-	Rule     string        `json:"rule"`
-	Source   string        `json:"source"`
-	Protocol string        `json:"protocol"`
-	Port     string        `json:"port"`
-	Location *locationInfo `json:"location,omitempty"`
+	FirewallID int           `json:"firewall_id,omitempty"`
+	Time       time.Time     `json:"time"`
+	Rule       string        `json:"rule"`
+	Source     string        `json:"source"`
+	Protocol   string        `json:"protocol"`
+	Port       string        `json:"port"`
+	Location   *locationInfo `json:"location,omitempty"`
 }
 
 // parse accepts a deliberately narrow set of IPFire inbound DROP records.
@@ -121,26 +122,26 @@ func parse(line, wan string) (event, bool) {
 }
 
 type store struct {
-	dns          dnsState
-	dnsPrivacy   dnsPrivacy // immutable after startup
-	blocklists   blocklistState
-	ips          ipsState
-	protected    protectedNetworks // immutable, Live only
-	wanObserved  wanObservation    // protected by mu
-	relay        *syslogRelay      // immutable, live only
-	receiver     receiverSettings  // immutable after startup; live only
-	geo          geoDatabase
-	history      *history
-	activity     *activityTracker
-	mu           sync.Mutex
-	received     uint64
-	total        uint64
-	events       [capacity]event
-	demo         *demoState // non-nil only in the synthetic store
-	lastReceived time.Time
-	session      string
-	nextDemo     time.Time
-	mix          demoMix
+	dns             dnsState
+	dnsPrivacy      dnsPrivacy // immutable after startup
+	blocklists      blocklistState
+	ips             ipsState
+	firewalls       []firewallConfig              // immutable after startup; Live only
+	firewallRuntime [maxFirewalls]firewallRuntime // protected by mu
+	relay           *syslogRelay                  // immutable, live only
+	receiver        receiverSettings              // immutable after startup; live only
+	geo             geoDatabase
+	history         *history
+	activity        *activityTracker
+	mu              sync.Mutex
+	received        uint64
+	total           uint64
+	events          [capacity]event
+	demo            *demoState // non-nil only in the synthetic store
+	lastReceived    time.Time
+	session         string
+	nextDemo        time.Time
+	mix             demoMix
 }
 
 type snapshot struct {
@@ -156,7 +157,8 @@ type snapshot struct {
 	Session      string            `json:"session,omitempty"`
 }
 
-func (s *store) add(line, wan string) {
+func (s *store) add(line string, fw firewallConfig) {
+	wan := fw.wan
 	if s.demo != nil {
 		return
 	} // mode is immutable after startup
@@ -171,10 +173,10 @@ func (s *store) add(line, wan string) {
 		e, ok = parse(line, wan)
 	}
 	if ipsOK {
-		s.protected.classify(&a, s.geo)
+		fw.protected.classify(&a, s.geo)
 	}
 	if blocklistOK {
-		s.protected.locateBlocklist(&b, s.geo)
+		fw.protected.locateBlocklist(&b, s.geo)
 	}
 	candidate := ""
 	if ok && e.Rule == "DROP_INPUT" {
@@ -187,10 +189,15 @@ func (s *store) add(line, wan string) {
 	defer s.mu.Unlock()
 	s.received++
 	s.lastReceived = now.UTC()
-	s.wanObserved.record(candidate, now)
+	runtime := &s.firewallRuntime[fw.id-1]
+	runtime.received++
+	runtime.lastReceived = now.UTC()
+	runtime.observed.record(candidate, now)
+	e.FirewallID, a.FirewallID, b.FirewallID, d.FirewallID = fw.id, fw.id, fw.id, fw.id
 	matched := uint64(0)
 	if ok {
 		matched = 1
+		runtime.matched++
 	}
 	var dnsCount uint64
 	if dnsOK {
@@ -313,10 +320,6 @@ func run() error {
 	var auto bool
 	var interval time.Duration
 	if liveEnabled {
-		p, err := readProtectedNetworks(os.Getenv)
-		if err != nil {
-			return err
-		}
 		privacy, err := readDNSPrivacy(os.Getenv)
 		if err != nil {
 			return err
@@ -331,7 +334,7 @@ func run() error {
 				return err
 			}
 		}
-		live = &store{protected: p, dnsPrivacy: privacy}
+		live = &store{firewalls: receiver.firewalls, dnsPrivacy: privacy}
 	}
 	if demoEnabled && !diagnostic {
 		demo = newDemoStore()
@@ -444,7 +447,10 @@ func run() error {
 		s.geo = geo
 		s.relay = startRelay(receiver.targets)
 		defer s.relay.close()
-		s.receiver = receiverSettings{Port: receiver.port, WAN: receiver.wan}
+		s.receiver = receiverSettings{Port: receiver.port}
+		if len(receiver.firewalls) == 1 {
+			s.receiver.WAN = receiver.firewalls[0].wan
+		}
 		if auto {
 			s.receiver.GeoInterval = interval.String()
 		}
@@ -462,10 +468,10 @@ func run() error {
 					udpErr <- fmt.Errorf("UDP receive: %w", err)
 					return
 				}
-				acceptSyslog(s, receiver.sender, from.Addr(), buf[:n], receiver.wan)
+				acceptSyslog(s, receiver.firewalls, from.Addr(), buf[:n])
 			}
 		}()
-		log.Printf("ThreatMap listening on UDP %d", receiver.port)
+		log.Printf("ThreatMap listening on UDP %d (%d configured transport senders)", receiver.port, len(receiver.firewalls))
 	}
 	if demo != nil {
 		demo.activity.begin(time.Now())

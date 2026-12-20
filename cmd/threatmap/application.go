@@ -46,11 +46,26 @@ func sourceHistoryConfig(get func(string) string, demo, combined bool) (historyC
 	}, true)
 }
 
-type sourceStatus struct {
-	Enabled      bool   `json:"enabled"`
-	UDPListening bool   `json:"udp_listening"`
+type firewallRuntime struct {
+	received, matched uint64
+	lastReceived      time.Time
+	observed          wanObservation
+}
+
+type firewallStatus struct {
+	ID           int    `json:"id"`
+	Name         string `json:"name"`
+	Received     uint64 `json:"received"`
+	Matched      uint64 `json:"matched"`
 	LastReceived string `json:"last_received,omitempty"`
-	Paused       *bool  `json:"paused,omitempty"`
+}
+
+type sourceStatus struct {
+	Firewalls    []firewallStatus `json:"firewalls,omitempty"`
+	Enabled      bool             `json:"enabled"`
+	UDPListening bool             `json:"udp_listening"`
+	LastReceived string           `json:"last_received,omitempty"`
+	Paused       *bool            `json:"paused,omitempty"`
 }
 
 func (s *store) status() sourceStatus {
@@ -62,6 +77,14 @@ func (s *store) status() sourceStatus {
 	status := sourceStatus{Enabled: true, UDPListening: s.demo == nil}
 	if !s.lastReceived.IsZero() {
 		status.LastReceived = s.lastReceived.UTC().Format(time.RFC3339)
+	}
+	for _, fw := range s.firewalls {
+		r := s.firewallRuntime[fw.id-1]
+		f := firewallStatus{ID: fw.id, Name: fw.name, Received: r.received, Matched: r.matched}
+		if !r.lastReceived.IsZero() {
+			f.LastReceived = r.lastReceived.Format(time.RFC3339)
+		}
+		status.Firewalls = append(status.Firewalls, f)
 	}
 	if s.demo != nil {
 		paused := s.demo.Paused

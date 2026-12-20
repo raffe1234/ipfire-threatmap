@@ -1,5 +1,12 @@
 # Changelog
 
+## Patch 015a — Receive multiple IPFire firewalls
+
+- Accept up to ten explicitly configured transport senders in one Live receiver, with fixed numbered slots, optional names, per-firewall WAN interfaces and protected networks. Preserve the existing single-firewall environment configuration. Reject ambiguous configuration, duplicate senders and relay targets that match any sender.
+- Attribute newly parsed firewall, IPS, blocklist and opt-in DNS detail records to the configured slot. Retain the combined Live feed and activity history, with independent per-firewall session receive/match counts and WAN hints. System Status lists the configured firewalls; Demo remains separate.
+- Migrate history to schema v7 to preserve the DNS detail slot; old records remain unattributed. Per-firewall period statistics, source selection and direct links are not yet available.
+- Report development patch 015a and default version 1.1.0-dev.
+
 ## Patch 014a — Organize Go application sources
 
 - Move the executable and its Go tests to `cmd/threatmap/`; keep the Go module at the repository root and the browser assets in `web/`, embedded by the small `web` package.

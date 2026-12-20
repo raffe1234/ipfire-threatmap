@@ -56,11 +56,11 @@ func TestDNSIngestionIsolationAndBounds(t *testing.T) {
 	live.activity.current.Valid = true
 	live.activity.clock = func() time.Time { return now }
 	allowed := netip.MustParseAddr("192.0.2.1")
-	acceptSyslog(live, allowed, netip.MustParseAddr("192.0.2.2"), []byte(sampleDNS), "red0")
+	acceptTestSyslog(live, allowed, netip.MustParseAddr("192.0.2.2"), []byte(sampleDNS), "red0")
 	for i := 0; i < 105; i++ {
-		acceptSyslog(live, allowed, allowed, []byte(sampleDNS), "red0")
+		acceptTestSyslog(live, allowed, allowed, []byte(sampleDNS), "red0")
 	}
-	demo.add(sampleDNS, "red0")
+	demo.addTest(sampleDNS, "red0")
 	r := live.snapshot()
 	if r.DNS.Total != 105 || len(r.DNS.Events) != 0 || r.Total != 0 || r.IPS.Total != 0 || r.Blocklists.Total != 0 || r.Received != 105 || live.activity.current.DNS != 105 || demo.snapshot().DNS.Total != 0 {
 		t.Fatal(r)
@@ -70,7 +70,7 @@ func TestDNSIngestionIsolationAndBounds(t *testing.T) {
 	}
 	detail := &store{dnsPrivacy: dnsPrivacy{Domain: true}}
 	for i := 0; i < 105; i++ {
-		detail.add(sampleDNS, "red0")
+		detail.addTest(sampleDNS, "red0")
 	}
 	d := detail.snapshot().DNS
 	if d.Total != 105 || len(d.Events) != 100 || d.Events[0].Domain != "example.test" || d.Events[0].Client != "" {

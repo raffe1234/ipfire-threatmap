@@ -93,8 +93,8 @@ func TestActivityIngestionAndDemoReset(t *testing.T) {
 	demo.activity.current.Valid = true
 	live.activity.clock = func() time.Time { return now }
 	demo.activity.clock = func() time.Time { return now }
-	live.add(testDrop, "red0")
-	live.add("unmatched syslog", "red0")
+	live.addTest(testDrop, "red0")
+	live.addTest("unmatched syslog", "red0")
 	demo.demoTick(rand.New(rand.NewSource(42)), now)
 	if live.activity.current.Received != 2 || live.activity.current.Matched != 1 {
 		t.Fatal(live.activity.current)
@@ -173,10 +173,10 @@ func TestProtectionActivityCountsAndCoverage(t *testing.T) {
 		now := start.Add(time.Duration(sec) * time.Second)
 		a.clock = func() time.Time { return now }
 		if sec == 31 {
-			live.add(sampleIPS, "red0")
-			live.add(sampleBlocklist, "red0")
-			live.add(sampleDNS, "red0")
-			live.add(testDrop, "red0")
+			live.addTest(sampleIPS, "red0")
+			live.addTest(sampleBlocklist, "red0")
+			live.addTest(sampleDNS, "red0")
+			live.addTest(testDrop, "red0")
 		} else {
 			a.record(0, 0)
 		}

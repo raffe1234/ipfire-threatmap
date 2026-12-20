@@ -48,9 +48,22 @@
   function render(d){
     const l=d.live.status,m=d.demo.status,g=d.live.geoip,u=g?.updates,r=d.live.receiver;
     list('build-status',[['Version',d.version],['Development patch',d.patch],['Source revision',d.source_revision],['Source archive SHA-256',d.source_sha256],['Platform',d.platform],['HTTP listener port',d.http_port],['Configuration','Environment-based · read-only']]);
-    list('live-status',l.enabled?[['Source','Enabled'],['UDP listener',l.udp_listening?'Active':'Inactive'],['Container UDP port',r.port],['Sender filter','One configured transport sender (firewall or upstream relay)'],['WAN interface',r.wan_interface],['Last accepted syslog',date(l.last_received)]]:[['Source','Disabled']]);
-    const p=d.live.protected_networks,c=p?.candidate;
-    list('protected-status',p?[['Configured WAN addresses',p.wan_addresses.join(', ')||'Not configured'],['Protected networks',p.networks.join(', ')||'Not configured'],['Observed WAN destination (hint)',c?.address||'Not observed'],['Consecutive matching observations',c?.consecutive??'—'],['Last observed',date(c?.last)],['External IP lookup','Disabled · no external service']]:[['Source','Unavailable']]);
+    const firewalls=l.firewalls||[];
+    const receiverRows=[['Source','Enabled'],['UDP listener',l.udp_listening?'Active':'Inactive'],['Container UDP port',r?.port??'Not reported'],['Sender filter',firewalls.length+' configured transport sender(s) (firewall or upstream relay)'],['Last accepted syslog',date(l.last_received)]];
+    for(const f of firewalls){
+      const prefix='#'+f.id+' · '+f.name+' · ';
+      receiverRows.push([prefix+'Received / matched',f.received+' / '+f.matched],[prefix+'Last accepted syslog',date(f.last_received)]);
+    }
+    list('live-status',l.enabled?receiverRows:[['Source','Disabled']]);
+    const protectedRows=[];
+    const appendProtected=(prefix,p,wan)=>{
+      const c=p?.candidate;
+      protectedRows.push([prefix+'WAN interface',wan||'Not reported'],[prefix+'Configured WAN addresses',p.wan_addresses.join(', ')||'Not configured'],[prefix+'Protected networks',p.networks.join(', ')||'Not configured'],[prefix+'Observed WAN destination (hint)',c?.address||'Not observed'],[prefix+'Consecutive matching observations',c?.consecutive??'—'],[prefix+'Last observed',date(c?.last)]);
+    };
+    for(const f of d.live.firewalls||[])appendProtected('#'+f.id+' · '+f.name+' · ',f.protected_networks,f.wan_interface);
+    if(!protectedRows.length&&d.live.protected_networks)appendProtected('',d.live.protected_networks,r?.wan_interface);
+    if(protectedRows.length)protectedRows.push(['External IP lookup','Disabled · no external service']);
+    list('protected-status',protectedRows.length?protectedRows:[['Source','Unavailable']]);
     const relay=d.live.relay;
     const relayRows=[['Forwarding',!relay?'Live source unavailable':relay.enabled?'Enabled · UDP':'Disabled']];
     for(const [i,t] of (relay?.targets||[]).entries()){

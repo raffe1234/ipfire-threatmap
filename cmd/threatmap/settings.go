@@ -10,7 +10,7 @@ import (
 
 type receiverSettings struct {
 	Port        int    `json:"port"`
-	WAN         string `json:"wan_interface"`
+	WAN         string `json:"wan_interface,omitempty"`
 	GeoInterval string `json:"geoip_update_interval,omitempty"`
 }
 
@@ -92,7 +92,25 @@ func (s *store) dnsSettings() dnsSettings {
 	return r
 }
 
+type firewallSettings struct {
+	ID        int             `json:"id"`
+	Name      string          `json:"name"`
+	WAN       string          `json:"wan_interface"`
+	Protected protectedStatus `json:"protected_networks"`
+}
+
+func (s *store) firewallSettings() []firewallSettings {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var result []firewallSettings
+	for _, fw := range s.firewalls {
+		result = append(result, firewallSettings{fw.id, fw.name, fw.wan, protectedSnapshot(fw.protected, s.firewallRuntime[fw.id-1].observed)})
+	}
+	return result
+}
+
 type settingsSource struct {
+	Firewalls  []firewallSettings      `json:"firewalls,omitempty"`
 	Generator  *demoState              `json:"generator,omitempty"`
 	DNS        *dnsSettings            `json:"dns,omitempty"`
 	Blocklists *securitySourceSettings `json:"blocklists,omitempty"`
@@ -121,8 +139,11 @@ func sourceSettings(s *store, live bool) settingsSource {
 	result.History = &history
 	result.Activity = s.activity.health()
 	if live {
-		p := s.protectedStatus()
-		result.Protected = &p
+		result.Firewalls = s.firewallSettings()
+		if len(s.firewalls) <= 1 {
+			p := s.protectedStatus()
+			result.Protected = &p
+		}
 		result.Receiver = &s.receiver
 		result.Relay = s.relay.status()
 		geo := geoStatus{}

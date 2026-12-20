@@ -38,9 +38,10 @@ func readDNSPrivacy(get func(string) string) (p dnsPrivacy, err error) {
 func (p dnsPrivacy) enabled() bool { return p.Domain || p.Client }
 
 type dnsDetail struct {
-	Time   time.Time `json:"time"`
-	Domain string    `json:"domain,omitempty"`
-	Client string    `json:"client,omitempty"`
+	FirewallID int       `json:"firewall_id,omitempty"`
+	Time       time.Time `json:"time"`
+	Domain     string    `json:"domain,omitempty"`
+	Client     string    `json:"client,omitempty"`
 }
 
 // Only the observed compact IPFire 2.29 / Knot 6.4.2 syslog format.

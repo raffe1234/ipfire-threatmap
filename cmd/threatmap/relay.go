@@ -26,8 +26,8 @@ const (
 )
 
 // Literal addresses avoid DNS rebinding and resolution on the receive path.
-// IPFIRE_IP remains the single explicitly trusted transport sender.
-func relayConfig(get func(string) string, sender netip.Addr, port int, local []netip.Addr) ([]netip.AddrPort, error) {
+// Every configured firewall has one explicitly trusted transport sender.
+func relayConfig(get func(string) string, firewalls []firewallConfig, port int, local []netip.Addr) ([]netip.AddrPort, error) {
 	enabled, err := demoConfig(get("SYSLOG_RELAY_ENABLED"))
 	if err != nil {
 		return nil, fmt.Errorf("SYSLOG_RELAY_ENABLED must be true or false")
@@ -55,8 +55,13 @@ func relayConfig(get func(string) string, sender netip.Addr, port int, local []n
 		}
 		ip := a.Addr().Unmap()
 		a = netip.AddrPortFrom(ip, a.Port())
-		if (!ip.IsGlobalUnicast() && !ip.IsLoopback()) || ip == sender.Unmap() {
+		if !ip.IsGlobalUnicast() && !ip.IsLoopback() {
 			return nil, fmt.Errorf("relay target must be unicast and must not be the configured sender")
+		}
+		for _, fw := range firewalls {
+			if ip == fw.sender.Unmap() {
+				return nil, fmt.Errorf("relay target must not be a configured sender")
+			}
 		}
 		if a.Port() == uint16(port) || a.Port() == 514 {
 			if ip.IsLoopback() {
@@ -289,10 +294,16 @@ func (r *syslogRelay) status() *relayStatus {
 }
 
 // Keep transport policy and raw forwarding before parsing in one testable path.
-func acceptSyslog(s *store, allowed, sender netip.Addr, data []byte, wan string) {
-	if s == nil || s.demo != nil || sender.Unmap() != allowed.Unmap() || len(data) > maxSyslogBytes {
+func acceptSyslog(s *store, firewalls []firewallConfig, sender netip.Addr, data []byte) {
+	if s == nil || s.demo != nil || len(data) > maxSyslogBytes {
 		return
 	}
-	s.relay.offer(data)
-	s.add(string(data), wan)
+	sender = sender.Unmap()
+	for _, fw := range firewalls {
+		if sender == fw.sender {
+			s.relay.offer(data)
+			s.add(string(data), fw)
+			return
+		}
+	}
 }

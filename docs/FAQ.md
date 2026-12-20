@@ -31,7 +31,7 @@ Check **Settings → System Status** for a fresh accepted syslog timestamp and
 a signed GeoIP database, then select a destination country in the relevant
 display settings. Only eligible events with geographic data draw map paths.
 Ensure IPFire logs the desired feed, the transport sender matches
-`IPFIRE_IP` and the configured WAN interface matches the records.
+`IPFIRE_IP` or the numbered firewall IP, and its configured WAN interface matches the records.
 UDP logging may be incomplete; quiet feeds do not prove protection is disabled
 or that no activity occurred. See [troubleshooting](INSTALL.md#troubleshooting)
 and the [supported protection sources](../README.md#scope-and-safety).

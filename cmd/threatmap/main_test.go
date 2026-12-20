@@ -34,9 +34,9 @@ func TestParse(t *testing.T) {
 func TestStoreBounded(t *testing.T) {
 	s := &store{}
 	for i := 0; i < 105; i++ {
-		s.add(fmt.Sprintf("ipfire kernel: DROP_INPUT IN=red0 SRC=8.8.8.8 PROTO=TCP DPT=%d", i), "red0")
+		s.addTest(fmt.Sprintf("ipfire kernel: DROP_INPUT IN=red0 SRC=8.8.8.8 PROTO=TCP DPT=%d", i), "red0")
 	}
-	s.add("unrelated", "red0")
+	s.addTest("unrelated", "red0")
 	got := s.snapshot()
 	if got.Total != 105 || got.Received != 106 || len(got.Events) != 100 || got.Events[0].Port != "104" || got.Events[99].Port != "5" {
 		t.Fatalf("unexpected snapshot: %+v", got)

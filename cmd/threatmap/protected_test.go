@@ -113,26 +113,26 @@ func TestWANObservationIsNotConfiguration(t *testing.T) {
 		}
 	}
 	g := &protectedTestGeo{}
-	s := &store{geo: g}
+	s := &store{geo: g, firewalls: []firewallConfig{{id: 1, wan: "red0"}}}
 	allowed := netip.MustParseAddr("192.0.2.1")
-	acceptSyslog(s, allowed, netip.MustParseAddr("192.0.2.2"), []byte(line), "red0")
+	acceptTestSyslog(s, allowed, netip.MustParseAddr("192.0.2.2"), []byte(line), "red0")
 	if s.protectedStatus().Candidate != nil {
 		t.Fatal("untrusted sender used")
 	}
 	for i := 0; i < 2; i++ {
-		acceptSyslog(s, allowed, allowed, []byte(line), "red0")
+		acceptTestSyslog(s, allowed, allowed, []byte(line), "red0")
 	}
 	if v := s.protectedStatus().Candidate; v == nil || v.Address != "8.8.8.8" || v.Count != 2 {
 		t.Fatal(v)
 	}
 	sample := strings.ReplaceAll(strings.ReplaceAll(sampleIPS, "203.0.113.10", "1.1.1.1"), "192.0.2.10", "8.8.8.8")
-	s.add(sample, "red0")
+	s.addTest(sample, "red0")
 	a := s.snapshot().IPS.Events[0]
 	if a.Direction != "unknown" || a.Peer != "" || len(g.calls) != 2 {
 		t.Fatal(a, g.calls)
 	}
-	s.protected = protectedTestConfig(t, "8.8.8.8", "") // before simulated next session input
-	s.add(sample, "red0")
+	s.firewalls[0].protected = protectedTestConfig(t, "8.8.8.8", "") // before simulated next session input
+	s.addTest(sample, "red0")
 	a = s.snapshot().IPS.Events[0]
 	if a.Direction != "inbound" || a.Peer != "1.1.1.1" || s.total != 2 || s.received != 4 {
 		t.Fatal(a, s.total, s.received)

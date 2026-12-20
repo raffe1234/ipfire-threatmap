@@ -56,7 +56,7 @@ func TestDemoDataAndControls(t *testing.T) {
 			t.Fatal("bad synthetic metadata", e.Location)
 		}
 	}
-	s.add(testDrop, "red0")
+	s.addTest(testDrop, "red0")
 	if s.snapshot().Received != snap.Received {
 		t.Fatal("demo accepted real input")
 	}
