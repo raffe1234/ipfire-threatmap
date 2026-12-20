@@ -419,7 +419,7 @@ func TestCreditsPublicAndLinked(t *testing.T) {
 	if w.Code != http.StatusOK || w.Header().Get("Content-Type") != "text/html; charset=utf-8" {
 		t.Fatalf("public credits: %d %v", w.Code, w.Header())
 	}
-	for _, want := range []string{"Licenses and credits", "Twemoji", "Natural Earth", "Solar System Scope", "IPFire Location", "Black Marble", "Go", "SQLite", "CC BY 4.0", "CC BY-SA 4.0", `href="/source"`, "independent project"} {
+	for _, want := range []string{"Licenses and credits", "Twemoji", "Natural Earth", "Solar System Scope", "IPFire Location", "Black Marble", "Go", "SQLite", "CC BY 4.0", "CC BY-SA 4.0", `href="/source"`, "independent project", "without warranty"} {
 		if !strings.Contains(w.Body.String(), want) {
 			t.Errorf("missing credit: %q", want)
 		}

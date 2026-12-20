@@ -1,5 +1,11 @@
 # Changelog
 
+## Patch 012v — Review licensing and strengthen source delivery
+
+- Record the actual RC1 runtime copyright and Go notice checks, asset provenance and build-only input assessment, distinguishing rights from historical regeneration limits.
+- Pin reviewed map and flag bytes, clarify the public no-warranty notice, and retain exact native base and libloc build records in future source deliveries. Verify libloc buildinfo and runtime package hashes against the sealed changes record.
+- Specify durable, version-specific public source delivery and the remaining stable-version review gates. No changed art, runtime behavior, dependency versions, data schema or public publication.
+
 ## Patch 012u — Offline delivery collection and exact registry rehearsal
 
 - Assemble a sealed candidate-specific source collection and byte-identical native registry objects from independently verified retained bundles.

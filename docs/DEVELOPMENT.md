@@ -592,3 +592,13 @@ backup and loopback registry rehearsal described in
 The Node tests cover descriptor transfers and fail-closed paths with a
 mock registry transport; an actual local Docker registry round trip is a
 separate integration check. Ordinary CI still has no publication permissions.
+
+### 012v license and source review
+
+The [candidate licensing review](LICENSE-REVIEW.md) records the exact
+RC1 notice checks and remaining stable-release obligations. The unchanged
+map/flag inputs are pinned by `docs/MAP-ASSET-SHA256SUMS` and tested in
+the distribution check. Future intentional changes require an updated
+provenance review. The maintainer source collector also preserves native
+build records; original 012u seals remain historical. No promotion or
+new runtime dependency is introduced.

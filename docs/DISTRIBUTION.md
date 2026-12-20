@@ -738,3 +738,22 @@ required. Do not retag an RC image as a stable version: build and retain
 the exact stable-version images, repeat source and security review and
 then deliver those same bytes. This patch adds no external upload
 capability, credentials, Actions permissions or publication triggers.
+
+## 012v — Complete the source delivery review
+
+The actual RC1 loopback rehearsal passed with both native config IDs
+matching the original receipts. On Docker engines that cannot store two
+platforms under one index reference, pull the second architecture by its
+native manifest digest instead, and compare its config ID to the receipt.
+Do not remove the working application to perform this test.
+
+See [LICENSE-REVIEW.md](LICENSE-REVIEW.md) for the candidate-specific
+license, notices and source review. The collection tool now carries the
+native base manifests and platform digests, source availability tables,
+libloc library and package metadata and matching `.buildinfo`/`.changes`
+records from the original sealed evidence. Previous independently sealed
+deliveries remain historical and are not rewritten. Prepare each future
+candidate in a new directory, recording its new seal. The stable public
+source offer must be a durable, freely accessible version-specific release
+attachment linked from the actual binary distribution page. Verify it by
+anonymous download and checksum before authorizing binary publication.

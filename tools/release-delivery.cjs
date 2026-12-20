@@ -48,6 +48,45 @@ function sourcePairs(file) {
     return [...new Set(rows.map(r => r[2] + '=' + r[3]))].sort();
 }
 
+// Only explicitly selected records from the sealed public CI evidence are
+// copied. In particular do not copy arbitrary environment files or logs.
+function preserveBuildRecords(evidence, target, arch) {
+    assert(arches.includes(arch));
+    const versionRows = sourcePairs(path.join(evidence, 'packages.tsv')).filter(p => p.startsWith('libloc='));
+    assert.equal(versionRows.length, 1, 'Expected one libloc source version');
+    const version = versionRows[0].slice('libloc='.length);
+    assert.match(version, /^[0-9][a-zA-Z0-9.+~_-]*$/);
+    const stem = 'libloc_' + version + '_' + arch;
+    const info = read(path.join(evidence, 'libloc', stem + '.buildinfo'));
+    const changes = read(path.join(evidence, 'libloc', stem + '.changes'));
+    for (const record of [info, changes]) {
+        const lines = record.toString().split('\n');
+        assert(lines.includes('Source: libloc') && lines.includes('Version: ' + version), 'libloc source identity mismatch');
+        assert(lines.some(line => line.startsWith('Architecture: ') && line.split(/\s+/).includes(arch)), 'libloc architecture mismatch');
+    }
+    const checksums = changes.toString().split('Checksums-Sha256:\n')[1]?.split(/\n(?=[^ ])/)[0] || '';
+    const infoEntry = checksums.trim().split('\n').map(line => line.trim().split(/\s+/))
+        .filter(row => row[2] === stem + '.buildinfo');
+    assert.deepEqual(infoEntry, [[sha(info).slice(7), String(info.length), stem + '.buildinfo']], 'libloc buildinfo checksum mismatch');
+    const runtime = read(path.join(evidence, 'libloc-runtime-metadata.txt')).toString().trimEnd().split('\n');
+    const match = runtime.filter(line => line.startsWith('runtime_deb_sha256\t'));
+    assert.equal(match.length, 1);
+    const runtimeHash = match[0].split('\t')[1];
+    assert.match(runtimeHash, /^[0-9a-f]{64}$/);
+    const runtimeEntry = checksums.trim().split('\n').map(line => line.trim().split(/\s+/))
+        .filter(row => row[2] === 'libloc1_' + version + '_' + arch + '.deb');
+    assert.equal(runtimeEntry.length, 1);
+    assert.equal(runtimeEntry[0][0], runtimeHash, 'libloc runtime package checksum mismatch');
+    for (const name of ['build-info.tsv', 'build.txt', 'packages.tsv', 'build-packages.tsv',
+        'build-only-source-pairs.tsv', 'package-notices.tsv', 'libloc-source-SHA256SUMS',
+        'libloc-library-SHA256SUMS', 'libloc-build-metadata.txt', 'libloc-runtime-metadata.txt',
+        'source-audit-status.txt', 'build-source-audit-status.txt', 'source-availability.tsv',
+        'build-source-availability.tsv', 'go-index.json', 'go-platform-digest.txt',
+        'runtime-index.json', 'runtime-platform-digest.txt']) copy(path.join(evidence, name), path.join(target, name));
+    fs.writeFileSync(path.join(target, stem + '.buildinfo'), info, { flag: 'wx' });
+    fs.writeFileSync(path.join(target, stem + '.changes'), changes, { flag: 'wx' });
+}
+
 function collectSources(directory, evidence, retained, goArchive, goDigest, assets, identity) {
     const project = path.join(directory, 'project');
     const sources = path.join(directory, 'debian');
@@ -75,9 +114,7 @@ function collectSources(directory, evidence, retained, goArchive, goDigest, asse
         const target = path.join(metadata, arches[i]);
         fs.mkdirSync(target);
         fs.writeFileSync(path.join(target, 'verified-runtime-sources.tsv'), verify(sources, evidence[i]));
-        for (const name of ['build-info.tsv', 'build.txt', 'packages.tsv', 'build-packages.tsv',
-            'build-only-source-pairs.tsv', 'package-notices.tsv', 'libloc-source-SHA256SUMS',
-            'source-audit-status.txt', 'build-source-audit-status.txt']) copy(path.join(evidence[i], name), path.join(target, name));
+        preserveBuildRecords(evidence[i], target, arches[i]);
     }
     const manifest = JSON.parse(execFileSync('tar', ['-xOf', archive, 'web/satellite/manifest.json']));
     const expected = Object.values(manifest.sources);
@@ -96,7 +133,8 @@ function collectSources(directory, evidence, retained, goArchive, goDigest, asse
         'debian/ holds exact runtime source package versions, including local libloc packaging.',
         'Each source package has a descriptor and checksums; go/ holds the compiler source.',
         'earth/ contains the original retained Sentinel image inputs; see the project map-data notices.',
-        'metadata/ contains the native inventories and offline source verification results.',
+        'metadata/ contains the native inventories, base manifests, libloc build records and offline source verification results.',
+        'Review build records for unintended private data before public release.',
         'collection.json identifies the candidate and explicitly records remaining limitations.',
         'This collection is not release approval. Build-only source inputs are inventoried, not collected.',
         '',
@@ -277,4 +315,4 @@ if (require.main === module) {
     })().catch(error => { console.error(error); process.exitCode = 1; });
 }
 
-module.exports = { prepare, verify, rehearse, sourcePairs, readIndexZip };
+module.exports = { prepare, verify, rehearse, sourcePairs, readIndexZip, preserveBuildRecords };

@@ -5,3 +5,5 @@
 The map uses a simple equirectangular projection (1000 x 500 SVG units). The bundled data and plain JavaScript are served from the same origin; no map tile, CDN, tracking or geolocation service is used. The destination is an explicitly selected country, saved in the browser, and is also only an approximate representative point. Arcs are illustrative curves, not actual packet paths. All map data and visualizations are local to the browser. The initial snapshot shows country markers; only subsequent new events animate, at most 20 active arcs. Recent-country counts reflect the latest 100 retained events, not lifetime totals. Reduced-motion preferences are respected.
 
 The synthetic Demo engine uses locally assigned weights for its mapped country catalog; no external threat ranking or real attack statistics are imported.
+
+The reviewed map and flag files are pinned in [MAP-ASSET-SHA256SUMS](MAP-ASSET-SHA256SUMS). See the [candidate rights and provenance review](LICENSE-REVIEW.md#artwork-geographic-data-and-documentation-captures) for the separate historical regeneration limitation; do not replace the data solely to invent an exact upstream revision.

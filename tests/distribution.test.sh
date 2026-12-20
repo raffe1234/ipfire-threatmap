@@ -2,6 +2,8 @@
 # SPDX-FileCopyrightText: 2026 raffe1234
 # SPDX-License-Identifier: AGPL-3.0-or-later
 set -eu
+# Changes to the reviewed local map/flag data require an explicit provenance update.
+sha256sum -c docs/MAP-ASSET-SHA256SUMS
 script=$(pwd)/tools/archive-source.sh
 source_audit=$(pwd)/tools/dependency-sources.sh
 notice_audit=$(pwd)/tools/package-notices.sh

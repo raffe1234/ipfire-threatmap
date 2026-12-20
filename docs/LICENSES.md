@@ -1,5 +1,9 @@
 # Licensing and source distribution
 
+See [the 012v candidate review](LICENSE-REVIEW.md) for the latest verified
+RC1 evidence, artwork and build-input assessment, and stable-release gates.
+The development reviews below remain historical.
+
 Project-owned IPFire ThreatMap code is Copyright (c) 2026 raffe1234 and licensed under the GNU Affero General Public License, version 3 or (at your option) any later version (SPDX: AGPL-3.0-or-later). See [LICENSE](../LICENSE). The previous MIT notice is retained in [MIT-THROUGH-007.txt](MIT-THROUGH-007.txt) for code already released under that license; it is not an alternative license grant for new changes.
 
 AGPL permits commercial use and sale. Distributors must comply with its corresponding-source requirements; operators of modified versions interacting with users over a network must prominently offer those users the corresponding source of their version at no charge (section 13). See https://www.gnu.org/licenses/agpl-3.0.html.
