@@ -524,7 +524,7 @@ operator acceptance checks, not inferred from source tests.
 ## Build identity (012p)
 
 `cmd/threatmap/version.go` defines the development patch and default development version
-(`1.2.0-dev`). Docker embeds its version argument, source revision and exact
+(`1.2.1-dev`). Docker embeds its version argument, source revision and exact
 project-source archive SHA-256 using the Go linker. Version reporting is
 independent of environment variables, GeoIP, storage and server startup.
 The build validates version/revision/hash syntax and requires a known

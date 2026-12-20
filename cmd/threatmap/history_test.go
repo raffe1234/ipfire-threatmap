@@ -86,6 +86,10 @@ func TestHistoryConnectionHardening(t *testing.T) {
 				if err := d.exec("CREATE TEMP TABLE schema_guard(value INTEGER NOT NULL CHECK(value=0)); INSERT INTO schema_guard SELECT trusted_schema FROM pragma_trusted_schema; DROP TABLE schema_guard;"); err != nil {
 					t.Fatalf("trusted schema must be disabled: %v", err)
 				}
+				// The migration must not change SQLite's normal temp-storage setting.
+				if err := d.exec("CREATE TEMP TABLE temp_store_guard(value INTEGER NOT NULL CHECK(value=0)); INSERT INTO temp_store_guard SELECT temp_store FROM pragma_temp_store; DROP TABLE temp_store_guard;"); err != nil {
+					t.Fatalf("migration left temporary memory mode enabled: %v", err)
+				}
 				// Defensive mode rejects writes to the schema even if requested.
 				if err := d.exec("PRAGMA writable_schema=ON; UPDATE sqlite_schema SET sql=sql WHERE name='events'"); err == nil {
 					t.Fatal("defensive mode allowed a schema write")

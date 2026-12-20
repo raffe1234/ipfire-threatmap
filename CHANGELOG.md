@@ -1,5 +1,11 @@
 # Changelog
 
+## Patch 015b-fix1 — Read-only history migration
+
+- Keep SQLite temporary migration data in memory while upgrading a populated v7 database; restore the normal setting after the transactional v8 upgrade. Preserve history, durable WAL and the read-only container root.
+- Include SQLite extended result codes and migration-stage diagnostics in errors. Add a native-container regression using 250,000 v7 records and no writable temporary filesystem.
+- Report development patch 015b-fix1 and default version 1.2.1-dev.
+
 ## Patch 015b — Per-firewall history and statistics
 
 - Add bounded independent session rings and selected Live event, SSE, history, activity and period statistics endpoints for each configured firewall, with slot 0 as the combined view. Existing combined URLs and Demo remain unchanged.

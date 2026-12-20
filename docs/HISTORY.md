@@ -319,3 +319,16 @@ shared query gate and per-family analysis limits after selection.
 Upgrade in place with the previous container stopped. No manual import or
 new volume is required. The v7 binary cannot open a migrated v8 database.
 Keep slot IDs stable across changes; old records are not reassigned.
+
+
+### Read-only root migration (015b-fix1)
+
+The first v8 migration may need more temporary sorter/journal space on a
+populated v7 database than on a fresh installation. Temporarily select
+SQLite in-memory storage for that migration only; keep the actual database
+and its durable WAL on the existing local history volume, and restore the
+normal SQLite setting afterward. This can temporarily increase memory use
+at startup and needs no writable /tmp, additional mount or schema change.
+A failed transactional migration can be retried after upgrade; do not
+delete the existing history or its recovery files. Native CI exercises
+migration of a populated v7 database with a read-only container root.

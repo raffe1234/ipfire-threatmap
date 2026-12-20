@@ -520,6 +520,59 @@ jobs:
           curl -fsS "$base/api/live/1/history?period=1h" | jq -e '.firewall_id == 1 and .shared_storage and .stored == 1 and .recent[0].firewall_id == 1'
           curl -fsS "$base/api/live/3/history?period=1h" | jq -e '.firewall_id == 3 and .shared_storage and .stored == 1 and .recent[0].firewall_id == 3'
           curl -fsS "$base/api/live/3/statistics?period=1h" | jq -e '.firewall_id == 3 and .stored_in_period == 1 and .analyzed == 1'
+      - name: Verify full v7 history migration with a read-only root
+        run: |
+          dir=$(mktemp -d)
+          id=""
+          trap 'if [ -n "$id" ]; then docker logs "$id"; docker rm -f "$id"; fi; sudo rm -rf "$dir"' EXIT
+          # Actual v7 schema, populated before starting the new native image.
+          # 250,000 attributed rows exercise SQLite's sorter/statement spill;
+          # a fresh or tiny database cannot reproduce the read-only-root failure.
+          python3 - "$dir" <<'PYTHON'
+          import datetime, json, os, sqlite3, sys, time
+          path = os.path.join(sys.argv[1], 'live.sqlite3')
+          db = sqlite3.connect(path)
+          db.executescript("""
+              PRAGMA page_size=4096; PRAGMA journal_mode=WAL;
+              CREATE TABLE metadata(mode TEXT NOT NULL); INSERT INTO metadata VALUES('live');
+              CREATE TABLE events(id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, payload TEXT NOT NULL); CREATE INDEX events_ts ON events(ts);
+              CREATE TABLE activity_minutes(minute INTEGER PRIMARY KEY, received INTEGER NOT NULL CHECK(received>=0), matched INTEGER NOT NULL CHECK(matched>=0 AND matched<=received));
+              CREATE TABLE ips_alerts(id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, blocked INTEGER NOT NULL CHECK(blocked IN (0,1)), payload TEXT NOT NULL); CREATE INDEX ips_alerts_ts ON ips_alerts(ts,id);
+              CREATE TABLE blocklist_drops(id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, payload TEXT NOT NULL); CREATE INDEX blocklist_drops_ts ON blocklist_drops(ts,id);
+              CREATE TABLE dns_minutes(minute INTEGER PRIMARY KEY, hits INTEGER NOT NULL CHECK(hits>=0));
+              CREATE TABLE dns_details(id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, domain TEXT NOT NULL, client TEXT NOT NULL, firewall_id INTEGER NOT NULL DEFAULT 0 CHECK(firewall_id BETWEEN 0 AND 10)); CREATE INDEX dns_details_ts ON dns_details(ts,id);
+              CREATE TABLE protection_minutes(minute INTEGER PRIMARY KEY, ips INTEGER NOT NULL CHECK(ips>=0), blocklists INTEGER NOT NULL CHECK(blocklists>=0));
+              PRAGMA user_version=7;
+          """)
+          now = int(time.time())
+          stamp = datetime.datetime.fromtimestamp(now, datetime.timezone.utc).isoformat()
+          payloads = [json.dumps(dict(time=stamp, firewall_id=id, rule='DROP_INPUT', source='192.0.2.77', protocol='TCP', port='443')) for id in (1, 3)]
+          db.executemany("INSERT INTO events(ts,payload) VALUES(?,?)", ((now-i%1800, payloads[i%2]) for i in range(250000)))
+          db.commit()
+          db.close()
+          os.chmod(path, 0o600)
+          PYTHON
+          sudo chown -R 65532:65532 "$dir"
+          sudo chmod 0700 "$dir"
+          # No /tmp mount. Only the history directory is writable.
+          id=$(docker run -d --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+            -e FIREWALL_1_IP=192.0.2.1 -e FIREWALL_3_IP=192.0.2.3 \
+            -e HISTORY_ENABLED=true -e DEMO_ENABLED=false -v "$dir:/history" \
+            -p 127.0.0.1::8098 ipfire-threatmap:ci)
+          base="http://$(docker port "$id" 8098/tcp)"
+          curl -fsS --retry 30 --retry-all-errors --retry-delay 1 --retry-max-time 60 --connect-timeout 2 --max-time 3 "$base/healthz"
+          curl -fsS "$base/api/live/0/history?period=1h" | jq -e '.enabled and .stored == 250000 and .total == 250000 and (.write_error | not)'
+          curl -fsS "$base/api/live/1/history?period=1h" | jq -e '.firewall_id == 1 and .stored == 125000 and all(.recent[]; .firewall_id == 1)'
+          curl -fsS "$base/api/live/3/history?period=1h" | jq -e '.firewall_id == 3 and .stored == 125000 and all(.recent[]; .firewall_id == 3)'
+          docker stop -t 30 "$id"
+          sudo python3 - "$dir/live.sqlite3" <<'PYTHON'
+          import sqlite3, sys
+          db = sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True)
+          assert db.execute("PRAGMA user_version").fetchone() == (8,)
+          assert db.execute("PRAGMA quick_check").fetchone() == ("ok",)
+          assert db.execute("SELECT firewall_id,count(*) FROM events GROUP BY firewall_id ORDER BY firewall_id").fetchall() == [(1,125000),(3,125000)]
+          db.close()
+          PYTHON
       - name: Verify native lookup against signed public database
         run: |
           curl --fail --location --retry 3 --max-time 180 https://location.ipfire.org/databases/1/location.db.xz -o /tmp/location.db.xz

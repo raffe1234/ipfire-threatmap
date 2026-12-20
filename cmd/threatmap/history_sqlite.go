@@ -41,7 +41,7 @@ type sqliteHistory struct {
 }
 
 func (d *sqliteHistory) err() error {
-	return fmt.Errorf("SQLite: %s", C.GoString(C.sqlite3_errmsg(d.db)))
+	return fmt.Errorf("SQLite: %s (code %d)", C.GoString(C.sqlite3_errmsg(d.db)), C.sqlite3_extended_errcode(d.db))
 }
 func (d *sqliteHistory) exec(sql string) error {
 	s := C.CString(sql)
@@ -241,8 +241,20 @@ func openHistoryDB(c historyConfig) (historyDB, error) {
 		}
 	}
 	if version < 8 {
+		// Creating indexes and backfilling a populated v7 history may spill
+		// SQLite's temporary sorter/journal to /tmp. The runtime root filesystem
+		// is deliberately read-only. Keep temporary migration data in memory
+		// instead; the actual database transaction still uses durable WAL.
+		if err := d.exec("PRAGMA temp_store=MEMORY"); err != nil {
+			return fail(fmt.Errorf("prepare history v8 migration: %w", err))
+		}
 		if err := d.migrateFirewallHistory(); err != nil {
-			return fail(err)
+			return fail(fmt.Errorf("history v8 migration: %w", err))
+		}
+		// Restore the ordinary SQLite default after migration. No extra
+		// temporary storage or memory setting is needed during normal use.
+		if err := d.exec("PRAGMA temp_store=DEFAULT"); err != nil {
+			return fail(fmt.Errorf("restore history temporary storage: %w", err))
 		}
 	}
 	return d, nil
@@ -257,7 +269,7 @@ func (d *sqliteHistory) migrateFirewallHistory() error {
 	defer d.exec("ROLLBACK")
 	for _, table := range []string{"events", "ips_alerts", "blocklist_drops"} {
 		if err := d.exec("ALTER TABLE " + table + " ADD COLUMN firewall_id INTEGER NOT NULL DEFAULT 0 CHECK(firewall_id BETWEEN 0 AND 10)"); err != nil {
-			return err
+			return fmt.Errorf("add slot column to %s: %w", table, err)
 		}
 		if !d.cfg.demo {
 			// CASE guards JSON functions against a damaged historical payload. Only
@@ -265,13 +277,13 @@ func (d *sqliteHistory) migrateFirewallHistory() error {
 			value := "json_extract(payload,'$.firewall_id')"
 			valid := "CASE WHEN json_valid(payload) THEN CASE WHEN json_type(payload,'$.firewall_id')='integer' AND " + value + " BETWEEN 1 AND 10 THEN 1 ELSE 0 END ELSE 0 END"
 			if err := d.exec("UPDATE " + table + " SET firewall_id=" + value + " WHERE " + valid); err != nil {
-				return err
+				return fmt.Errorf("backfill slot column in %s: %w", table, err)
 			}
 		}
 	}
 	for _, table := range []string{"events", "ips_alerts", "blocklist_drops", "dns_details"} {
 		if err := d.exec("CREATE INDEX " + table + "_firewall_ts ON " + table + "(firewall_id,ts,id) WHERE firewall_id>0"); err != nil {
-			return err
+			return fmt.Errorf("index firewall history in %s: %w", table, err)
 		}
 	}
 	if err := d.exec("CREATE TABLE firewall_activity_minutes(minute INTEGER NOT NULL, firewall_id INTEGER NOT NULL CHECK(firewall_id BETWEEN 1 AND 10), received INTEGER NOT NULL CHECK(received>=0), matched INTEGER NOT NULL CHECK(matched>=0 AND matched<=received), dns INTEGER NOT NULL CHECK(dns>=0), ips INTEGER NOT NULL CHECK(ips>=0), blocklists INTEGER NOT NULL CHECK(blocklists>=0), PRIMARY KEY(minute,firewall_id)) WITHOUT ROWID; PRAGMA user_version=8;"); err != nil {
