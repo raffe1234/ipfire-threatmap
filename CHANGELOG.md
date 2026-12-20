@@ -1,5 +1,11 @@
 # Changelog
 
+## Patch 014a — Organize Go application sources
+
+- Move the executable and its Go tests to `cmd/threatmap/`; keep the Go module at the repository root and the browser assets in `web/`, embedded by the small `web` package.
+- Update Docker, native CI and corresponding-source archives for the new layout. Verify embedded asset bytes and archive contents. No changes to application behavior, web assets, configuration or data formats.
+- Report development patch 014a and default development version 1.0.3-dev; use an unused stable version for the next release rehearsal.
+
 ## Patch 013b — Automated versioned releases
 
 - Add owner-triggered stable Git-tag releases and a manual no-publication rehearsal. Build and test both native architectures, retain private carriers, prepare corresponding source and independently reconstruct the sealed delivery on the publishing runner.

@@ -3,7 +3,7 @@
 ARG GO_BASE_IMAGE=golang:1.26-trixie
 ARG RUNTIME_BASE_IMAGE=debian:trixie-slim
 ARG SOURCE_REVISION=unknown
-ARG IMAGE_VERSION=1.0.0-dev
+ARG IMAGE_VERSION=1.0.3-dev
 FROM ${GO_BASE_IMAGE} AS build
 WORKDIR /src
 # Debian stable currently ships libloc 0.9.18, which has a known lookup bug.
@@ -16,7 +16,9 @@ RUN apt-get update -o APT::Update::Error-Mode=any && apt-get upgrade -y --with-n
     && printf 'libsqlite3-0=%s\n' "$(dpkg-query -W -f='${Version}' libsqlite3-0)" > /sqlite-runtime-package \
     && test "$(dpkg-query -W -f='${Version}' libsqlite3-dev)" = "$(dpkg-query -W -f='${Version}' libsqlite3-0)" \
     && rm -rf /var/lib/apt/lists/* /tmp/build-libloc.sh
-COPY go.mod *.go ./
+COPY go.mod ./
+COPY cmd/threatmap/*.go ./cmd/threatmap/
+COPY web/assets.go web/assets_test.go ./web/
 COPY web/country-flags.svg web/credits.html web/setup.html web/about.html web/situationroom.html web/situationroom.js web/situationroom.css web/index.html web/dashboard.js web/demo-controls.html web/demo-controls.js web/world-data.js web/map.js web/live.js web/stats.js web/history.js web/ips.js web/blocklists.js web/dns.js web/activity.js web/overview.js web/settings.html web/preferences.js web/screen-protection.js web/settings.js web/theme.css ./web/
 COPY web/satellite/*.webp web/satellite/manifest.json ./web/satellite/
 COPY tools/prepare-sentinel-earth.py tools/archive-source.sh tools/dependency-sources.sh tools/build-libloc.sh tools/package-notices.sh tools/registry-preflight.sh tools/release-index.cjs tools/release-bundle.cjs tools/release-review.cjs tools/private-staging.sh tools/release-delivery.cjs tools/release-publish.cjs tools/automated-delivery.cjs tools/release-context.sh tools/automated-publish.cjs ./tools/
@@ -38,7 +40,7 @@ RUN set -eu; \
     case "$SOURCE_REVISION" in unknown) ;; ''|*[!0-9a-f]*) exit 1 ;; esac; \
     source_hash=$(sha256sum /threatmap-source.tar.gz | cut -d ' ' -f1); \
     CGO_ENABLED=1 go build -buildvcs=false -tags libloc -trimpath \
-       -ldflags="-s -w -X main.buildVersion=$IMAGE_VERSION -X main.buildRevision=$SOURCE_REVISION -X main.buildSourceSHA256=$source_hash" -o /threatmap .; \
+       -ldflags="-s -w -X main.buildVersion=$IMAGE_VERSION -X main.buildRevision=$SOURCE_REVISION -X main.buildSourceSHA256=$source_hash" -o /threatmap ./cmd/threatmap; \
     /threatmap --version > /version.txt; \
     patch=$(sed -n 's/^Development patch: //p' /version.txt); \
     test -n "$patch"; \

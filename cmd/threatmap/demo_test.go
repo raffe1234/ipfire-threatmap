@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/raffe1234/ipfire-threatmap/web"
 )
 
 func TestDemoConfig(t *testing.T) {
@@ -149,7 +151,7 @@ func TestDemoCatalog(t *testing.T) {
 	codes := make(map[string]bool)
 	asns := make(map[uint32]bool)
 	var networks []netip.Prefix
-	world, flags := string(worldData), string(countryFlags)
+	world, flags := string(web.WorldData), string(web.CountryFlags)
 	for i, c := range demoCountries {
 		if len(c.code) != 2 || codes[c.code] || (i > 0 && demoCountries[i-1].name >= c.name) {
 			t.Fatal("invalid catalog order or code", c.code)

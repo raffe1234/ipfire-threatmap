@@ -4,33 +4,22 @@
 package main
 
 import (
-	_ "embed"
 	"fmt"
 	"html"
 	"net/http"
 	"strings"
+
+	"github.com/raffe1234/ipfire-threatmap/web"
 )
-
-// These are static, project-owned fragments, not filesystem templates or
-// instance configuration. Render the same content in public and Admin views.
-//
-//go:embed web/setup.html
-var setupHTML string
-
-//go:embed web/about.html
-var aboutHTML string
-
-//go:embed web/credits.html
-var creditsHTML string
 
 type informationSection struct {
 	id, title, body string
 }
 
 var informationSections = []informationSection{
-	{"setup", "Setup Guide", setupHTML},
-	{"about", "About", strings.Replace(aboutHTML, "<!-- build identity -->", buildIdentityHTML(currentBuild()), 1)},
-	{"credits", "Licenses and credits", creditsHTML},
+	{"setup", "Setup Guide", web.SetupHTML},
+	{"about", "About", strings.Replace(web.AboutHTML, "<!-- build identity -->", buildIdentityHTML(currentBuild()), 1)},
+	{"credits", "Licenses and credits", web.CreditsHTML},
 }
 
 // Only immutable build metadata is shown; escape it even though the binary

@@ -2,6 +2,22 @@
 
 This is a development-preview receiver and geographic threat map. It has no external Go module dependencies, optional local persistence, and retains the last 100 matching packets in the recent-event ring. Its counters reset on restart. It accepts UDP syslog only from the configured firewall LAN IP (source address filtering is not authentication). It currently matches kernel/klogd DROP_INPUT, DROP_FORWARD and DROP_HOSTILE records on the configured WAN interface (default red0). Both timestamped legacy syslog and compact forwarded messages such as `<4>kernel: DROP_INPUT ...` are accepted. Separate parsers handle supported IPS Reporter alerts, blocklist drops and DNS Firewall logs. Full RFC5424 parsing is unsupported. Private/local IPs are filtered, but not every special-purpose IP range is excluded yet.
 
+## Repository layout
+
+- `cmd/threatmap/`: the executable, receiver, HTTP handlers, history, GeoIP,
+  and their Go tests (a single main package).
+- `web/`: the unchanged browser assets and their explicit Go embed
+  declarations. Assets are included in the executable, not read from the
+  host filesystem at runtime.
+- `tests/`: JavaScript and distribution checks.
+- `tools/`, `.github/workflows/`: build and release automation.
+- `docs/`: documentation and asset provenance.
+
+Keep `go.mod` in the repository root. From that directory, build the executable
+with `go build -o /tmp/threatmap ./cmd/threatmap` for local development
+or use the Docker build for the native libloc runtime. Run `go vet ./...`
+and `go test -race ./...` from the root as before.
+
 ## Viewer request limits
 
 Each source serves up to four concurrent event snapshot responses. The short URL `/api/events` shares the Live slots or the Demo slots in demo-only mode. Busy requests receive HTTP 503 with `Retry-After: 1`. Retry after at least one second. This limit does not apply to the separate SSE stream or status endpoint.
@@ -507,8 +523,8 @@ operator acceptance checks, not inferred from source tests.
 
 ## Build identity (012p)
 
-`version.go` defines the development patch and default development version
-(`1.0.0-dev`). Docker embeds its version argument, source revision and exact
+`cmd/threatmap/version.go` defines the development patch and default development version
+(`1.0.3-dev`). Docker embeds its version argument, source revision and exact
 project-source archive SHA-256 using the Go linker. Version reporting is
 independent of environment variables, GeoIP, storage and server startup.
 The build validates version/revision/hash syntax and requires a known

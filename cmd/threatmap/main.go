@@ -6,7 +6,6 @@ package main
 import (
 	"context"
 	"crypto/rand"
-	"embed"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -22,79 +21,9 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/raffe1234/ipfire-threatmap/web"
 )
-
-//go:embed web/country-flags.svg
-var countryFlags []byte
-
-//go:embed web/situationroom.html
-var situationRoomPage []byte
-
-//go:embed web/situationroom.js
-var situationRoomScript []byte
-
-//go:embed web/situationroom.css
-var situationRoomCSS []byte
-
-//go:embed web/index.html
-var page []byte
-
-//go:embed web/demo-controls.html
-var demoControlsHTML string
-
-//go:embed web/demo-controls.js
-var demoControlsScript []byte
-
-//go:embed web/dashboard.js
-var dashboardScript []byte
-
-//go:embed web/world-data.js
-var worldData []byte
-
-//go:embed web/map.js
-var mapScript []byte
-
-//go:embed web/live.js
-var liveScript []byte
-
-//go:embed web/stats.js
-var statsScript []byte
-
-//go:embed web/overview.js
-var overviewScript []byte
-
-//go:embed web/activity.js
-var activityScript []byte
-
-//go:embed web/ips.js
-var ipsScript []byte
-
-//go:embed web/dns.js
-var dnsScript []byte
-
-//go:embed web/blocklists.js
-var blocklistScript []byte
-
-//go:embed web/history.js
-var historyScript []byte
-
-//go:embed web/settings.html
-var settingsPage []byte
-
-//go:embed web/preferences.js
-var preferencesScript []byte
-
-//go:embed web/screen-protection.js
-var screenProtectionScript []byte
-
-//go:embed web/settings.js
-var settingsScript []byte
-
-//go:embed web/theme.css
-var themeCSS []byte
-
-//go:embed web/satellite/manifest.json web/satellite/atlantic-day.webp web/satellite/atlantic-night.webp web/satellite/atlantic-cloud.webp web/satellite/americas-day.webp web/satellite/americas-night.webp web/satellite/americas-cloud.webp web/satellite/asia-pacific-day.webp web/satellite/asia-pacific-night.webp web/satellite/asia-pacific-cloud.webp
-var satelliteAssets embed.FS
 
 func registerSatelliteAssets(mux *http.ServeMux) {
 	for _, region := range []string{"atlantic", "americas", "asia-pacific"} {
@@ -103,7 +32,7 @@ func registerSatelliteAssets(mux *http.ServeMux) {
 			mux.HandleFunc("GET /assets/satellite/"+name, func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Content-Type", "image/webp")
 				w.Header().Set("Cache-Control", "no-cache")
-				http.ServeFileFS(w, r, satelliteAssets, "web/satellite/"+name)
+				http.ServeFileFS(w, r, web.SatelliteAssets, "satellite/"+name)
 			})
 		}
 	}
@@ -572,7 +501,7 @@ func run() error {
 	applicationRoutes(mux, live, demo, liveHub, demoHub, admin)
 	registerSatelliteAssets(mux)
 	mux.Handle("GET /source", sourceHandler("/usr/share/threatmap/source.tar.gz"))
-	for path, asset := range map[string][]byte{"/assets/demo-controls.js": demoControlsScript, "/assets/dashboard.js": dashboardScript, "/assets/situationroom.js": situationRoomScript, "/assets/world-data.js": worldData, "/assets/map.js": mapScript, "/assets/live.js": liveScript, "/assets/stats.js": statsScript, "/assets/ips.js": ipsScript, "/assets/blocklists.js": blocklistScript, "/assets/dns.js": dnsScript, "/assets/history.js": historyScript, "/assets/activity.js": activityScript, "/assets/overview.js": overviewScript, "/assets/preferences.js": preferencesScript, "/assets/screen-protection.js": screenProtectionScript, "/assets/settings.js": settingsScript} {
+	for path, asset := range map[string][]byte{"/assets/demo-controls.js": web.DemoControlsScript, "/assets/dashboard.js": web.DashboardScript, "/assets/situationroom.js": web.SituationRoomScript, "/assets/world-data.js": web.WorldData, "/assets/map.js": web.MapScript, "/assets/live.js": web.LiveScript, "/assets/stats.js": web.StatsScript, "/assets/ips.js": web.IPSScript, "/assets/blocklists.js": web.BlocklistScript, "/assets/dns.js": web.DNSScript, "/assets/history.js": web.HistoryScript, "/assets/activity.js": web.ActivityScript, "/assets/overview.js": web.OverviewScript, "/assets/preferences.js": web.PreferencesScript, "/assets/screen-protection.js": web.ScreenProtectionScript, "/assets/settings.js": web.SettingsScript} {
 		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 			w.Header().Set("Cache-Control", "no-cache")
@@ -582,17 +511,17 @@ func run() error {
 	mux.HandleFunc("GET /assets/country-flags.svg", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "image/svg+xml")
 		w.Header().Set("Cache-Control", "no-cache")
-		w.Write(countryFlags)
+		w.Write(web.CountryFlags)
 	})
 	mux.HandleFunc("GET /assets/situationroom.css", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/css; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-cache")
-		w.Write(situationRoomCSS)
+		w.Write(web.SituationRoomCSS)
 	})
 	mux.HandleFunc("GET /assets/theme.css", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/css; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-cache")
-		w.Write(themeCSS)
+		w.Write(web.ThemeCSS)
 	})
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok\n")) })
 	server := &http.Server{BaseContext: func(net.Listener) context.Context { return streamCtx }, Addr: ":8098", Handler: security.wrap(mux), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8192}

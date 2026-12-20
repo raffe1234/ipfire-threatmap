@@ -10,8 +10,8 @@ After normal development and green main CI, choose the next unused stable
 version and tag a tested commit on main. For example:
 
 ```sh
-git tag -a v1.0.1 -m "IPFire ThreatMap 1.0.1"
-git push origin v1.0.1
+git tag -a v1.0.3 -m "IPFire ThreatMap 1.0.3"
+git push origin v1.0.3
 ```
 
 The **Release (tag or no-publication rehearsal)** workflow validates the
@@ -52,7 +52,7 @@ No application behavior or data format is changed by this patch.
 ## Rehearse without publishing
 
 Run the new workflow manually from main, with an unused stable candidate
-version such as `1.0.1`. It performs the identical native preparation and
+version such as `1.0.3`. It performs the identical native preparation and
 source export and copies the full multi-platform index between two fresh
 loopback registries. It checks final public package identity and unused
 version, but does not push an image or create a release. The final

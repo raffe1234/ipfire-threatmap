@@ -117,7 +117,7 @@ jobs:
           test "$(uname -m)" = "$EXPECTED_MACHINE"
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test -z "$(git status --porcelain)"
-          development_version=$(sed -n 's/^const developmentVersion = "\([^"]*\)"$/\1/p' version.go)
+          development_version=$(sed -n 's/^const developmentVersion = "\([^"]*\)"$/\1/p' cmd/threatmap/version.go)
           test -n "$development_version"
           test "$development_version" = "$(sed -n 's/^ARG IMAGE_VERSION=//p' Dockerfile)"
           if [ -z "$IMAGE_VERSION" ]; then
@@ -229,7 +229,7 @@ jobs:
             test -x /usr/bin/xz
             test -r /etc/os-release
           '
-          expected_patch=$(sed -n 's/^const developmentPatch = "\([^"]*\)"$/\1/p' version.go)
+          expected_patch=$(sed -n 's/^const developmentPatch = "\([^"]*\)"$/\1/p' cmd/threatmap/version.go)
           test -n "$expected_patch"
           source_hash=$(awk '$2 == "source.tar.gz" { print $1 }' "$evidence/SHA256SUMS")
           printf '%s\n' "$source_hash" | grep -Ex '[0-9a-f]{64}'
@@ -435,7 +435,7 @@ jobs:
           grep -F 'id="dimming-strength"' /tmp/threatmap-settings >/dev/null
           # Compare the image's reported patch with the checked-out source,
           # not a literal that must be updated for every development milestone.
-          expected_patch=$(sed -n 's/^const developmentPatch = "\([^"]*\)"$/\1/p' version.go)
+          expected_patch=$(sed -n 's/^const developmentPatch = "\([^"]*\)"$/\1/p' cmd/threatmap/version.go)
           test -n "$expected_patch"
           source_hash=$(awk -F '\t' '$1 == "source_sha256" {print $2}' "$RUNNER_TEMP/threatmap-evidence/build-info.tsv")
           grep -F "<dt>Version</dt><dd><code>$IMAGE_VERSION</code></dd>" /tmp/threatmap-settings >/dev/null
@@ -496,7 +496,7 @@ jobs:
           docker run --rm --network none \
             -e THREATMAP_TEST_LOCATION_DB=/location.db \
             -v /tmp/location.db:/location.db:ro ipfire-threatmap:ci-test \
-            go test -race -tags libloc -run '^TestNativeManagedBootstrap$' -v .
+            go test -race -tags libloc -run '^TestNativeManagedBootstrap$' -v ./cmd/threatmap
 
       - name: Check exact runtime and build source availability (release evidence)
         run: |

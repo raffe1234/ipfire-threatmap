@@ -10,6 +10,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/raffe1234/ipfire-threatmap/web"
 )
 
 // DEMO_MODE retains its 009 meaning. Normal installations enable both sources.
@@ -195,9 +197,9 @@ func applicationRoutes(mux *http.ServeMux, live, demo *store, liveHub, demoHub *
 				http.Redirect(w, r, "/admin/login?next=settings", http.StatusSeeOther)
 				return
 			}
-			html := strings.Replace(string(settingsPage), "<!-- navigation -->", nav, 1)
+			html := strings.Replace(string(web.SettingsPage), "<!-- navigation -->", nav, 1)
 			html = insertInformationSections(html)
-			html = strings.Replace(html, "<!-- demo-controls -->", demoControlsHTML, 1)
+			html = strings.Replace(html, "<!-- demo-controls -->", web.DemoControlsHTML, 1)
 			if !admin.enabled {
 				html = strings.Replace(html, `<form method="post" action="/admin/logout"><button type="submit">Sign out of Admin</button></form>`, `<p role="alert"><strong>Warning:</strong> No Admin password is configured. Settings and shared Demo controls are available to everyone who can reach this instance.</p>`, 1)
 			}
@@ -215,7 +217,7 @@ func applicationRoutes(mux *http.ServeMux, live, demo *store, liveHub, demoHub *
 				source = ""
 			}
 			if (source == "live" && live != nil) || (source == "demo" && demo != nil) {
-				html := strings.Replace(string(situationRoomPage), `data-source="live"`, `data-source="`+source+`"`, 1)
+				html := strings.Replace(string(web.SituationRoomPage), `data-source="live"`, `data-source="`+source+`"`, 1)
 				if source == "demo" {
 					html = strings.Replace(html, "LIVE · Logged traffic", "DEMO · Simulated traffic", 1)
 					html = strings.Replace(html, `id="demo-map-mark" class="demo-mark" hidden`, `id="demo-map-mark" class="demo-mark"`, 1)
@@ -235,9 +237,9 @@ func applicationRoutes(mux *http.ServeMux, live, demo *store, liveHub, demoHub *
 			fmt.Fprint(w, `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>IPFire ThreatMap</title><link rel="stylesheet" href="/assets/theme.css"><script src="/assets/preferences.js"></script><style>body{margin:2rem}a{margin-right:1rem}[aria-current]{font-weight:bold}</style><h1>IPFire ThreatMap</h1>`+nav+`<p>`+message+`</p><p><a href="/source">Source (AGPL-3.0-or-later)</a> · <a href="/credits">Licenses and credits</a></p></html>`)
 			return
 		}
-		html := strings.Replace(string(page), `data-source="live"`, `data-source="`+view+`"`, 1)
+		html := strings.Replace(string(web.DashboardPage), `data-source="live"`, `data-source="`+view+`"`, 1)
 		html = strings.Replace(html, "<!-- navigation -->", nav, 1)
-		html = strings.Replace(html, "<!-- demo-controls -->", demoControlsHTML, 1)
+		html = strings.Replace(html, "<!-- demo-controls -->", web.DemoControlsHTML, 1)
 		html = strings.Replace(html, "<!-- display-settings -->", `<a href="?view=settings#`+view+`">Settings</a>`, 1)
 		html = strings.Replace(html, "<!-- source-switch -->", dashboardSources(view, live != nil, demo != nil), 1)
 		if view == "demo" {

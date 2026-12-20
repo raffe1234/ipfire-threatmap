@@ -11,10 +11,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/raffe1234/ipfire-threatmap/web"
 )
 
 func TestSatelliteAssets(t *testing.T) {
-	manifestBytes, err := satelliteAssets.ReadFile("web/satellite/manifest.json")
+	manifestBytes, err := web.SatelliteAssets.ReadFile("satellite/manifest.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -34,7 +36,7 @@ func TestSatelliteAssets(t *testing.T) {
 	for _, region := range []string{"atlantic", "americas", "asia-pacific"} {
 		for _, layer := range []string{"day", "night", "cloud"} {
 			name := region + "-" + layer + ".webp"
-			data, err := satelliteAssets.ReadFile("web/satellite/" + name)
+			data, err := web.SatelliteAssets.ReadFile("satellite/" + name)
 			if err != nil {
 				t.Fatal(err)
 			}
