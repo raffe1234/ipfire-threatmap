@@ -3,7 +3,7 @@
 ARG GO_BASE_IMAGE=golang:1.26-trixie
 ARG RUNTIME_BASE_IMAGE=debian:trixie-slim
 ARG SOURCE_REVISION=unknown
-ARG IMAGE_VERSION=1.10.0-dev
+ARG IMAGE_VERSION=1.10.1-dev
 FROM ${GO_BASE_IMAGE} AS build
 WORKDIR /src
 # Debian stable currently ships libloc 0.9.18, which has a known lookup bug.

@@ -122,11 +122,52 @@ function apiHeaders(token = '') {
     return { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28',
         'User-Agent': 'IPFire-ThreatMap-release-review', ...(token ? { Authorization: 'Bearer ' + token } : {}) };
 }
-async function api(url, token, request = fetch) {
-    const r = await request(url, { headers: apiHeaders(token), redirect: 'error', signal: AbortSignal.timeout(60000) });
-    assert.equal(r.status, 200, 'GitHub metadata request failed: ' + r.status);
-    assert(!r.headers.get('link')?.includes('rel="next"'), 'Unexpected additional metadata pages');
-    return r.json();
+// Read-only operations can fail when GitHub's API or release CDN briefly
+// disconnects. Retry complete reads (including streams), never a remote write
+// or a failed integrity assertion. Log only known labels/status/error codes,
+// never the signed asset URL, response body, token or fetch error message.
+class TemporaryReadError extends Error {
+    constructor(status) {
+        super('Temporary HTTP ' + status);
+        this.name = 'TemporaryReadError';
+        this.status = status;
+    }
+}
+async function retryableStatus(response, retryMissing = false) {
+    if ([408, 429, 500, 502, 503, 504].includes(response.status) || (retryMissing && response.status === 404)) {
+        try { await response.body?.cancel(); } catch {}
+        throw new TemporaryReadError(response.status);
+    }
+}
+function readFailureKind(error) {
+    if (error instanceof TemporaryReadError) return 'HTTP ' + error.status;
+    const name = ['TypeError', 'TimeoutError', 'AbortError'].includes(error?.name) ? error.name : 'Error';
+    const code = error?.cause?.code || error?.code;
+    return name + (typeof code === 'string' && /^(?:UND_ERR_[A-Z_]+|ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|EPIPE)$/.test(code) ? ' (' + code + ')' : '');
+}
+async function retryRead(label, read, wait = ms => new Promise(resolve => setTimeout(resolve, ms))) {
+    for (let attempt = 1; ; attempt++) {
+        try { return await read(); }
+        catch (error) {
+            if (!(error instanceof TemporaryReadError) && !['TypeError', 'TimeoutError', 'AbortError'].includes(error?.name)) throw error;
+            if (attempt === 4) {
+                console.error(label + ': failed after 4 attempts (' + readFailureKind(error) + ')');
+                throw error;
+            }
+            console.error(label + ': attempt ' + attempt + ' failed (' + readFailureKind(error) + '); retrying read');
+            await wait(1000 * 2 ** attempt);
+        }
+    }
+}
+async function api(url, token, request = fetch, retry = retryRead, retryMissing = false) {
+    // All callers supply fixed GitHub API paths. Log no URL or credentials.
+    return retry('GitHub metadata read', async () => {
+        const r = await request(url, { headers: apiHeaders(token), redirect: 'error', signal: AbortSignal.timeout(60000) });
+        await retryableStatus(r, retryMissing);
+        assert.equal(r.status, 200, 'GitHub metadata request failed: ' + r.status);
+        assert(!r.headers.get('link')?.includes('rel="next"'), 'Unexpected additional metadata pages');
+        return r.json();
+    });
 }
 
 async function checkPackage(release, id, mode, bootstrap, token, request = fetch) {
@@ -147,25 +188,25 @@ async function checkStream(stream, asset) {
     assert.equal(size, asset.size, 'Incorrect size: ' + asset.name);
     assert.equal('sha256:' + hash.digest('hex'), asset.digest, 'Incorrect digest: ' + asset.name);
 }
-async function checkTag(release, request = fetch) {
+async function checkTag(release, request = fetch, retry = retryRead) {
     const tag = release.record.git_tag;
     const base = 'https://api.github.com/repos/' + project;
-    const ref = await api(base + '/git/ref/tags/' + tag, '', request);
+    const ref = await api(base + '/git/ref/tags/' + tag, '', request, retry);
     assert.equal(ref.ref, 'refs/tags/' + tag);
     let obj = ref.object;
     if (obj?.type === 'tag') {
         assert.match(obj.sha, /^[0-9a-f]{40}$/);
-        obj = (await api(base + '/git/tags/' + obj.sha, '', request)).object;
+        obj = (await api(base + '/git/tags/' + obj.sha, '', request, retry)).object;
     }
     assert.equal(obj?.type, 'commit');
     assert.equal(obj.sha, release.record.revision, 'Public source tag has wrong revision');
 }
-async function checkSource(release, request = fetch) {
-    await checkTag(release, request);
+async function checkSource(release, request = fetch, retry = retryRead) {
+    await checkTag(release, request, retry);
     const tag = release.record.git_tag;
     const base = 'https://api.github.com/repos/' + project;
     const releaseBase = 'https://github.com/' + project + '/releases/download/' + tag + '/';
-    const metadata = await api(base + '/releases/tags/' + tag, '', request);
+    const metadata = await api(base + '/releases/tags/' + tag, '', request, retry, true);
     assert(metadata.tag_name === tag && metadata.draft === false && metadata.prerelease === false,
         'Matching public release source offer missing');
     for (const asset of release.assets) {
@@ -174,24 +215,32 @@ async function checkSource(release, request = fetch) {
         const url = releaseBase + asset.name;
         assert.equal(matching[0].browser_download_url, url);
         assert.equal(matching[0].size, asset.size);
-        // No credentials even on redirects. Follow only HTTPS GitHub asset hosts.
-        let target = new URL(url);
-        for (let i = 0; ; i++) {
-            assert(i < 6 && target.protocol === 'https:' && !target.username && !target.password && !target.port &&
-                (target.hostname === 'github.com' || target.hostname.endsWith('.githubusercontent.com')),
-                'Unexpected source-download redirect');
-            const r = await request(target, { redirect: 'manual', signal: AbortSignal.timeout(600000) });
-            if ([301, 302, 303, 307, 308].includes(r.status)) {
-                const location = r.headers.get('location');
-                await r.body?.cancel();
-                assert(location);
-                target = new URL(location, target);
-                continue;
+        // A retry starts at the public URL, obtains a fresh signed redirect,
+        // and hashes the entire asset again. Never retry a size/digest mismatch,
+        // an unsafe redirect, or an authentication/permission failure.
+        console.error('Verifying anonymous source asset: ' + asset.name);
+        await retry('Source asset ' + asset.name, async () => {
+            let target = new URL(url);
+            // No credentials even on redirects. Follow only HTTPS GitHub asset hosts.
+            for (let i = 0; ; i++) {
+                assert(i < 6 && target.protocol === 'https:' && !target.username && !target.password && !target.port &&
+                    (target.hostname === 'github.com' || target.hostname.endsWith('.githubusercontent.com')),
+                    'Unexpected source-download redirect');
+                const r = await request(target, { redirect: 'manual', signal: AbortSignal.timeout(600000) });
+                if ([301, 302, 303, 307, 308].includes(r.status)) {
+                    const location = r.headers.get('location');
+                    await r.body?.cancel();
+                    assert(location);
+                    target = new URL(location, target);
+                    continue;
+                }
+                await retryableStatus(r, true);
+                assert.equal(r.status, 200, 'Anonymous source download failed: ' + asset.name);
+                await checkStream(r.body, asset);
+                break;
             }
-            assert.equal(r.status, 200, 'Anonymous source download failed: ' + asset.name);
-            await checkStream(r.body, asset);
-            break;
-        }
+        });
+        console.error('Verified anonymous source asset: ' + asset.name);
     }
 }
 
@@ -298,4 +347,4 @@ if (require.main === module) {
         process.exitCode = 1;
     });
 }
-module.exports = { releasePlan, exportRelease, checkMetadata, checkVersions, checkPackage, checkTag, checkSource, localRef, withAuth, copyBack, stage };
+module.exports = { releasePlan, exportRelease, checkMetadata, checkVersions, checkPackage, checkTag, checkSource, retryRead, retryableStatus, readFailureKind, localRef, withAuth, copyBack, stage };

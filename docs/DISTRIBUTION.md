@@ -19,7 +19,7 @@ The Dockerfile accepts these build arguments:
 | `GO_BASE_IMAGE` | `golang:1.26-trixie` | Multi-platform index digest |
 | `RUNTIME_BASE_IMAGE` | `debian:trixie-slim` | Multi-platform index digest |
 | `SOURCE_REVISION` | `unknown` | Checked-out full Git commit |
-| `IMAGE_VERSION` | `1.10.0-dev` | Development version or explicit preflight candidate |
+| `IMAGE_VERSION` | `1.10.1-dev` | Development version or explicit preflight candidate |
 
 Do not label a modified or uncommitted source tree with a clean commit hash. The archive is authoritative for the actual project files in a local build. Build arguments containing base references must be exact immutable references for release builds; a tag alone is not a recorded digest.
 
@@ -814,3 +814,8 @@ vulnerability findings or publish a release.
 ### Automated stable release (013b)
 
 A new owner-pushed stable version tag invokes the complete verified delivery pipeline. A separate runner restores the exact sealed delivery from private native carriers and the prepared source-only artifact, publishes the corresponding source release before the public image, and checks anonymous readback. See [RELEASE.md](RELEASE.md) for intent, rehearsal, package access and failure handling. Scanner findings at all severities are advisory; no finding or fix count causes a release failure.
+
+
+#### Transient publication read failures
+
+The automated publisher retries transient read failures up to four attempts with bounded backoff, including interrupted anonymous asset downloads. It rechecks exact source bytes from the public URL before image publication. It does not retry publication writes, accept integrity mismatches or overwrite an existing version. Inspect the logged release phase and asset name if a run still fails. A source-only release with pending container verification is not a completed Docker distribution. Keep the existing tag and publish a new version; do not move a public tag or replace its source assets.

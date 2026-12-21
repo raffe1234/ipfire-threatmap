@@ -1,5 +1,11 @@
 # Changelog
 
+## Patch 017a-fix1 — Release read reliability
+
+- Retry transient GitHub metadata, public source asset and registry availability reads up to four attempts with bounded backoff. Restart interrupted asset downloads from the anonymous public URL and verify all bytes again.
+- Log release phases, asset names and safe error categories, without logging signed URLs or credentials. Integrity and authorization checks still fail closed; publication writes are never automatically repeated.
+- Publish the next version (1.10.1) without moving the incomplete 1.10.0 release tag. The display profile implementation is unchanged.
+
 ## Patch 017a — Persistent display profiles
 
 - Add Settings → Display Profiles to save, replace, delete and share named snapshots of General, Dashboard and Situation Room display preferences, including both Live and Demo settings.

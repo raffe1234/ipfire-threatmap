@@ -167,7 +167,7 @@ test('source delivery preserves matching native libloc build records and base re
     assert.throws(() => preserveBuildRecords(evidence, target, 'amd64'), /ENOENT/);
 });
 
-const { releasePlan, exportRelease, checkMetadata, checkVersions, checkPackage, checkSource,
+const { releasePlan, exportRelease, checkMetadata, checkVersions, checkPackage, checkSource, retryRead,
     localRef, withAuth, stage } = require('../tools/release-publish.cjs');
 
 test('stable export contains only exact approved source, index, release identity and checksums; rejects RC', async t => {
@@ -254,6 +254,53 @@ test('public source check is anonymous and verifies tag, every asset, exact byte
     await checkSource(release, fake({ annotated: true }));
     for (const scenario of [{ wrongRevision: true }, { draft: true }, { missing: true }, { foreign: true }, { corrupt: true }])
         await assert.rejects(checkSource(release, fake(scenario)));
+});
+
+test('public source retries interrupted streams and temporary HTTP failures from the original public URL', async t => {
+    const f = await fixture(t, '1.0.0');
+    const release = await releasePlan(f.dir, f.seal);
+    const prefix = 'https://github.com/raffe1234/ipfire-threatmap/releases/download/v1.0.0/';
+    const assets = release.assets.map(a => ({ name: a.name, size: a.size, browser_download_url: prefix + a.name }));
+    const starts = new Map(), downloads = new Map(), waits = [];
+    let metadataReads = 0;
+    const source = release.assets[0];
+    const request = async (target, options) => {
+        const url = String(target);
+        assert(!options.headers?.Authorization);
+        if (url.includes('/git/ref/tags/')) {
+            return Response.json({ ref: 'refs/tags/v1.0.0', object: { type: 'commit', sha: release.record.revision } });
+        }
+        if (url.includes('/releases/tags/')) {
+            if (++metadataReads === 1) return new Response(null, { status: 404 });
+            return Response.json({ tag_name: 'v1.0.0', draft: false, prerelease: false, assets });
+        }
+        if (url.startsWith(prefix)) {
+            const name = url.slice(prefix.length);
+            starts.set(name, (starts.get(name) || 0) + 1);
+            return new Response(null, { status: 302, headers: { Location: 'https://release-assets.githubusercontent.com/' + name } });
+        }
+        const asset = release.assets.find(a => url.endsWith('/' + a.name));
+        assert(asset);
+        const attempt = (downloads.get(asset.name) || 0) + 1;
+        downloads.set(asset.name, attempt);
+        if (asset === source && attempt === 1) return new Response(null, { status: 503 });
+        if (asset === source && attempt === 2) {
+            // Simulate a connection breaking during download, not just fetch.
+            let started = false;
+            return new Response(new ReadableStream({ pull(controller) {
+                if (!started) { started = true; controller.enqueue(new Uint8Array([0])); }
+                else controller.error(new TypeError('download interrupted'));
+            }}));
+        }
+        const data = asset.bytes || fs.readFileSync(path.join(f.dir, 'source-delivery.tar.gz'));
+        return new Response(data);
+    };
+    await checkSource(release, request, (label, action) => retryRead(label, action, async ms => { waits.push(ms); }));
+    assert.equal(metadataReads, 2);
+    assert.equal(starts.get(source.name), 3);
+    assert.equal(downloads.get(source.name), 3);
+    for (const asset of release.assets.slice(1)) assert.equal(starts.get(asset.name), 1);
+    assert.deepEqual(waits, [2000, 2000, 4000]);
 });
 
 test('registry readback is read-only and refuses a populated destination; auth file is temporary', async t => {

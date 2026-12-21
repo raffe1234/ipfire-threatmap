@@ -10,6 +10,9 @@ const { spawnSync } = require('node:child_process');
 const { stableVersion, reportRows, checkPublicPackage, requireUnusedImage, requireUnused, transfer, restore } =
     require('../tools/automated-publish.cjs');
 
+const { retryRead, readFailureKind } = require('../tools/release-publish.cjs');
+const immediateRetry = (label, read) => retryRead(label, read, async () => {});
+
 const release = { record: { version: '1.0.1', git_tag: 'v1.0.1' },
     plan: { index: { mediaType: 'application/vnd.docker.distribution.manifest.list.v2+json' } } };
 const metadata = { id: 18180889, name: 'ipfire-threatmap', owner: { login: 'raffe1234' },
@@ -75,7 +78,7 @@ test('registry tag absence requires an explicit manifest unknown result', async 
         assert.equal(url, 'https://ghcr.io/v2/raffe1234/ipfire-threatmap/manifests/1.0.1');
         assert.equal(opts.headers.Authorization, 'Bearer anonymous-read');
         return response;
-    });
+    }, immediateRetry);
     await check(missing());
     for (const status of [200, 401, 403, 429, 500]) await assert.rejects(check(new Response(null, { status })));
     await assert.rejects(check(Response.json({ errors: [{ code: 'NAME_UNKNOWN' }] }, { status: 404 })));
@@ -133,4 +136,41 @@ test('restoration refuses changed source-only artifact before creating output', 
     fs.writeFileSync(path.join(dir, 'SHA256SUMS'), Array(4).fill('invalid').join('\n'));
     await assert.rejects(restore(dir, dir, out, '1.0.1', 'a'.repeat(40), '123'), /checksum mismatch/);
     assert(!fs.existsSync(out));
+});
+
+test('read retries are bounded, omit sensitive error messages, and never retry integrity assertions', async () => {
+    let calls = 0;
+    const delays = [];
+    const hidden = new TypeError('https://release-assets.githubusercontent.com/file?secret=hidden',
+        { cause: Object.assign(new Error('private data'), { code: 'UND_ERR_SOCKET' }) });
+    assert.equal(readFailureKind(hidden), 'TypeError (UND_ERR_SOCKET)');
+    assert(!readFailureKind(hidden).includes('secret'));
+    assert.equal(await retryRead('test read', async () => {
+        if (++calls < 3) throw hidden;
+        return 'verified';
+    }, async ms => { delays.push(ms); }), 'verified');
+    assert.equal(calls, 3);
+    assert.deepEqual(delays, [2000, 4000]);
+
+    calls = 0;
+    await assert.rejects(retryRead('broken read', async () => { calls++; throw hidden; }, async () => {}), TypeError);
+    assert.equal(calls, 4);
+
+    calls = 0;
+    await assert.rejects(retryRead('digest check', async () => {
+        calls++;
+        assert.equal('wrong', 'correct', 'Digest mismatch');
+    }, async () => { assert.fail('Integrity error must not retry'); }), /Digest mismatch/);
+    assert.equal(calls, 1);
+});
+
+test('GHCR retries transient read errors, still requires a genuine unused-tag response', async () => {
+    let tokens = 0, manifests = 0;
+    await requireUnusedImage(release, async url => {
+        if (url.includes('/token?')) { tokens++; return Response.json({ token: 'anon' }); }
+        if (++manifests === 1) return new Response(null, { status: 503 });
+        return missing();
+    }, immediateRetry);
+    assert.equal(tokens, 2);
+    assert.equal(manifests, 2);
 });

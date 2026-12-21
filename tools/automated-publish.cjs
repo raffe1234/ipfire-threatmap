@@ -10,7 +10,7 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { verifyBundle, hashFile } = require('./release-bundle.cjs');
 const { verify, readIndexZip, rehearse, checkLoopback, requireEmptyLoopback } = require('./release-delivery.cjs');
-const { releasePlan, exportRelease, checkTag, checkSource, localRef, withAuth, copyBack } = require('./release-publish.cjs');
+const { releasePlan, exportRelease, checkTag, checkSource, retryRead, retryableStatus, readFailureKind, localRef, withAuth, copyBack } = require('./release-publish.cjs');
 
 const project = 'raffe1234/ipfire-threatmap';
 const repository = 'ghcr.io/' + project;
@@ -127,50 +127,62 @@ const headers = token => ({ Accept: 'application/vnd.github+json', 'X-GitHub-Api
     'User-Agent': 'IPFire-ThreatMap-release', Authorization: 'Bearer ' + token });
 const options = token => ({ headers: headers(token), redirect: 'error', signal: AbortSignal.timeout(60000) });
 
-async function checkDestination(token, request = fetch) {
+async function checkDestination(token, request = fetch, retry = retryRead) {
     assert(token && !/\s/.test(token), 'GitHub Actions token required');
-    const metadata = await request('https://api.github.com/user/packages/container/ipfire-threatmap', options(token));
-    assert.equal(metadata.status, 200, 'Cannot inspect final package');
-    checkPublicPackage(await metadata.json());
+    await retry('Final package metadata', async () => {
+        const metadata = await request('https://api.github.com/user/packages/container/ipfire-threatmap', options(token));
+        await retryableStatus(metadata);
+        assert.equal(metadata.status, 200, 'Cannot inspect final package');
+        checkPublicPackage(await metadata.json());
+    });
 }
-async function requireUnused(release, token, request = fetch) {
+async function requireUnused(release, token, request = fetch, retry = retryRead) {
     assert(token && !/\s/.test(token), 'GitHub Actions token required');
-    await checkDestination(token, request);
+    await checkDestination(token, request, retry);
     // Authenticated list includes drafts. Refuse an existing release rather
     // than deleting, replacing, or silently merging assets on retries.
     for (let page = 1; ; page++) {
-        const result = await request('https://api.github.com/repos/' + project + '/releases?per_page=100&page=' + page, options(token));
-        assert.equal(result.status, 200, 'Cannot inspect existing releases');
-        const releases = await result.json();
-        assert(Array.isArray(releases) && releases.length <= 100);
-        assert(!releases.some(row => row.tag_name === release.record.git_tag), 'GitHub Release already exists (possibly a draft)');
-        if (!result.headers.get('link')?.includes('rel="next"')) break;
+        const more = await retry('Existing release metadata', async () => {
+            const result = await request('https://api.github.com/repos/' + project + '/releases?per_page=100&page=' + page, options(token));
+            await retryableStatus(result);
+            assert.equal(result.status, 200, 'Cannot inspect existing releases');
+            const releases = await result.json();
+            assert(Array.isArray(releases) && releases.length <= 100);
+            assert(!releases.some(row => row.tag_name === release.record.git_tag), 'GitHub Release already exists (possibly a draft)');
+            return result.headers.get('link')?.includes('rel="next"');
+        });
+        if (!more) break;
         assert(page < 10000, 'Too many release pages to verify');
     }
     // Query the actual public registry, not a stale package list. A failed
     // authentication/network request is not evidence of an unused image tag.
-    await requireUnusedImage(release, request);
+    await requireUnusedImage(release, request, retry);
 }
 
-async function requireUnusedImage(release, request = fetch) {
-    const auth = await request('https://ghcr.io/token?service=ghcr.io&scope=repository:raffe1234/ipfire-threatmap:pull',
-        { redirect: 'error', signal: AbortSignal.timeout(60000) });
-    assert.equal(auth.status, 200, 'Cannot obtain anonymous registry read access');
-    const bearer = (await auth.json()).token;
-    assert(typeof bearer === 'string' && bearer && !/\s/.test(bearer));
-    const response = await request('https://ghcr.io/v2/' + project + '/manifests/' + release.record.version, {
-        headers: { Authorization: 'Bearer ' + bearer, Accept: [release.plan.index.mediaType,
-            'application/vnd.oci.image.index.v1+json', 'application/vnd.oci.image.manifest.v1+json',
-            'application/vnd.docker.distribution.manifest.v2+json'].join(', ') },
-        redirect: 'error', signal: AbortSignal.timeout(60000),
+async function requireUnusedImage(release, request = fetch, retry = retryRead) {
+    await retry('GHCR image tag availability', async () => {
+        const auth = await request('https://ghcr.io/token?service=ghcr.io&scope=repository:raffe1234/ipfire-threatmap:pull',
+            { redirect: 'error', signal: AbortSignal.timeout(60000) });
+        await retryableStatus(auth);
+        assert.equal(auth.status, 200, 'Cannot obtain anonymous registry read access');
+        const bearer = (await auth.json()).token;
+        assert(typeof bearer === 'string' && bearer && !/\s/.test(bearer));
+        const response = await request('https://ghcr.io/v2/' + project + '/manifests/' + release.record.version, {
+            headers: { Authorization: 'Bearer ' + bearer, Accept: [release.plan.index.mediaType,
+                'application/vnd.oci.image.index.v1+json', 'application/vnd.oci.image.manifest.v1+json',
+                'application/vnd.docker.distribution.manifest.v2+json'].join(', ') },
+            redirect: 'error', signal: AbortSignal.timeout(60000),
+        });
+        // A 404 is expected here, but it must explicitly say MANIFEST_UNKNOWN.
+        await retryableStatus(response);
+        if (response.status !== 404) {
+            await response.body?.cancel();
+            assert.equal(response.status, 404, 'Image version already exists or could not be verified as absent');
+        }
+        const body = await response.json();
+        assert(Array.isArray(body.errors) && body.errors.some(e => e.code === 'MANIFEST_UNKNOWN'),
+            'Registry did not confirm an unused image version');
     });
-    if (response.status !== 404) {
-        await response.body?.cancel();
-        assert.equal(response.status, 404, 'Image version already exists or could not be verified as absent');
-    }
-    const body = await response.json();
-    assert(Array.isArray(body.errors) && body.errors.some(e => e.code === 'MANIFEST_UNKNOWN'),
-        'Registry did not confirm an unused image version');
 }
 
 function gh(args) {
@@ -208,21 +220,29 @@ const operations = { requireUnused, checkTag, publishSource, checkSource, requir
         gh(['release', 'edit', release.record.git_tag, '--notes', complete, '--latest']) };
 
 async function transfer(release, out, from, back, pending, complete, publish, token, ops = operations) {
-    // A rehearsal covers the same digest-preserving transfer locally, without
-    // GitHub Release calls or writes to the final registry.
-    await ops.requireUnused(release, token);
+    // Report the exact phase even when the underlying error contains only
+    // a generic TypeError. Do not retry publication or remote writes.
+    const step = async (label, operation) => {
+        console.error('Release phase: ' + label);
+        try { return await operation(); }
+        catch (error) {
+            console.error('Release phase failed: ' + label + ' (' + readFailureKind(error) + ')');
+            throw error;
+        }
+    };
+    await step('check unused release and image version', () => ops.requireUnused(release, token));
     if (!publish) {
-        await ops.rehearseTransfer(release, from, back);
+        await step('local registry rehearsal', () => ops.rehearseTransfer(release, from, back));
         return 'rehearsal-verified-no-publication';
     }
-    await ops.checkTag(release);
-    await ops.publishSource(release, out, pending);
-    await ops.checkSource(release);
+    await step('verify source tag', () => ops.checkTag(release));
+    await step('publish source release', () => ops.publishSource(release, out, pending));
+    await step('verify public source assets', () => ops.checkSource(release));
     // Recheck the version immediately before registry write; no replacement.
-    await ops.requireUnusedImage(release);
-    await ops.copyPublicImage(release, from, token);
-    await ops.verifyPublicImage(release, back);
-    await ops.finish(release, complete);
+    await step('recheck unused image version', () => ops.requireUnusedImage(release));
+    await step('publish exact image', () => ops.copyPublicImage(release, from, token));
+    await step('verify public image readback', () => ops.verifyPublicImage(release, back));
+    await step('finalize release notes', () => ops.finish(release, complete));
     return 'public-source-and-image-verified';
 }
 
