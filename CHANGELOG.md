@@ -1,5 +1,11 @@
 # Changelog
 
+## Patch 016c — Add Christmas Skin
+
+- Add an optional Christmas Skin with original evergreen boughs, hanging gold stars, small gold beads and a warm peripheral glow, independently of Feel and source. No music, flashing lights or automatic seasonal switching.
+- Reuse the bounded snowfall texture, aspect sizing, header slot and motion lifecycle from Winter. Add a source-local Snowfall on/off preference for both snowy Skins, defaulting to on; omit the snow layer entirely when disabled. Aurora and None are unaffected.
+- Report development patch 016c and default version 1.6.0-dev.
+
 ## Patch 016b — Add Winter Skin
 
 - Add an optional Winter Skin with frost crystals, icy peripheral glow and sparse snowfall in the Situation Room header, independently of Feel and source. No holiday-specific symbols or automatic seasonal switching.

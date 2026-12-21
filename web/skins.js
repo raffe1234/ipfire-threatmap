@@ -82,7 +82,59 @@
     if(layer===0)winterFrost(ctx,w,h);
     else snowfall(ctx,w,h);
   }
-  function winterSize(header,layer){
+  function pineSprig(ctx,x,y,length,angle,needle){
+    const dx=Math.cos(angle),dy=Math.sin(angle);
+    // Warm stem and tapering evergreen needles, painted as two paths.
+    ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+length*dx,y+length*dy);
+    ctx.strokeStyle='rgba(198,166,100,.88)';ctx.lineWidth=.85;ctx.stroke();
+    ctx.beginPath();
+    for(let i=1;i<=16;i++){
+      const t=i/17,bx=x+length*t*dx,by=y+length*t*dy;
+      for(const side of [-1,1]){
+        const a=angle+side*.98,r=needle*(1-.65*t);
+        ctx.moveTo(bx,by);ctx.lineTo(bx+r*Math.cos(a),by+r*Math.sin(a));
+      }
+    }
+    ctx.strokeStyle='rgba(90,183,120,.95)';ctx.lineWidth=.9;ctx.stroke();
+  }
+  function hangingStar(ctx,x,y,r){
+    ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,y-r);
+    ctx.strokeStyle='rgba(222,181,96,.72)';ctx.lineWidth=.6;ctx.stroke();
+    ctx.beginPath();
+    for(let i=0;i<10;i++){
+      const a=i*Math.PI/5-Math.PI/2,d=i%2===0?r:r*.44;
+      const px=x+d*Math.cos(a),py=y+d*Math.sin(a);
+      if(i===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);
+    }
+    ctx.closePath();ctx.fillStyle='rgba(255,215,132,.95)';ctx.fill();
+  }
+  function christmasGarland(ctx,w,h){
+    const random=seededRandom(2412);
+    // Evergreen boughs and fine hanging stars are decorative, not indicators.
+    // Leave the central part of the header quiet for the actual wallboard text.
+    for(const side of [0,1])for(let n=0;n<5;n++){
+      const angle=.08+n*.17;
+      const x=side?w-2:2,y=h*(.02+n*.033);
+      const length=Math.min(w*.17,h*(3.6-n*.43));
+      pineSprig(ctx,x,y,length,side?Math.PI-angle:angle,h*(.18+random()*.045));
+    }
+    for(let n=0;n<7;n++){
+      const x=w*(.14+n*.12)+(random()-.5)*12;
+      const r=h*(.085+random()*.045),y=h*(.23+random()*.19);
+      hangingStar(ctx,x,y,r);
+    }
+    // A restrained line of small gold beads; no flashing or additional animation.
+    for(let n=0;n<18;n++){
+      const x=w*(n+.5)/18,y=h*(.05+random()*.055);
+      ctx.beginPath();ctx.arc(x,y,.6+random()*.55,0,Math.PI*2);
+      ctx.fillStyle='rgba(255,223,151,.84)';ctx.fill();
+    }
+  }
+  function christmas(ctx,layer,w,h){
+    if(layer===0)christmasGarland(ctx,w,h);
+    else snowfall(ctx,w,h,2412);
+  }
+  function snowySize(header,layer){
     // Match the header aspect once to keep the flakes circular on wide TVs.
     // The total height is capped at 192: no larger than an Aurora texture.
     const ratio=header.clientWidth>0&&header.clientHeight>0?header.clientHeight/header.clientWidth:64/width;
@@ -91,7 +143,7 @@
   }
   // Shared slot, lifecycle and resource limits; individual skins only supply
   // their painter, optional texture sizing, decorative CSS and motion.
-  const painters=new Map([['aurora',{paint:aurora}],['winter',{paint:winter,size:winterSize}]]);
+  const painters=new Map([['aurora',{paint:aurora}],['winter',{paint:winter,size:snowySize}],['christmas',{paint:christmas,size:snowySize}]]);
   function startSkin(win,doc,prefs){
     const root=doc.documentElement;
     if(root.dataset.view!=='situationroom')return;
@@ -103,12 +155,15 @@
     const header=doc.querySelector('.wall-header');
     if(!header)return;
     const intensity=Number(prefs.read(room,'skinIntensity','60'));
+    const snowy=prefs.skinHasSnow(skin),snowOn=prefs.read(room,'skinSnow','true')==='true';
+    if(snowy)root.dataset.skinSnow=snowOn?'on':'off';
     root.style.setProperty('--skin-intensity',String(intensity/100));
     root.dataset.skin=skin;
     const slot=doc.createElement('div');
     slot.className='skin-header-art';slot.setAttribute('aria-hidden','true');
     // Canvas 2D may be unavailable; the decorative CSS glow remains usable.
     for(let layer=0;layer<2;layer++){
+      if(layer===1&&snowy&&!snowOn)continue;
       const canvas=doc.createElement('canvas');
       [canvas.width,canvas.height]=artwork.size?artwork.size(header,layer):[width,height];
       canvas.setAttribute('data-skin-layer',String(layer));
@@ -118,7 +173,7 @@
       }catch{ /* Decoration must not prevent a usable wallboard. */ }
     }
     header.prepend(slot);
-    const moving=prefs.read(room,'skinMotion','slow')==='slow';
+    const moving=(!snowy||snowOn)&&prefs.read(room,'skinMotion','slow')==='slow';
     const motion=win.matchMedia('(prefers-reduced-motion: reduce)');
     const contrast=win.matchMedia('(forced-colors: active)');
     let away=false;
@@ -133,6 +188,6 @@
     }
     update();
   }
-  if(typeof module!=='undefined'&&module.exports){module.exports={startSkin,aurora,winter,winterSize,snowfall};return;}
+  if(typeof module!=='undefined'&&module.exports){module.exports={startSkin,aurora,winter,christmas,snowySize,snowfall};return;}
   startSkin(window,document,window.threatMapPreferences());
 })();

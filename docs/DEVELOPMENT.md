@@ -768,3 +768,22 @@ remains visible if Canvas 2D is unavailable. At resize, the artwork scales
 with the header; a reload recreates aspect-matched textures. Use the existing
 static and slow-motion control, pause rules and local source preferences.
 No new server configuration or dependencies are required.
+
+### 016c — Christmas
+
+Christmas uses the shared Skin registry, snowy texture sizing and the same
+vertical tiling and motion lifecycle as Winter. Its static header layer
+contains deterministic hand-drawn evergreen sprigs, seven hanging stars
+and a small row of gold beads; the CSS perimeter supplies warm accents.
+It introduces no new assets, animation loop, third texture or event
+overlap. The original maximum opacity and texture limits remain unchanged.
+
+The preference catalogue exposes which Skins support snow. The room-local
+`skinSnow` preference is validated as a boolean string, defaults to true
+and resets with the other Situation Room preferences. The Snowfall row is
+only shown for Winter and Christmas, and motion is disabled in Settings
+when snowfall is off. At initialization a disabled snow layer is not
+allocated or painted. Each source shares this preference between the two
+snowy Skins, independently of the other source. Static mode instead
+preserves the snow texture without animation. None and Aurora remain
+unchanged, as do the map and all individual Feels.

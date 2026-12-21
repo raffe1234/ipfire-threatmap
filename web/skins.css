@@ -49,13 +49,23 @@
     radial-gradient(ellipse at 50% 100%,#7db8db2c,transparent 55%);
   --skin-header-glow:linear-gradient(100deg,#47677e 0%,#263d55 18%,#132639 45%,#132639 55%,#263d55 82%,#47677e 100%);
 }
-[data-skin=winter] .skin-header-art canvas{left:0;width:100%}
-[data-skin=winter] .skin-header-art canvas[data-skin-layer="1"]{
+/* Christmas: warm evergreen, muted gold ornament and an optional shared snow layer. */
+:root[data-skin=christmas]{
+  --skin-perimeter:
+    linear-gradient(90deg,transparent,#e7bd6760 24%,#f1d39166 50%,#e7bd6760 76%,transparent) top/100% 2px no-repeat,
+    linear-gradient(90deg,#c59b4e40,transparent 35%,transparent 65%,#c59b4e40) bottom/100% 2px no-repeat,
+    radial-gradient(ellipse at 2% 0%,#326a4355,transparent 46%),
+    radial-gradient(ellipse at 98% 0%,#b8954644,transparent 46%),
+    radial-gradient(ellipse at 50% 100%,#6e803c26,transparent 53%);
+  --skin-header-glow:linear-gradient(100deg,#4c5a2c 0%,#243d28 19%,#1b2b25 43%,#282a22 59%,#333e28 82%,#5c492a 100%);
+}
+[data-skin-snow] .skin-header-art canvas{left:0;width:100%}
+[data-skin-snow] .skin-header-art canvas[data-skin-layer="1"]{
   top:-100%;height:200%;
-  animation:skin-winter-snowfall 28s linear infinite;
+  animation:skin-snowfall 28s linear infinite;
   animation-play-state:paused;
 }
-@keyframes skin-winter-snowfall{from{transform:translateY(0)}to{transform:translateY(50%)}}
+@keyframes skin-snowfall{from{transform:translateY(0)}to{transform:translateY(50%)}}
 [data-skin-motion=slow] .skin-header-art canvas{animation-play-state:running!important}
 @keyframes skin-aurora-drift{from{transform:translateX(-4%)}to{transform:translateX(4%)}}
 @keyframes skin-aurora-drift-back{from{transform:translateX(4%)}to{transform:translateX(-4%)}}
