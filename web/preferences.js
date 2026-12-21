@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   const themes=['dark','light','system'], rows=['1','3','5','10','25','50','100'], periods=['1h','24h','7d','30d'], statisticsIntervals=['15','30','60','300','900','2700','7200','21600','43200','86400'];
-  const skinChoices=[['none','None (default)'],['aurora','Aurora']], skinIntensities=['20','40','60','80','100'];
+  const skinChoices=[['none','None (default)'],['aurora','Aurora'],['winter','Winter']], skinIntensities=['20','40','60','80','100'];
   const validWallboardLabel=value=>typeof value==='string'&&value.length<=10&&value===value.trim()&&/^[\p{L}\p{N}][\p{L}\p{M}\p{N} ._-]*$/u.test(value);
   // Retain the 009/010 keys as the compatibility schema. New keys are versioned.
   function preferences(storage, countries) {

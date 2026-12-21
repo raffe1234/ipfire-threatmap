@@ -107,6 +107,8 @@ test('Settings renders controls, saves per source and does not open event stream
  intensity.children[1].value='100';intensity.children[1].handlers.change();skinMotion.children[1].value='still';skinMotion.children[1].handlers.change();
  assert.equal(p.read('room-live','skin','none'),'aurora');assert.equal(p.read('room-live','skinIntensity','60'),'100');assert.equal(p.read('room-live','skinMotion','slow'),'still');
  assert.equal(p.read('room-demo','skin','none'),'none');assert.equal(p.read('room-live','feel','command-center'),'security-operations');
+ assert.ok(skin.children[1].children.some(option=>option.value==='winter'&&option.textContent==='Winter'));
+ skin.children[1].value='winter';skin.children[1].handlers.change();assert.equal(p.read('room-live','skin','none'),'winter');assert.equal(p.read('room-demo','skin','none'),'none');assert.equal(intensity.children[1].value,'100');
  assert.equal(el('room-live-preferences').children.length,12);el('reset-room-live').handlers.click();assert.equal(skin.children[1].value,'none');assert.equal(intensity.children[1].value,'60');assert.equal(intensity.children[1].disabled,true);assert.equal(skinMotion.children[1].value,'slow');assert.equal(thermal.children[1].value,'300');assert.equal(marker.children[1].value,'15');assert.equal(solar.children[1].value,'shade');assert.equal(feel.children[1].value,'command-center');
  const shift=el('pixel-shift'),dim=el('idle-dimming'),strength=el('dimming-strength');assert.equal(shift.value,'0');assert.equal(dim.value,'0');assert.equal(strength.value,'30');
  shift.value='5';shift.handlers.change();dim.value='15';dim.handlers.change();strength.value='100';strength.handlers.change();

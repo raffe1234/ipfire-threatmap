@@ -1,5 +1,12 @@
 # Changelog
 
+## Patch 016b — Add Winter Skin
+
+- Add an optional Winter Skin with frost crystals, icy peripheral glow and sparse snowfall in the Situation Room header, independently of Feel and source. No holiday-specific symbols or automatic seasonal switching.
+- Reuse the shared Skin preferences, motion lifecycle and bounded artwork slot. Draw a deterministic, seamless snow texture once for use by Winter and future Skins; retain static mode and reduced-motion support.
+- Identify art layers explicitly so a missing canvas cannot change the role of another layer. No new runtime dependencies, requests, timers or event/map overlays.
+- Report development patch 016b and default version 1.5.0-dev.
+
 ## Patch 016a — Add reusable Situation Room Skins and Aurora
 
 - Add optional local Skin, intensity and motion preferences independently of Feel, with None as the default and separate Live/Demo choices.

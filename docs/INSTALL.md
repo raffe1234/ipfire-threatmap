@@ -237,7 +237,7 @@ completed-minutes activity are also available under `/api/live/1/` through
 `/api/live/10/` for configured slots (0 means combined). Demo remains
 separate. See [history](HISTORY.md#schema-v8-015b) for the schema upgrade.
 
-Optional decorative Skins (1.4.0+) are configured in **Settings → Situation Room**. Select Aurora or None, intensity and motion. These are local browser preferences, require no server environment variables, and do not change the selected source. Reload open views to apply them.
+Optional decorative Skins (1.4.0+) are configured in **Settings → Situation Room**. Select None (default), Aurora or Winter (1.5.0+), intensity and motion. These are local browser preferences, require no server environment variables, and do not change the selected source. Reload open views to apply them.
 
 ### Access
 

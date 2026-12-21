@@ -30,17 +30,76 @@
       ctx.closePath();ctx.fill();
     }
   }
-  // Add future artwork painters here. All share the same bounded header slot
-  // and lifecycle. CSS owns the ambient colours and optional layer motion.
-  const painters=new Map([['aurora',aurora]]);
+  // Deterministic decorative textures, independent of event-data randomness.
+  function seededRandom(seed){
+    let state=seed>>>0;
+    return ()=>{state=(Math.imul(1664525,state)+1013904223)>>>0;return state/4294967296;};
+  }
+  function iceCrystal(ctx,x,y,radius,phase){
+    // Sixfold ice crystals, with two short branch pairs on each arm.
+    ctx.beginPath();
+    for(let arm=0;arm<6;arm++){
+      const a=phase+arm*Math.PI/3, dx=Math.cos(a),dy=Math.sin(a);
+      ctx.moveTo(x,y);ctx.lineTo(x+radius*dx,y+radius*dy);
+      for(const t of [.43,.71])for(const side of [-1,1]){
+        const bx=x+radius*t*dx,by=y+radius*t*dy,angle=a+side*Math.PI/3;
+        ctx.moveTo(bx,by);ctx.lineTo(bx+radius*.24*Math.cos(angle),by+radius*.24*Math.sin(angle));
+      }
+    }
+    ctx.stroke();
+  }
+  function winterFrost(ctx,w,h){
+    const random=seededRandom(216);
+    // Frost grows inward from the two edges. The centre remains quiet for text.
+    for(const side of [0,1])for(let n=0;n<12;n++){
+      const x=5+n*n*1.1+random()*11, y=n%2===0?0:h;
+      const r=h*(.22+random()*.32)*(1-n/18);
+      ctx.lineWidth=.55+random()*.4;
+      ctx.strokeStyle=n%3===0?'rgba(234,250,255,.92)':'rgba(164,217,241,.72)';
+      iceCrystal(ctx,side?w-x:x,y,r,random()*Math.PI/3);
+    }
+    // A few fine frost crystals on the long edges, without covering the centre.
+    for(let n=0;n<14;n++){
+      const x=(n+.5)*w/14+(random()-.5)*18;
+      ctx.lineWidth=.55;ctx.strokeStyle='rgba(190,229,248,.58)';
+      iceCrystal(ctx,x,n%2===0?0:h,h*(.12+random()*.12),random()*Math.PI/3);
+    }
+  }
+  function snowfall(ctx,w,h,seed=217){
+    // Two identical vertical tiles. The CSS translation of exactly one tile
+    // loops seamlessly, with no particle elements, redraws or JS timers.
+    const tile=h/2, random=seededRandom(seed),count=42;
+    for(let i=0;i<count;i++){
+      const x=random()*w,y=random()*tile,r=.48+random()*1.04;
+      const alpha=.42+random()*.54;
+      ctx.fillStyle=`rgba(232,249,255,${alpha})`;
+      for(const offset of [-tile,0,tile,tile*2]){
+        ctx.beginPath();ctx.arc(x,y+offset,r,0,Math.PI*2);ctx.fill();
+      }
+    }
+  }
+  function winter(ctx,layer,w,h){
+    if(layer===0)winterFrost(ctx,w,h);
+    else snowfall(ctx,w,h);
+  }
+  function winterSize(header,layer){
+    // Match the header aspect once to keep the flakes circular on wide TVs.
+    // The total height is capped at 192: no larger than an Aurora texture.
+    const ratio=header.clientWidth>0&&header.clientHeight>0?header.clientHeight/header.clientWidth:64/width;
+    const tile=Math.max(24,Math.min(96,Math.round(width*ratio)));
+    return [width,tile*(layer===0?1:2)];
+  }
+  // Shared slot, lifecycle and resource limits; individual skins only supply
+  // their painter, optional texture sizing, decorative CSS and motion.
+  const painters=new Map([['aurora',{paint:aurora}],['winter',{paint:winter,size:winterSize}]]);
   function startSkin(win,doc,prefs){
     const root=doc.documentElement;
     if(root.dataset.view!=='situationroom')return;
     const room='room-'+root.dataset.source;
     if(!['room-live','room-demo'].includes(room))return;
     const skin=prefs.read(room,'skin','none');
-    const paint=painters.get(skin);
-    if(!paint)return; // None does not allocate layers or register listeners.
+    const artwork=painters.get(skin);
+    if(!artwork)return; // None does not allocate layers or register listeners.
     const header=doc.querySelector('.wall-header');
     if(!header)return;
     const intensity=Number(prefs.read(room,'skinIntensity','60'));
@@ -50,10 +109,12 @@
     slot.className='skin-header-art';slot.setAttribute('aria-hidden','true');
     // Canvas 2D may be unavailable; the decorative CSS glow remains usable.
     for(let layer=0;layer<2;layer++){
-      const canvas=doc.createElement('canvas');canvas.width=width;canvas.height=height;
+      const canvas=doc.createElement('canvas');
+      [canvas.width,canvas.height]=artwork.size?artwork.size(header,layer):[width,height];
+      canvas.setAttribute('data-skin-layer',String(layer));
       try{
         const ctx=canvas.getContext('2d');
-        if(ctx){paint(ctx,layer);slot.append(canvas);}
+        if(ctx){artwork.paint(ctx,layer,canvas.width,canvas.height);slot.append(canvas);}
       }catch{ /* Decoration must not prevent a usable wallboard. */ }
     }
     header.prepend(slot);
@@ -72,6 +133,6 @@
     }
     update();
   }
-  if(typeof module!=='undefined'&&module.exports){module.exports={startSkin,aurora};return;}
+  if(typeof module!=='undefined'&&module.exports){module.exports={startSkin,aurora,winter,winterSize,snowfall};return;}
   startSkin(window,document,window.threatMapPreferences());
 })();

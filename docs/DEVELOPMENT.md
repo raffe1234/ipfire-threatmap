@@ -746,3 +746,25 @@ Test all three Feels, Live and Demo, None, maximum intensity, reduced motion,
 static/slow controls, fullscreen, dimming and mobile/TV layouts. Verify no
 skin nodes on None, no per-frame drawing, and no new API traffic. Check client
 GPU/CPU separately from NAS usage. Do not claim compatibility with unbuilt Feels.
+
+### 016b — Winter
+
+Winter demonstrates reuse of the Skin catalogue, shared slot and motion
+lifecycle without changing individual Feels. The static ice crystals and
+slow snowfall are two separate Canvas 2D layers. The painter derives the
+texture aspect once from the header and clamps the tile height to 24–96
+pixels. Both textures are 960 pixels wide; the snow texture contains two
+identical vertical tiles and translates down by one tile every 28 seconds.
+Neither texture exceeds the existing Aurora 960×192 allocation limit.
+The snowfall helper is deterministic and reusable (for example for the
+future Christmas Skin), with a fixed 42 flakes per tile, no DOM particles,
+no per-frame painting or timer, and no data-driven randomness. The header
+clips the snow and the original Skin safety ceilings remain unchanged.
+
+The shared renderer now accepts an optional painter-specific size function
+and marks each canvas with its logical layer index. Keep this explicit
+identity even if an individual canvas fails. The CSS-only ambient fallback
+remains visible if Canvas 2D is unavailable. At resize, the artwork scales
+with the header; a reload recreates aspect-matched textures. Use the existing
+static and slow-motion control, pause rules and local source preferences.
+No new server configuration or dependencies are required.
