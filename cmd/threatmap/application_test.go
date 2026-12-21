@@ -50,7 +50,7 @@ func TestApplicationRouteIsolation(t *testing.T) {
 	live.addTest(testDrop, "red0")
 	mux := http.NewServeMux()
 	admin, cookie := testAdmin(t)
-	applicationRoutes(mux, live, demo, newStreamHub(live, time.Second), newStreamHub(demo, time.Second), admin)
+	applicationRoutes(mux, live, demo, newStreamHub(live, time.Second), newStreamHub(demo, time.Second), admin, nil)
 	get := func(path string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
 		r := httptest.NewRequest("GET", path, nil)
@@ -137,7 +137,7 @@ func TestApplicationDisabledSources(t *testing.T) {
 			lh = newStreamHub(live, time.Second)
 		}
 		mux := http.NewServeMux()
-		applicationRoutes(mux, live, demo, lh, dh, unprotectedAdmin(t))
+		applicationRoutes(mux, live, demo, lh, dh, unprotectedAdmin(t), nil)
 		for _, p := range []string{"events", "stream", "history?period=1h", "statistics?period=1h"} {
 			w := httptest.NewRecorder()
 			mux.ServeHTTP(w, httptest.NewRequest("GET", "/api/"+disabled+"/"+p, nil))
@@ -158,7 +158,7 @@ func TestApplicationSharedStreamBudget(t *testing.T) {
 	live, demo := &store{}, newDemoStore()
 	lh, dh := newStreamHub(live, time.Second), newStreamHub(demo, time.Second)
 	mux := http.NewServeMux()
-	applicationRoutes(mux, live, demo, lh, dh, unprotectedAdmin(t))
+	applicationRoutes(mux, live, demo, lh, dh, unprotectedAdmin(t), nil)
 	server := httptest.NewServer(mux)
 	defer server.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -207,7 +207,7 @@ func TestSituationRoomSources(t *testing.T) {
 		demo.demo.Paused = !only
 		initiallyPaused := demo.snapshot().Demo.Paused
 		mux := http.NewServeMux()
-		applicationRoutes(mux, live, demo, lh, newStreamHub(demo, time.Second), unprotectedAdmin(t))
+		applicationRoutes(mux, live, demo, lh, newStreamHub(demo, time.Second), unprotectedAdmin(t), nil)
 		for _, tc := range []struct {
 			query, source string
 			code          int
@@ -243,7 +243,7 @@ func TestSituationRoomSources(t *testing.T) {
 func TestSituationRoomLiveOnly(t *testing.T) {
 	live := &store{}
 	mux := http.NewServeMux()
-	applicationRoutes(mux, live, nil, newStreamHub(live, time.Second), nil, unprotectedAdmin(t))
+	applicationRoutes(mux, live, nil, newStreamHub(live, time.Second), nil, unprotectedAdmin(t), nil)
 	w := httptest.NewRecorder()
 	mux.ServeHTTP(w, httptest.NewRequest("GET", "/?view=situationroom&source=demo", nil))
 	if !strings.Contains(w.Body.String(), "Source unavailable") || strings.Contains(w.Body.String(), "/assets/live.js") {
@@ -276,7 +276,7 @@ func TestEventResponseBudget(t *testing.T) {
 		}
 		mux := http.NewServeMux()
 		admin, _ := testAdmin(t)
-		applicationRoutes(mux, live, demo, nil, nil, admin)
+		applicationRoutes(mux, live, demo, nil, nil, admin, nil)
 		path := "/api/" + source + "/events"
 		entered := make(chan struct{}, maxEventResponses)
 		release := make(chan struct{})
@@ -328,7 +328,7 @@ func TestReportQueryValidation(t *testing.T) {
 	s.activity, _ = newActivity(time.Now(), nil, "live")
 	mux := http.NewServeMux()
 	admin, _ := testAdmin(t)
-	applicationRoutes(mux, s, nil, nil, nil, admin)
+	applicationRoutes(mux, s, nil, nil, nil, admin, nil)
 	for _, name := range []string{"activity", "history", "statistics"} {
 		for query, want := range map[string]int{"period=1h": 200, "period=24h": 200, "period=7d": 200, "period=30d": 200, "": 400, "period=": 400, "period=1h&period=7d": 400, "period=1h&%70eriod=1h": 400, "period=1h&other=%ZZ": 400, "period=1h;": 400} {
 			if name == "activity" && query == "period=30d" {
@@ -379,7 +379,7 @@ func TestDashboardNavigation(t *testing.T) {
 				live = nil
 			}
 			mux := http.NewServeMux()
-			applicationRoutes(mux, live, demo, nil, nil, unprotectedAdmin(t))
+			applicationRoutes(mux, live, demo, nil, nil, unprotectedAdmin(t), nil)
 			request := httptest.NewRequest("GET", tc.path, nil)
 			if tc.cookie != "" {
 				request.AddCookie(&http.Cookie{Name: displaySourceCookie, Value: tc.cookie})
@@ -424,7 +424,7 @@ func TestSettingsSourceOptionsAndRoomScope(t *testing.T) {
 	live.initFirewallViews()
 	demo := newDemoStore()
 	mux := http.NewServeMux()
-	applicationRoutes(mux, live, demo, nil, nil, unprotectedAdmin(t))
+	applicationRoutes(mux, live, demo, nil, nil, unprotectedAdmin(t), nil)
 	get := func(path, cookie string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest("GET", path, nil)
 		r.AddCookie(&http.Cookie{Name: displaySourceCookie, Value: cookie})
@@ -456,7 +456,7 @@ func TestSettingsSourceOptionsAndRoomScope(t *testing.T) {
 
 func TestDashboardPathShortcuts(t *testing.T) {
 	mux := http.NewServeMux()
-	applicationRoutes(mux, &store{}, newDemoStore(), nil, nil, unprotectedAdmin(t))
+	applicationRoutes(mux, &store{}, newDemoStore(), nil, nil, unprotectedAdmin(t), nil)
 	for _, source := range []string{"live", "demo"} {
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, httptest.NewRequest("GET", "/view="+source, nil))
@@ -470,7 +470,7 @@ func TestCreditsPublicAndLinked(t *testing.T) {
 	live, demo := &store{}, newDemoStore()
 	admin := configuredAdmin(t)
 	mux := http.NewServeMux()
-	applicationRoutes(mux, live, demo, nil, nil, admin)
+	applicationRoutes(mux, live, demo, nil, nil, admin, nil)
 	get := func(path string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, httptest.NewRequest("GET", "http://example.test"+path, nil))
@@ -502,7 +502,7 @@ func TestCreditsPublicAndLinked(t *testing.T) {
 		t.Fatalf("POST credits: %d", w.Code)
 	}
 	public := http.NewServeMux()
-	applicationRoutes(public, live, demo, nil, nil, unprotectedAdmin(t))
+	applicationRoutes(public, live, demo, nil, nil, unprotectedAdmin(t), nil)
 	w = httptest.NewRecorder()
 	public.ServeHTTP(w, httptest.NewRequest("GET", "/?view=settings", nil))
 	if !strings.Contains(w.Body.String(), `href="/credits"`) || !strings.Contains(w.Body.String(), `id="wallboard-label" type="text" maxlength="10"`) {
@@ -514,7 +514,7 @@ func TestPublicInformationSharesSettingsContent(t *testing.T) {
 	live, demo := &store{}, newDemoStore()
 	admin, cookie := testAdmin(t)
 	mux := http.NewServeMux()
-	applicationRoutes(mux, live, demo, nil, nil, admin)
+	applicationRoutes(mux, live, demo, nil, nil, admin, nil)
 	request := func(method, path string, signedIn bool) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, "http://example.test"+path, nil)
 		if signedIn {

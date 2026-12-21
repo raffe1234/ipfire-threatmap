@@ -77,6 +77,9 @@ var PreferencesScript []byte
 //go:embed screen-protection.js
 var ScreenProtectionScript []byte
 
+//go:embed display-profiles.js
+var DisplayProfilesScript []byte
+
 //go:embed settings.js
 var SettingsScript []byte
 

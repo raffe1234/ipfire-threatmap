@@ -36,6 +36,7 @@ func TestEmbeddedBrowserAssets(t *testing.T) {
 		"settings.html":        SettingsPage,
 		"preferences.js":       PreferencesScript,
 		"screen-protection.js": ScreenProtectionScript,
+		"display-profiles.js":  DisplayProfilesScript,
 		"settings.js":          SettingsScript,
 		"theme.css":            ThemeCSS,
 		"setup.html":           []byte(SetupHTML),

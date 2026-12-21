@@ -190,10 +190,13 @@ func sourceOptions(choices []displayChoice, selected string) string {
 	return b.String()
 }
 
-func viewNavigation(view, explicit string) string {
+func viewNavigation(view, explicit, profile string) string {
 	suffix := ""
 	if explicit != "" {
 		suffix = "&amp;source=" + explicit
+	}
+	if profile != "" {
+		suffix += "&amp;settings=" + profile
 	}
 	return `<nav class="view-nav" aria-label="Views">` +
 		viewLink("dashboard"+suffix, "Dashboard", view == "dashboard") +
@@ -218,8 +221,10 @@ func displayMarkup(page string, c displayChoice) (string, string) {
 
 // Bind each route permanently to one source. The semaphore limits both hubs
 // together, including compatibility routes, without changing their fan-out.
-func applicationRoutes(mux *http.ServeMux, live, demo *store, liveHub, demoHub *streamHub, admin *adminAuth) {
+func applicationRoutes(mux *http.ServeMux, live, demo *store, liveHub, demoHub *streamHub, admin *adminAuth, profiles *displayProfiles) {
 	admin.routes(mux)
+	mux.Handle("GET /api/display-profiles", admin.require(http.HandlerFunc(profiles.list)))
+	mux.Handle("POST /api/display-profiles", admin.require(http.HandlerFunc(profiles.change)))
 	registerInformationRoutes(mux)
 	budget := make(chan struct{}, streamMaxClients)
 	unavailable := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -305,7 +310,7 @@ func applicationRoutes(mux *http.ServeMux, live, demo *store, liveHub, demoHub *
 				http.Redirect(w, r, "/admin/login?next=settings", http.StatusSeeOther)
 				return
 			}
-			page := strings.Replace(string(web.SettingsPage), "<!-- navigation -->", viewNavigation(view, ""), 1)
+			page := strings.Replace(string(web.SettingsPage), "<!-- navigation -->", viewNavigation(view, "", ""), 1)
 			page = insertInformationSections(page)
 			page = strings.Replace(page, "<!-- source-options -->", sourceOptions(choices, preference.key), 1)
 			page = strings.Replace(page, "<!-- demo-controls -->", web.DemoControlsHTML, 1)
@@ -340,8 +345,29 @@ func applicationRoutes(mux *http.ServeMux, live, demo *store, liveHub, demoHub *
 				message = "Invalid source. Choose an available data source in Settings."
 				w.WriteHeader(http.StatusBadRequest)
 			}
-			fmt.Fprint(w, `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>IPFire ThreatMap</title><link rel="stylesheet" href="/assets/theme.css"><script src="/assets/preferences.js"></script><style>body{margin:2rem}a{margin-right:1rem}[aria-current]{font-weight:bold}</style><h1>IPFire ThreatMap</h1>`+viewNavigation(view, "")+`<p>`+message+`</p><p><a href="/source">Source (AGPL-3.0-or-later)</a> · <a href="/credits">Licenses and credits</a></p></html>`)
+			fmt.Fprint(w, `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>IPFire ThreatMap</title><link rel="stylesheet" href="/assets/theme.css"><script src="/assets/preferences.js"></script><style>body{margin:2rem}a{margin-right:1rem}[aria-current]{font-weight:bold}</style><h1>IPFire ThreatMap</h1>`+viewNavigation(view, "", "")+`<p>`+message+`</p><p><a href="/source">Source (AGPL-3.0-or-later)</a> · <a href="/credits">Licenses and credits</a></p></html>`)
 			return
+		}
+		profileID := ""
+		var profile displayPreferences
+		if q.Has("settings") {
+			profileID = q.Get("settings")
+			status := http.StatusBadRequest
+			if len(q["settings"]) == 1 {
+				profile, status = profiles.lookup(profileID)
+			}
+			if status != http.StatusOK {
+				message := "Display profile unavailable. Check the link or manage profiles in Settings."
+				if status == http.StatusBadRequest {
+					message = "Invalid display profile link."
+				}
+				if status == http.StatusNotFound {
+					message = "Display profile not found."
+				}
+				w.WriteHeader(status)
+				fmt.Fprint(w, `<!doctype html><html lang="en"><meta charset="utf-8"><title>Display profile · IPFire ThreatMap</title><link rel="stylesheet" href="/assets/theme.css"><h1>IPFire ThreatMap</h1><p>`+message+`</p><p><a href="?view=settings#display-profiles">Display Profiles</a> · <a href="?view=`+view+`&amp;source=`+choice.key+`">Open without profile</a></p></html>`)
+				return
+			}
 		}
 		if view == "situationroom" {
 			page, kind := displayMarkup(string(web.SituationRoomPage), choice)
@@ -350,14 +376,17 @@ func applicationRoutes(mux *http.ServeMux, live, demo *store, liveHub, demoHub *
 				page = strings.Replace(page, "Received syslog", "Simulated messages", 1)
 				page = strings.Replace(page, "Logged inbound drops", "Simulated inbound drops", 1)
 			}
+			if profileID != "" {
+				page = profileMarkup(page, profileID, profile)
+			}
 			fmt.Fprint(w, page)
 			return
 		}
 		navSource := ""
-		if explicit {
+		if explicit || profileID != "" {
 			navSource = choice.key
 		}
-		page := strings.Replace(string(web.DashboardPage), "<!-- navigation -->", viewNavigation(view, navSource), 1)
+		page := strings.Replace(string(web.DashboardPage), "<!-- navigation -->", viewNavigation(view, navSource, profileID), 1)
 		page = strings.Replace(page, "<!-- display-settings -->", `<a href="?view=settings#dashboard">Settings</a>`, 1)
 		page, kind := displayMarkup(page, choice)
 		if kind == "demo" {
@@ -366,6 +395,9 @@ func applicationRoutes(mux *http.ServeMux, live, demo *store, liveHub, demoHub *
 			page = strings.Replace(page, `id="demo-map-mark" class="demo-mark" hidden`, `id="demo-map-mark" class="demo-mark"`, 1)
 			page = strings.Replace(page, "Received syslog messages", "Simulated messages", 1)
 			page = strings.Replace(page, "Matched inbound drops", "Simulated inbound drops", 1)
+		}
+		if profileID != "" {
+			page = profileMarkup(page, profileID, profile)
 		}
 		fmt.Fprint(w, page)
 	})

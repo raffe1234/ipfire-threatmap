@@ -1,5 +1,12 @@
 # Changelog
 
+## Patch 017a — Persistent display profiles
+
+- Add Settings → Display Profiles to save, replace, delete and share named snapshots of General, Dashboard and Situation Room display preferences, including both Live and Demo settings.
+- Add independent `settings=<profile-name>` direct links for TVs and kiosks. Profiles apply for the lifetime of the loaded document without changing browser preferences or source cookies.
+- Persist up to 32 validated profiles in the existing writable data volume using atomic file replacement; keep management behind the existing Admin boundary.
+- Keep Demo generator controls, server configuration, credentials and history outside profiles.
+
 ## Patch 016f — Refined Medium skins
 
 - Give Medium a distinct atmosphere: reveal the existing local Skin scene near the perimeter and through selected instrument faces, fading it into the Feel’s opaque materials. Keep dense readouts and the map paint unchanged.

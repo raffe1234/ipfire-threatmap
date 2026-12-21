@@ -190,10 +190,11 @@
     el('preference-message').textContent='';
     document.title=current.textContent+' · Settings · IPFire ThreatMap';
     const status=id==='storage'||id==='system';
-    el('preference-message').hidden=status||['setup','about','credits'].includes(id);
+    el('preference-message').hidden=status||['display-profiles','setup','about','credits'].includes(id);
     sourcePanels();
     if(!panel.hidden)updateGenerator(null,'Loading…');
     if(status||!panel.hidden)refresh();
+    if(id==='display-profiles')window.threatMapDisplayProfiles?.();
     if(event&&document.activeElement!==picker){
       const heading=el(id).querySelector('h2');
       heading.tabIndex=-1;

@@ -228,9 +228,17 @@ Append one of these paths to the server address, for example `http://192.168.1.1
 | Situation Room · all firewalls | `/?view=situationroom&source=0` |
 | Situation Room · firewall 1 | `/?view=situationroom&source=1` |
 | Situation Room · Demo | `/?view=situationroom&source=demo` |
+| Situation Room · Demo with saved profile | `/?view=situationroom&source=demo&settings=christmas-tv` |
+| Dashboard · all firewalls with saved profile | `/?view=dashboard&source=0&settings=saved` |
 | Settings | `/?view=settings` |
 
 Choose **Settings → General → Data source** once for both displays. The choices reflect the configured firewall names and slots (1–10); **All firewalls** is the combined Live feed, including older unattributed history. Demo is separate. The browser remembers the selection with a display-only cookie for this host. Reload unqualified open views after changing the selection. Explicit links override the saved choice without changing it; unavailable explicit sources show an unavailable page instead of silently switching. The older `?view=live`, `?view=demo`, `source=live` and `/view=live|demo` bookmarks remain supported.
+
+### Display Profiles (1.10.0+)
+
+Set up the appearance in your browser, then open **Settings → Display Profiles** and save a named profile (for example `saved` or `christmas-tv`). Choose a view and data source and copy its link to a TV, kiosk or other browser. Each profile captures the General display preferences and the separate Live and Demo preferences for both Dashboard and Situation Room. Configure both sources first if you intend to use both. Source and view are selected by the link, independently of the profile.
+
+Profiles are stored in the container's writable `/data` volume and survive container replacement. Anyone who can reach the application can open a profile link; managing profiles requires Settings access. Profile links do not replace the receiving browser's local preferences, start the Demo generator, or include server configuration or credentials. In-view adjustments are temporary. To update a profile, configure your browser, choose **Replace with current settings**, and reload the linked displays. Missing or invalid profiles show an error instead of silently using another appearance.
 
 ### Settings pages
 
@@ -241,6 +249,7 @@ Choose a page from the sidebar or the page selector on small screens. Bookmark t
 | General | `/?view=settings#general` |
 | Dashboard | `/?view=settings#dashboard` |
 | Situation Room | `/?view=settings#situation-room` |
+| Display Profiles | `/?view=settings#display-profiles` |
 | Data & Storage | `/?view=settings#storage` |
 | System Status | `/?view=settings#system` |
 | Setup Guide | `/?view=settings#setup` |

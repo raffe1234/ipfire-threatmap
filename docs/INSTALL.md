@@ -239,6 +239,12 @@ separate. See [history](HISTORY.md#schema-v8-015b) for the schema upgrade.
 
 Optional decorative Skins (1.4.0+) are configured in **Settings → Situation Room → Appearance**. Select None (default), Aurora, Winter (1.5.0+) or Christmas (1.6.0+), then Skin style (1.7.0+): Subtle (original appearance, default), Medium (peripheral artwork and selected glass-like instruments, 1.9.0+), or Extreme (continuous themed scene and glass panels, 1.8.0+). Select intensity and motion independently. Winter and Christmas also share an optional Snowfall setting, enabled by default. These are local browser preferences, require no server environment variables, and do not change the selected source. Reload open views to apply them.
 
+### Display profiles (1.10.0+)
+
+Use Settings → Display Profiles to save the current browser's display settings, then generate a direct link for a different display. For example, `/?view=situationroom&source=demo&settings=christmas-tv` uses that profile's Demo Situation Room preferences; `/?view=dashboard&source=2&settings=christmas-tv` uses its Live Dashboard preferences for firewall slot 2. Source and view are independent of the profile. No Admin session is needed to view a profile; creating, replacing and deleting profiles require Settings access. A profile link does not change browser-local preferences, change the selected source cookie, or start Demo.
+
+Profiles are stored in `/data/display-profiles.json` (up to 32 names). The standard named data volume already supports this; custom bind mounts must permit the application's container user (UID/GID 65532) to create and replace files in `/data`. Retaining that volume retains profiles. No new environment variables are required. If the file cannot be read or written, ordinary displays continue working; check the logs and storage permissions before attempting to save again. Profile changes take effect after reloading the linked display.
+
 ### Access
 
 | Variable | Default | Example or effect |

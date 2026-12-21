@@ -80,7 +80,7 @@ func TestAdminRouteBoundary(t *testing.T) {
 	live, demo := &store{}, newDemoStore()
 	demo.demo.Paused = true
 	mux := http.NewServeMux()
-	applicationRoutes(mux, live, demo, nil, nil, a)
+	applicationRoutes(mux, live, demo, nil, nil, a, nil)
 	request := func(method, path, body string, cookie *http.Cookie, origin string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, "http://example.test"+path, strings.NewReader(body))
 		if cookie != nil {
@@ -249,7 +249,7 @@ func TestAdminOpenRoutes(t *testing.T) {
 	demo := newDemoStore()
 	demo.demo.Paused = true
 	mux := http.NewServeMux()
-	applicationRoutes(mux, nil, demo, nil, nil, a)
+	applicationRoutes(mux, nil, demo, nil, nil, a, nil)
 	request := func(method, path, body, origin, header string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, "http://example.test"+path, strings.NewReader(body))
 		if origin != "" {

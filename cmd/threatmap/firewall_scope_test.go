@@ -28,7 +28,7 @@ func TestFirewallScopedSessionAndRoutes(t *testing.T) {
 	live.add("unmatched syslog", fw[0])
 	hub := newStreamHub(live, time.Second)
 	mux := http.NewServeMux()
-	applicationRoutes(mux, live, demo, hub, newStreamHub(demo, time.Second), unprotectedAdmin(t))
+	applicationRoutes(mux, live, demo, hub, newStreamHub(demo, time.Second), unprotectedAdmin(t), nil)
 	request := func(path string, code int) *httptest.ResponseRecorder {
 		t.Helper()
 		w := httptest.NewRecorder()

@@ -880,3 +880,12 @@ required for the new materials; light Feels, forced colours and print retain
 the existing fallback. Narrow screens fit the scene near the top. Review the
 actual visuals on TV and desktop across all three current Feels; the automated
 checks enforce structure and resource limits, not perceptual contrast.
+
+
+### 017a — Persistent display profiles
+
+The five preference scopes in `web/preferences.js` are captured with validated defaults, including the browser's reduced-motion preference for unset map animation. The server independently validates allowed scopes, fields and values before persisting a versioned JSON file at `/data/display-profiles.json`. IDs use lowercase ASCII letters, digits and single internal hyphens (1–40 characters). The store is bounded to 32 profiles, 8 KiB per management request, and 128 KiB on disk. Writes use same-directory private temporary files, flush and atomic rename. Failure to load existing data prevents profile edits rather than overwriting it; ordinary displays are unaffected.
+
+`GET /api/display-profiles` lists profiles for Admin; `POST /api/display-profiles` accepts explicit create/replace/delete commands and requires the non-simple `X-ThreatMap-Profiles: 1` header and the existing Admin/origin boundary. Viewing a profile through `settings=<id>` embeds escaped, non-executable JSON in the HTML before preference initialization, so no additional network request, browser storage access or server update is required. Each page uses a disposable in-memory preference store. Missing fields use existing display defaults. Invalid or unavailable profile links fail explicitly. The source and view query parameters remain independent; existing browser-local settings and links are unchanged.
+
+When adding a display preference, update the snapshot schema, server-side allowlist, and tests together. Never include a server setting, credential or Demo generator action. Existing sparse profiles fall back to application defaults. Test persistence, access boundaries, malformed profiles, data source isolation and browser-local preference isolation. Docker CI runs the native and JavaScript suites for both architectures.

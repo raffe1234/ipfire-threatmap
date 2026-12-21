@@ -18,7 +18,7 @@ func TestSettingsReadOnlyAndIsolation(t *testing.T) {
 	live.addTest(testDrop, "red0")
 	mux := http.NewServeMux()
 	admin, cookie := testAdmin(t)
-	applicationRoutes(mux, live, demo, nil, nil, admin)
+	applicationRoutes(mux, live, demo, nil, nil, admin, nil)
 	w := httptest.NewRecorder()
 	r := httptest.NewRequest("GET", "/api/settings", nil)
 	r.AddCookie(cookie)
@@ -77,7 +77,7 @@ func TestSettingsStorageSizeAndHealth(t *testing.T) {
 
 func TestSettingsPageNavigation(t *testing.T) {
 	mux := http.NewServeMux()
-	applicationRoutes(mux, &store{}, newDemoStore(), nil, nil, unprotectedAdmin(t))
+	applicationRoutes(mux, &store{}, newDemoStore(), nil, nil, unprotectedAdmin(t), nil)
 	for _, view := range []string{"settings", "demo", "live"} {
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, httptest.NewRequest("GET", "/?view="+view, nil))

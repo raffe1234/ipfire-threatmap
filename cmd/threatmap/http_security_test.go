@@ -141,7 +141,7 @@ func TestHTTPSCertificateConfig(t *testing.T) {
 func TestAdminFormReferrerPolicy(t *testing.T) {
 	a := configuredAdmin(t)
 	mux := http.NewServeMux()
-	applicationRoutes(mux, &store{}, newDemoStore(), nil, nil, a)
+	applicationRoutes(mux, &store{}, newDemoStore(), nil, nil, a, nil)
 	h := httpConfig(t, nil).wrap(mux)
 	get := func(path string, cookie *http.Cookie) {
 		t.Helper()
