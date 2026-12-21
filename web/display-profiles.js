@@ -11,13 +11,19 @@
     const el=id=>doc.getElementById(id);
     const name=el('profile-name'), picker=el('profile-picker'), view=el('profile-view'), source=el('profile-source'), link=el('profile-link');
     const create=el('profile-create'),replace=el('profile-replace'),remove=el('profile-delete'),copy=el('profile-copy'),open=el('profile-open');
-    const message=text=>{el('profile-message').textContent=text;};
+    const message=(id,text)=>{el(id).textContent=text;};
+    const saveStatus='profile-save-status',managementStatus='profile-management-status',linkStatus='profile-message';
     let busy=false,loaded=false;
     for(const option of el('display-source').options){
       const o=doc.createElement('option');o.value=option.value;o.textContent=option.textContent;source.append(o);
     }
     source.value=el('display-source').value;
+    const exists=id=>loaded&&Array.from(picker.options).some(o=>o.value===id);
     function sync(){
+      const updating=exists(name.value);
+      create.textContent=updating?'Update profile':'Save current settings';
+      const hint=!loaded?'':!validID(name.value)?'Enter a valid profile name.':updating?'This profile already exists. Updating it keeps its existing links.':'A new profile will be created.';
+      if(el('profile-name-state').textContent!==hint)el('profile-name-state').textContent=hint;
       const selected=loaded&&validID(picker.value);
       create.disabled=busy||!loaded||!validID(name.value);
       picker.disabled=busy||!selected;
@@ -33,7 +39,10 @@
       try{
         const response=await fetchProfiles('/api/display-profiles',{cache:'no-store',credentials:'same-origin',signal:c.signal,...(command?{method:'POST',headers:{'Content-Type':'application/json','X-ThreatMap-Profiles':'1'},body:JSON.stringify(command)}:{})});
         if(response.status===401){win.location.href='/admin/login?next=settings';throw Error('Admin sign-in required.');}
-        if(!response.ok)throw Error((await response.text()).trim().slice(0,200)||'Request failed.');
+        if(!response.ok){
+          const error=Error((await response.text()).trim().slice(0,200)||'Request failed.');
+          error.status=response.status;throw error;
+        }
         return command?null:await response.json();
       }finally{clearTimeout(timeout);}
     }
@@ -50,41 +59,55 @@
     }
     async function load(){
       if(busy)return;
-      busy=true;loaded=false;sync();message('Loading profiles…');
-      try{const count=await refresh();message(count?count+' saved profile'+(count===1?'':'s')+'.':'No saved profiles yet.');}
-      catch(e){message('Could not load profiles: '+e.message);}
+      busy=true;loaded=false;sync();
+      message(saveStatus,'');message(linkStatus,'');
+      message(managementStatus,'Loading profiles…');
+      try{const count=await refresh();message(managementStatus,count?count+' saved profile'+(count===1?'':'s')+'.':'No saved profiles yet.');}
+      catch(e){message(managementStatus,'Could not load profiles: '+e.message);}
       finally{busy=false;sync();}
     }
-    async function change(action){
-      if(busy||!loaded)return;
-      const id=action==='create'?name.value:picker.value;
-      if(!validID(id))return;
-      if(action!=='create'&&!win.confirm(action==='replace'?'Replace '+id+' with the current browser settings?':'Delete '+id+'? Links to this profile will stop working.'))return;
-      busy=true;sync();message('Saving…');
+    async function change(action,id,status){
+      if(busy||!loaded||!validID(id))return;
+      message(status,'');
+      if(action!=='create'&&!win.confirm(action==='replace'?'Update "'+id+'" with the current browser settings? Its existing links will use the updated profile after reload.':'Delete "'+id+'"? Links to this profile will stop working.')){
+        message(status,'Cancelled. Profile unchanged.');
+        return;
+      }
+      busy=true;sync();
+      message(status===saveStatus?managementStatus:saveStatus,'');message(linkStatus,'');
+      const verb=action==='delete'?'Deleting':action==='replace'?'Updating':'Saving';
+      message(status,verb+' "'+id+'"…');
       try{
         const command={action,id};
         if(action!=='delete')command.settings=prefs.snapshot(win.matchMedia('(prefers-reduced-motion: reduce)').matches);
         await request(command);
+        const outcome=action==='delete'?'Deleted "'+id+'".':action==='replace'?'Updated "'+id+'". Reload displays using this profile to apply changes.':'Saved "'+id+'". Your profile is ready to use.';
         loaded=false;
-        await refresh(id);
-        message(action==='delete'?'Profile deleted.':'Profile saved. Reload displays using this profile to apply changes.');
-      }catch(e){message('Profile operation failed: '+e.message);}
-      finally{busy=false;sync();}
+        try{
+          await refresh(id);
+          message(status,outcome);
+          if(status===saveStatus)message(managementStatus,'');
+        }catch(e){
+          message(status,outcome+' Could not reload the profile list. Use Refresh list.');
+        }
+      }catch(e){
+        message(status,e.status?'Could not '+(action==='replace'?'update':action==='delete'?'delete':'save')+' "'+id+'": '+e.message+' Refresh the list if needed.':'Could not confirm the change to "'+id+'". Refresh the list before trying again.');
+      }finally{busy=false;sync();}
     }
-    name.addEventListener('input',sync);
-    for(const node of [picker,view,source])node.addEventListener('change',sync);
-    create.addEventListener('click',()=>change('create'));
-    replace.addEventListener('click',()=>change('replace'));
-    remove.addEventListener('click',()=>change('delete'));
+    name.addEventListener('input',()=>{message(saveStatus,'');sync();});
+    for(const node of [picker,view,source])node.addEventListener('change',()=>{message(linkStatus,'');sync();});
+    create.addEventListener('click',()=>change(exists(name.value)?'replace':'create',name.value,saveStatus));
+    replace.addEventListener('click',()=>change('replace',picker.value,managementStatus));
+    remove.addEventListener('click',()=>change('delete',picker.value,managementStatus));
     el('profile-refresh').addEventListener('click',load);
     copy.addEventListener('click',async()=>{
       if(!link.value)return;
       link.focus();link.select();
       try{
-        if(win.navigator.clipboard){await win.navigator.clipboard.writeText(link.value);message('Link copied.');return;}
+        if(win.navigator.clipboard){await win.navigator.clipboard.writeText(link.value);message(linkStatus,'Link copied.');return;}
       }catch{}
-      try{if(doc.execCommand('copy')){message('Link copied.');return;}}catch{}
-      message('Link selected. Copy it with Ctrl+C or your browser menu.');
+      try{if(doc.execCommand('copy')){message(linkStatus,'Link copied.');return;}}catch{}
+      message(linkStatus,'Link selected. Copy it with Ctrl+C or your browser menu.');
     });
     sync();
     return {load};

@@ -86,21 +86,25 @@ h3{font-size:1.05rem}
 </section>
 <section class="settings-card" id="display-profiles"><h2>Display Profiles</h2>
 <p>Save this browser’s display preferences for TVs, kiosks or other browsers. A profile includes General appearance, screen protection, and both Live and Demo preferences for Dashboard and Situation Room. Data source and view are chosen separately in the link.</p>
-<h3>Save a new profile</h3>
-<label class="field">Profile name <input id="profile-name" type="text" maxlength="40" value="saved" autocomplete="off" spellcheck="false" aria-describedby="profile-name-help"></label>
+<h3>Save or update a profile</h3>
+<label class="field">Profile name <input id="profile-name" type="text" maxlength="40" value="saved" autocomplete="off" spellcheck="false" aria-describedby="profile-name-help profile-name-state"></label>
 <p id="profile-name-help">Use lowercase letters, numbers and single hyphens, for example <code>christmas-tv</code>. Up to 32 profiles can be stored.</p>
+<p id="profile-name-state"></p>
 <button type="button" id="profile-create" disabled>Save current settings</button>
+<p id="profile-save-status" role="status"></p>
 <h3>Saved profiles</h3>
 <label class="field">Profile <select id="profile-picker" disabled></select></label>
 <div class="links"><button type="button" id="profile-replace" disabled>Replace with current settings</button> <button type="button" id="profile-delete" disabled>Delete profile</button> <button type="button" id="profile-refresh">Refresh list</button></div>
+<p id="profile-management-status" role="status"></p>
 <p>Replacing a profile keeps its links working. Reload a linked display to see the new settings. Opening a profile does not change the browser’s saved preferences.</p>
 <h3>Display link</h3>
 <label class="field">View <select id="profile-view" disabled><option value="situationroom">Situation Room</option><option value="dashboard">Dashboard</option></select></label>
 <label class="field">Data source <select id="profile-source" disabled></select></label>
 <label class="field">URL <input id="profile-link" type="text" readonly></label>
 <div class="links"><button type="button" id="profile-copy" disabled>Copy link</button> <a id="profile-open" hidden target="_blank" rel="noopener">Open display</a></div>
+<p id="profile-message" role="status"></p>
 <p class="notice">Anyone who can reach ThreatMap can use a profile link. Demo generator controls and server configuration are not saved. Profiles are stored in the server’s data volume, not in this browser.</p>
-<p id="profile-message" role="status"></p></section>
+</section>
 <section class="settings-card" id="storage"><h2>Data &amp; Storage</h2><p>Read-only snapshot. Live and synthetic history are independent. Sizes include database and SQLite sidecars; they are approximate.</p><h3>Live history</h3><dl id="live-storage"></dl><h3>Demo history</h3><dl id="demo-storage"></dl><p>Packet history saves matched packets only. Activity history saves complete observed minute totals for accepted and matched messages (up to 7 days). Changing retention or enabling history requires recreating the container with the appropriate environment variables. See the project history documentation before changing storage.</p></section>
 <section class="settings-card" id="system"><h2>System Status</h2><dl id="build-status"></dl><h3>Live receiver</h3><dl id="live-status"></dl><h3>Protected networks (Live only)</h3><dl id="protected-status"></dl><p>Configure comma-separated WAN IP addresses (<code>PROTECTED_WAN_IPS</code>) and local IPv4/IPv6 CIDR prefixes (<code>PROTECTED_NETWORKS</code>) at container creation. For numbered firewalls, use the corresponding FIREWALL_n_ prefix for each firewall. Include all protected networks (GREEN, BLUE, VLANs, VPNs as appropriate). The observed DROP_INPUT destination is only a hint, not automatically trusted or used for classification. No external IP lookup. Previously stored alerts are not reclassified.</p><h3>Syslog forwarding (Live only)</h3><dl id="relay-status"></dl><p>UDP forwarding of all accepted raw syslog datagrams, before parsing. Sent means accepted by the local OS, not confirmed remote delivery. Configure SYSLOG_RELAY_ENABLED and SYSLOG_RELAY_TARGETS at container creation. Keep forwarding paths acyclic; never send sensitive logs to untrusted destinations.</p><h3>GeoIP</h3><dl id="geo-status"></dl><h3>Demo engine</h3><dl id="demo-status"></dl><p class="notice">An HTTP response confirms the web server responded. An active UDP listener does not prove firewall connectivity. No event history is requested by this page. Protected network configuration and each latest WAN destination hint are available to Admin.</p></section>
 <!-- information sections -->

@@ -1,5 +1,10 @@
 # Changelog
 
+## Patch 017a-fix2 — Clear display profile save and update feedback
+
+- Show **Update profile** when the entered profile name already exists, with explicit confirmation before replacement. New names continue to create profiles.
+- Show save, update, cancellation and error feedback beside the corresponding controls, and distinguish a successful write from a subsequent list refresh failure. Existing links and profile storage are unchanged.
+
 ## Patch 017a-fix1 — Release read reliability
 
 - Retry transient GitHub metadata, public source asset and registry availability reads up to four attempts with bounded backoff. Restart interrupted asset downloads from the anonymous public URL and verify all bytes again.

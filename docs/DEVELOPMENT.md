@@ -894,3 +894,8 @@ When adding a display preference, update the snapshot schema, server-side allowl
 ### 017a-fix1 — Release read reliability
 
 Transient network errors and HTTP 408/429/500/502/503/504 during read-only release verification are retried up to four attempts (2, 4 and 8 seconds of backoff). Newly published release metadata and source assets also tolerate transient HTTP 404. Each interrupted asset stream restarts from the public URL and computes the full size and SHA-256 again. Verification failures such as bad digests, unknown redirects, access denial or an occupied tag are not retried as successful publication. No public write is automatically repeated. The publishing log names each phase and each anonymous source asset, with safe error categories rather than signed URLs, credentials or arbitrary network error messages. If a release is incomplete after publishing its source, keep its tag and use a new version instead of overwriting published evidence.
+
+
+### 017a-fix2 — Display profile feedback
+
+The name field checks the loaded profile list and offers an explicitly confirmed update for existing names. A stale list must never result in an implicit overwrite: the API still distinguishes create and replace. Save, management and link feedback are separate live status regions next to their controls. A successful write followed by a failed list refresh is reported as saved with a refresh warning, not as a failed write. No API, persistence or link format change.

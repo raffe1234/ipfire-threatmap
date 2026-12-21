@@ -55,7 +55,8 @@ test('Settings creates, replaces, links and deletes a profile with explicit Admi
   const elements=new Map(),el=id=>{if(!elements.has(id))elements.set(id,element());return elements.get(id);};
   el('profile-name').value='saved';el('profile-view').value='situationroom';
   el('display-source').value='2';el('display-source').options=[{value:'0',textContent:'All'},{value:'2',textContent:'#2 Backup'},{value:'demo',textContent:'Demo'}];
-  const items=new Map(),commands=[],win={location:{origin:'http://lan:8098'},navigator:{},confirm:()=>true,matchMedia:()=>({matches:false})};
+  let confirmUpdate=true,failPost=false,failList=false;
+  const items=new Map(),commands=[],confirmations=[],win={location:{origin:'http://lan:8098'},navigator:{},confirm:message=>{confirmations.push(message);return confirmUpdate;},matchMedia:()=>({matches:false})};
   const doc={getElementById:el,createElement:()=>element(),execCommand:()=>true};
   const prefs=preferences(profileStorage({}),countries);
   const api=async(url,options)=>{
@@ -63,23 +64,78 @@ test('Settings creates, replaces, links and deletes a profile with explicit Admi
     if(options.method==='POST'){
       assert.equal(options.headers['X-ThreatMap-Profiles'],'1');
       const command=JSON.parse(options.body);commands.push(command);
+      if(failPost)return {ok:false,status:409,text:async()=>'Name already exists.'};
       if(command.action==='delete')items.delete(command.id);else items.set(command.id,command.settings);
       return {ok:true,status:204};
     }
+    if(failList)return {ok:false,status:503,text:async()=>'Storage unavailable.'};
     return {ok:true,status:200,json:async()=>Array.from(items,([id,settings])=>({id,settings}))};
   };
   const controller=init({doc,win,fetchProfiles:api,prefs});
   await controller.load();
   assert.equal(el('profile-create').disabled,false);
+  assert.equal(el('profile-create').textContent,'Save current settings');
   await el('profile-create').handlers.click();
   assert.equal(commands[0].action,'create');
+  assert.match(el('profile-save-status').textContent,/Saved "saved"/);
+  assert.equal(el('profile-create').textContent,'Update profile');
+  assert.match(el('profile-name-state').textContent,/already exists/);
   assert.equal(el('profile-link').value,'http://lan:8098/?view=situationroom&source=2&settings=saved');
   el('profile-source').value='demo';el('profile-source').handlers.change();
   assert.match(el('profile-link').value,/source=demo/);
   prefs.write('room-demo','feel','sentinel');
-  await el('profile-replace').handlers.click();
+  // The actual reported workflow: edit settings and return without editing the name.
+  await controller.load();
+  assert.equal(el('profile-create').textContent,'Update profile');
+  confirmUpdate=false;
+  await el('profile-create').handlers.click();
+  assert.equal(commands.length,1);
+  assert.match(el('profile-save-status').textContent,/Cancelled.*unchanged/);
+  assert.match(confirmations.at(-1),/Update "saved"/);
+  assert.notEqual(items.get('saved')['room-demo'].feel,'sentinel');
+  confirmUpdate=true;
+  await el('profile-create').handlers.click();
+  assert.equal(commands[1].action,'replace');
   assert.equal(commands[1].settings['room-demo'].feel,'sentinel');
+  assert.match(el('profile-save-status').textContent,/Updated "saved".*Reload/);
+  assert.match(el('profile-link').value,/settings=saved$/);
+  // Preserve the alternative explicit management action and local feedback.
+  prefs.write('room-demo','skin','aurora');
+  await el('profile-replace').handlers.click();
+  assert.equal(commands[2].settings['room-demo'].skin,'aurora');
+  assert.match(el('profile-management-status').textContent,/Updated "saved"/);
+  assert.equal(el('profile-save-status').textContent,'');
+  el('profile-name').value='another';el('profile-name').handlers.input();
+  assert.equal(el('profile-create').textContent,'Save current settings');
+  failPost=true;
+  await el('profile-create').handlers.click();
+  assert.equal(commands[3].action,'create');
+  assert.match(el('profile-save-status').textContent,/Could not save "another": Name already exists/);
+  assert.equal(items.has('another'),false);
+  failPost=false;
+  // A successful POST followed by a failed list request is not a failed save.
+  failList=true;
+  await el('profile-create').handlers.click();
+  assert.equal(items.has('another'),true);
+  assert.match(el('profile-save-status').textContent,/Saved "another".*Could not reload/);
+  assert.equal(el('profile-create').disabled,true);
+  failList=false;
+  await controller.load();
+  assert.equal(el('profile-create').textContent,'Update profile');
+  el('profile-picker').value='another';el('profile-picker').handlers.change();
   await el('profile-delete').handlers.click();
-  assert.equal(commands[2].action,'delete');assert.equal(el('profile-link').value,'');
+  assert.equal(commands[5].action,'delete');
+  assert.match(el('profile-management-status').textContent,/Deleted "another"/);
+  assert.equal(el('profile-create').textContent,'Save current settings');
+  await el('profile-delete').handlers.click();
+  assert.equal(commands[6].action,'delete');
+  assert.equal(el('profile-link').value,'');
   assert.equal(el('profile-copy').disabled,true);
+});
+
+test('profile status regions follow the relevant controls in Settings',()=>{
+  const html=fs.readFileSync('web/settings.html','utf8');
+  assert.match(html,/id="profile-create"[^>]*>[^<]+<\/button>\s*<p id="profile-save-status" role="status">/);
+  assert.match(html,/id="profile-refresh"[^>]*>[^<]+<\/button><\/div>\s*<p id="profile-management-status" role="status">/);
+  assert.match(html,/id="profile-open"[^>]*>[^<]+<\/a><\/div>\s*<p id="profile-message" role="status">/);
 });
