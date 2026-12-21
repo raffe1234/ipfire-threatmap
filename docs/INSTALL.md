@@ -71,7 +71,7 @@ Docker Desktop includes Compose. Its virtual network and host firewall can affec
 ### QNAP and other NAS devices
 
 Use Container Station or a compatible Docker engine. Check the CPU architecture and available ports.
-Choose a verified published version; for example, pull `ghcr.io/raffe1234/ipfire-threatmap:1.11.1` directly for a supported architecture and skip the local build. For source builds,
+Choose a verified published version; for example, pull `ghcr.io/raffe1234/ipfire-threatmap:1.12.0` directly for a supported architecture and skip the local build. For source builds,
 save NAS resources by building on another Linux machine matching the NAS architecture. For an amd64 NAS, run these commands from the cloned project on the build host:
 
 ```sh
@@ -101,7 +101,7 @@ available on GHCR for linux/amd64 and linux/arm64 only after both are verified.
 Follow the published-image steps in [Quick start](../README.md#3-check-and-start).
 `compose.release.yaml` uses Compose's `!reset` merge tag to clear the
 local build; use Compose v2.26 or newer, or direct Docker if your engine
-does not support the merge. The example overlay defaults to 1.11.1, never `latest`. Explicitly set `THREATMAP_IMAGE` to the selected release's versioned or immutable image in your private `.env`; use that release's matching configuration. The pull step is explicit and startup uses the
+does not support the merge. The example overlay defaults to 1.12.0, never `latest`. Explicitly set `THREATMAP_IMAGE` to the selected release's versioned or immutable image in your private `.env`; use that release's matching configuration. The pull step is explicit and startup uses the
 already pulled image. For reproducible deployments, set
 `THREATMAP_IMAGE` in `.env` to the exact `immutable_image` value in the
 release's `release.json` (an index digest). Inspect the selected native
@@ -124,7 +124,7 @@ This example starts Live and a paused Demo on a Linux bridge network. It assumes
 For the published-image example (no Git clone or local build required):
 
 ```sh
-docker pull ghcr.io/raffe1234/ipfire-threatmap:1.11.1
+docker pull ghcr.io/raffe1234/ipfire-threatmap:1.12.0
 ```
 
 Use the selected published version or its immutable release digest. Wait for
@@ -156,7 +156,7 @@ docker run -d --name ipfire-threatmap \
   -v threatmap-data:/data \
   -v threatmap-history:/history \
   -v threatmap-demo-history:/demo-history \
-  ghcr.io/raffe1234/ipfire-threatmap:1.11.1
+  ghcr.io/raffe1234/ipfire-threatmap:1.12.0
 docker logs --tail=30 ipfire-threatmap
 docker exec ipfire-threatmap /threatmap --check-config
 ```

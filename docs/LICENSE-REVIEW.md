@@ -17,6 +17,18 @@ will be reviewed separately. Project artwork provenance and third-party
 license terms remain unchanged. The manual approval procedure in the older
 review is historical; current releases use [RELEASE.md](RELEASE.md).
 
+## 018b documentation capture follow-up
+
+The gallery adds twelve actual maintainer-supplied documentation captures:
+eleven wallboards visibly labelled Demo and one Display Profiles screen
+with Demo selected and the address field covered by the dropdown. The
+second supplied profile capture was not included because it showed the
+test installation address. No Live traffic, credentials or private
+addresses are included in these new captures. The map, flags, satellite
+imagery and generated Skin scenes retain their existing attribution and
+terms. No new underlying artwork is introduced. See the
+[screenshot inventory](screenshots/README.md) for provenance and checksums.
+
 ## Verified candidate (historical)
 
 - Version: `1.0.0-rc.1`; revision

@@ -7,11 +7,11 @@ dispatch is a rehearsal, never publication.
 ## Normal release
 
 After normal development and green main CI, choose the next unused stable
-version and tag a tested commit on main. For illustration only, if 1.11.2 is unused:
+version and tag a tested commit on main. For illustration only, if 1.12.1 is unused:
 
 ```sh
-git tag -a v1.11.2 -m "IPFire ThreatMap 1.11.2"
-git push origin refs/tags/v1.11.2
+git tag -a v1.12.1 -m "IPFire ThreatMap 1.12.1"
+git push origin refs/tags/v1.12.1
 ```
 
 The **Release (tag or no-publication rehearsal)** workflow validates the
@@ -44,7 +44,7 @@ different. Build/test/integrity errors, inability to collect exact runtime
 source and failed transfer/verification also stop it. A green run is not
 a security certification; keep installations updated and on trusted networks.
 
-The prebuilt Compose overlay is pinned to 1.11.1 in this source revision.
+The prebuilt Compose overlay is pinned to 1.12.0 in this source revision.
 For installation use the selected public release and explicitly set
 `THREATMAP_IMAGE` (prefer the `immutable_image` reference in its release.json).
 A tag event is the maintainer’s publication request; there is no separate

@@ -1,5 +1,11 @@
 # Changelog
 
+## Patch 018b — Screenshot gallery and visual documentation (1.12.0)
+
+- Showcase three combinations of Feel and Skin on the README and add an expandable User Guide gallery of all nine Extreme combinations, plus a Christmas style comparison and the Display Profiles selector.
+- Use twelve reviewed, compact WebP captures supplied by the maintainer; preserve the existing Demo screenshots, Sentinel animation and image attribution. Verify the screenshot inventory and package every referenced asset in the corresponding source archive.
+- No new runtime assets, UI behavior, configuration keys or data migrations.
+
 ## Patch 018a-fix1 — Align native CI with the revised Setup Guide (1.11.1)
 
 - Update the native HTTP smoke test and its Go regression checks to verify the published-image Compose commands in the actual served Setup Guide. The old check expected source-build instructions, causing both 1.11.0 release jobs to fail after startup.

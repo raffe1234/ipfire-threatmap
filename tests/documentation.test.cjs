@@ -1,0 +1,59 @@
+// SPDX-FileCopyrightText: 2026 raffe1234
+// SPDX-License-Identifier: AGPL-3.0-or-later
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const root = path.join(__dirname, '..');
+
+test('every documentation capture is referenced, reviewed and explicitly included in the Docker source', () => {
+  const relative = 'docs/screenshots';
+  const dir = path.join(root, relative);
+  const files = fs.readdirSync(dir).sort();
+  const images = files.filter(name => /\.(webp|gif)$/.test(name));
+  assert.deepEqual(files, [...images, 'README.md', 'SHA256SUMS'].sort());
+
+  const referenced = new Set();
+  for (const doc of ['README.md', 'docs/USER-GUIDE.md']) {
+    const markdown = fs.readFileSync(path.join(root, doc), 'utf8');
+    for (const [, href] of markdown.matchAll(/\]\(((?:docs\/)?screenshots\/[^\s)]+\.(?:webp|gif))\)/g)) {
+      const file = path.posix.normalize(path.posix.join(path.posix.dirname(doc), href));
+      assert.ok(file.startsWith(relative + '/'), file);
+      assert.ok(fs.existsSync(path.join(root, file)), file);
+      referenced.add(path.posix.basename(file));
+    }
+  }
+  assert.deepEqual([...referenced].sort(), images);
+
+  const manifest = fs.readFileSync(path.join(dir, 'SHA256SUMS'), 'utf8').trim().split('\n');
+  const names = new Set();
+  for (const line of manifest) {
+    const match = /^([a-f0-9]{64})  ([a-z0-9-]+\.(?:webp|gif))$/.exec(line);
+    assert.ok(match, line);
+    const [, digest, name] = match;
+    assert.ok(!names.has(name), name);
+    names.add(name);
+    assert.equal(crypto.createHash('sha256').update(fs.readFileSync(path.join(dir, name))).digest('hex'), digest, name);
+  }
+  assert.deepEqual([...names].sort(), images);
+
+  const dockerfile = fs.readFileSync(path.join(root, 'Dockerfile'), 'utf8');
+  const copy = dockerfile.split('\n').find(line => line.startsWith('COPY docs/screenshots/'));
+  assert.ok(copy, 'missing documentation capture COPY');
+  assert.deepEqual(copy.split(/\s+/).slice(1, -1).sort(), files.map(name => relative + '/' + name).sort());
+  assert.match(dockerfile, /^COPY .*tests\/documentation\.test\.cjs /m);
+});
+
+test('the visual documentation covers every Skin and Feel, style comparisons and display profiles', () => {
+  const guide = fs.readFileSync(path.join(root, 'docs/USER-GUIDE.md'), 'utf8');
+  for (const skin of ['aurora', 'winter', 'christmas']) {
+    for (const feel of ['command-center', 'security-operations', 'sentinel']) {
+      assert.ok(guide.includes(`screenshots/${skin}-${feel}-extreme-demo.webp`));
+    }
+  }
+  for (const style of ['subtle', 'medium', 'extreme']) {
+    assert.ok(guide.includes(`screenshots/christmas-security-operations-${style}-demo.webp`));
+  }
+  assert.ok(guide.includes('screenshots/display-profiles-demo.webp'));
+});

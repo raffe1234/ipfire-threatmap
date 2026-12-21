@@ -917,3 +917,14 @@ keep install commands in [INSTALL.md](INSTALL.md), release automation in
 [RELEASE.md](RELEASE.md) and asset provenance in [LICENSES.md](LICENSES.md).
 The Docker source archive includes the guide. The distribution and preference
 tests check the artwork inventory and help-link contract.
+
+## Visual documentation (018b)
+
+Only reviewed synthetic Demo captures, non-sensitive display settings and
+local documentation assets belong in `docs/screenshots/`. Keep the README
+short and put detailed visual comparisons in the User Guide. Preserve
+original asset terms and attribution, update the
+[screenshot inventory](screenshots/README.md) and its checksums, and include
+each exact file in the Dockerfile source selection. The documentation and
+distribution tests verify links, inventory, and bytes. Screenshots are
+packaged as project source, not loaded by the application at runtime.

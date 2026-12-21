@@ -39,6 +39,17 @@ to the extent rights apply. No external asset requests or image generation
 are required to run the application. See [ARTWORK.md](../web/skin-art/ARTWORK.md)
 for creation details and exact file hashes.
 
+## Documentation captures
+
+The README, User Guide and screenshot gallery show project-maintainer
+captures of the actual application using synthetic Demo data, or its
+display profile controls. They are documentation assets distributed with
+the project; the underlying map, flags, satellite imagery and other artwork
+retain their original terms and attribution. See
+[the screenshot inventory](screenshots/README.md) for capture provenance,
+encoding details and SHA-256 checksums. No new third-party scene or
+external service is introduced by the gallery.
+
 ## Sentinel satellite imagery (fix21)
 
 - Day surface: NASA Earth Observatory, Blue Marble: Next Generation with Topography, December 2004; Reto Stöckli, NASA Goddard Space Flight Center; https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography/ — https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/bmng-topography/december/world.topo.200412.3x5400x2700.jpg

@@ -180,6 +180,92 @@ artwork, not network events or live weather. Decorations are disabled
 in forced-colour mode; motion respects reduced-motion settings and
 pauses when hidden or in map-only fullscreen.
 
+### Skin gallery
+
+Every Skin works with every Feel. The images below are real application
+captures of **synthetic Demo activity**; they do not represent real traffic,
+country threat rankings or live sky and weather conditions. All examples
+in the following three groups use the Extreme style. Click an image to
+open the full-size 1920 × 1080 capture.
+
+<details>
+<summary>Aurora — all three Feels</summary>
+
+**Command Center**
+
+[![Command Center with the Aurora Skin, Extreme style, showing simulated events.](screenshots/aurora-command-center-extreme-demo.webp)](screenshots/aurora-command-center-extreme-demo.webp)
+
+**Security Operations**
+
+[![Security Operations with the Aurora Skin, Extreme style, showing simulated events.](screenshots/aurora-security-operations-extreme-demo.webp)](screenshots/aurora-security-operations-extreme-demo.webp)
+
+**Sentinel**
+
+[![Sentinel with the Aurora Skin, Extreme style, showing simulated events.](screenshots/aurora-sentinel-extreme-demo.webp)](screenshots/aurora-sentinel-extreme-demo.webp)
+
+</details>
+
+<details>
+<summary>Winter — all three Feels</summary>
+
+**Command Center**
+
+[![Command Center with the Winter Skin, Extreme style, showing simulated events.](screenshots/winter-command-center-extreme-demo.webp)](screenshots/winter-command-center-extreme-demo.webp)
+
+**Security Operations**
+
+[![Security Operations with the Winter Skin, Extreme style, showing simulated events.](screenshots/winter-security-operations-extreme-demo.webp)](screenshots/winter-security-operations-extreme-demo.webp)
+
+**Sentinel**
+
+[![Sentinel with the Winter Skin, Extreme style, showing simulated events.](screenshots/winter-sentinel-extreme-demo.webp)](screenshots/winter-sentinel-extreme-demo.webp)
+
+</details>
+
+<details>
+<summary>Christmas — all three Feels</summary>
+
+**Command Center**
+
+[![Command Center with the Christmas Skin, Extreme style, showing simulated events.](screenshots/christmas-command-center-extreme-demo.webp)](screenshots/christmas-command-center-extreme-demo.webp)
+
+**Security Operations**
+
+[![Security Operations with the Christmas Skin, Extreme style, showing simulated events.](screenshots/christmas-security-operations-extreme-demo.webp)](screenshots/christmas-security-operations-extreme-demo.webp)
+
+**Sentinel**
+
+[![Sentinel with the Christmas Skin, Extreme style, showing simulated events.](screenshots/christmas-sentinel-extreme-demo.webp)](screenshots/christmas-sentinel-extreme-demo.webp)
+
+</details>
+
+#### Compare Skin styles
+
+The same Feel and Skin can be understated or immersive. These separate
+Demo captures all use Security Operations and Christmas. The displayed
+events differ because the synthetic generator was running; the style,
+not the incoming activity, determines the decoration.
+
+<details>
+<summary>Compare Subtle, Medium and Extreme</summary>
+
+**Subtle** — Header and outer edges only.
+
+[![Christmas Subtle on Security Operations with simulated activity.](screenshots/christmas-security-operations-subtle-demo.webp)](screenshots/christmas-security-operations-subtle-demo.webp)
+
+**Medium** — Selected panels and peripheral artwork.
+
+[![Christmas Medium on Security Operations with simulated activity.](screenshots/christmas-security-operations-medium-demo.webp)](screenshots/christmas-security-operations-medium-demo.webp)
+
+**Extreme** — A themed backdrop visible through translucent panels.
+
+[![Christmas Extreme on Security Operations with simulated activity.](screenshots/christmas-security-operations-extreme-demo.webp)](screenshots/christmas-security-operations-extreme-demo.webp)
+
+</details>
+
+For a permanent display choose the level and intensity that keep the
+data readable. [Artwork and capture credits](screenshots/README.md).
+
 ### Map & animation
 
 | Setting | Default | What it does |
@@ -216,6 +302,17 @@ chart meanings.
 Profiles make it easy to configure a display from your computer and use the
 same appearance on a TV, a kiosk browser or another device. They are stored
 on the server in its writable data volume, not in the TV's browser.
+
+<details>
+<summary>See Display Profiles and the data source selector</summary>
+
+[![Settings Display Profiles with contextual help, a saved Christmas profile, and the open selector listing all firewalls, individual slots, and Demo.](screenshots/display-profiles-demo.webp)](screenshots/display-profiles-demo.webp)
+
+This capture shows Demo selected in General and the independent source
+selector for a display link. Click the question mark next to the section
+heading to open this part of the guide.
+
+</details>
 
 ### Create a profile for a TV
 

@@ -1,0 +1,50 @@
+# Documentation captures
+
+[Project overview](../../README.md) · [User guide and Skin gallery](../USER-GUIDE.md#skin-gallery) · [Licenses and credits](../LICENSES.md)
+
+These are screenshots and an animation of IPFire ThreatMap, not
+illustrative mockups. All event visualizations use synthetic Demo data and
+do not represent actual traffic or a country's real threat level. The
+Display Profiles screenshot shows Demo preferences and the independent
+display-link source selector; no link address is visible.
+
+## Capture inventory
+
+The original Dashboard, unskinned Situation Room and Sentinel animation
+captures were supplied for patches 012q–012s and remain unchanged.
+
+The maintainer captured the following examples on 2026-12-21 for 018b.
+Each Skin wallboard was resized proportionally to 1920 × 1080 with FFmpeg
+using Lanczos scaling and encoded with libwebp quality 83 (compression
+level 6). The Display Profiles capture retains its original resolution
+and uses WebP quality 91 for text readability. Metadata was not copied.
+Original PNG captures remain outside the repository. No events, charts,
+text or UI were added or altered in the captures.
+
+| Capture file | Original capture |
+| --- | --- |
+| `aurora-command-center-extreme-demo.webp` | `018-aurora-cc-e.png` |
+| `aurora-security-operations-extreme-demo.webp` | `018-aurora-so-e.png` |
+| `aurora-sentinel-extreme-demo.webp` | `018-aurora-s-e.png` |
+| `winter-command-center-extreme-demo.webp` | `018-winter-cc-e.png` |
+| `winter-security-operations-extreme-demo.webp` | `018-winter-so-e.png` |
+| `winter-sentinel-extreme-demo.webp` | `018-winter-s-e.png` |
+| `christmas-command-center-extreme-demo.webp` | `018-christmas-cc-e.png` |
+| `christmas-security-operations-extreme-demo.webp` | `018-christmas-so-e.png` |
+| `christmas-sentinel-extreme-demo.webp` | `018-christmas-s-e.png` |
+| `christmas-security-operations-subtle-demo.webp` | `018-christmas-so-s.png` |
+| `christmas-security-operations-medium-demo.webp` | `018-christmas-so-m.png` |
+| `display-profiles-demo.webp` | `018-Display-Profiles.png` |
+
+The exact bundled files are listed in [SHA256SUMS](SHA256SUMS); verify
+from this directory with `sha256sum -c SHA256SUMS`.
+
+## Attribution
+
+Documentation captures are project material; the underlying components
+retain their original attribution and terms: Natural Earth map data
+(public domain), Twemoji flags (CC BY 4.0), NASA Earth imagery, Solar
+System Scope cloud artwork (CC BY 4.0) and the project-specific generated
+Skin artwork. See [the full component notices](../LICENSES.md) and
+[Skin provenance](../../web/skin-art/ARTWORK.md). The images are not evidence
+of endorsement by IPFire or the imagery providers.
