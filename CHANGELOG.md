@@ -1,5 +1,12 @@
 # Changelog
 
+## Patch 016d — Enhanced Skins
+
+- Add independent Subtle (default), Medium and Extreme Skin styles. Existing preferences retain the original Subtle appearance. Medium adds coordinated panel faces and frames; Extreme adds ornaments and the decorative map surround.
+- Reuse the same palette and surface contract for Aurora, Winter and Christmas, including Sentinel’s clipped faces and edges. Keep family colours, status, map data, and fullscreen controls unchanged. Extreme Skins reuse one bounded background atmosphere (Aurora curtain or optional snow), with no per-frame drawing or new requests.
+- Group Situation Room preferences under Appearance, Map & animation and Statistics & information. Keep live/demo display preferences separate and retain intensity, motion and optional snowfall.
+- Report development patch 016d and default version 1.7.0-dev.
+
 ## Patch 016c — Add Christmas Skin
 
 - Add an optional Christmas Skin with original evergreen boughs, hanging gold stars, small gold beads and a warm peripheral glow, independently of Feel and source. No music, flashing lights or automatic seasonal switching.

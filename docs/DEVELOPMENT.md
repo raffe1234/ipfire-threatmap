@@ -787,3 +787,42 @@ allocated or painted. Each source shares this preference between the two
 snowy Skins, independently of the other source. Static mode instead
 preserves the snow texture without animation. None and Aurora remain
 unchanged, as do the map and all individual Feels.
+
+
+### 016d — Enhanced Skins
+
+`skinStyle` is a validated room-local browser preference with three values:
+`subtle` (default for existing and new installations), `medium` and `extreme`.
+It resets with the remaining Situation Room settings. Style controls which
+surfaces receive decorative paint; `skinIntensity` remains the relative
+strength. None still creates no canvas or listeners. Settings uses three
+fieldsets: Appearance, Map & animation, Statistics & information, with one
+reset per source. Only Appearance has Skin controls; Snowfall remains
+conditional and independent of the selected style.
+
+The shared CSS contract now takes palette tokens (`--skin-face-top`,
+`--skin-face-bottom`, `--skin-edge-color`, `--skin-haze-color`,
+`--skin-second-color`) and a static `--skin-extreme-ornament` background.
+Medium uses dark coordinated gradients and side/bottom frame accents.
+Extreme adds original CSS corner motifs, a stronger header and map-shell
+lighting; the actual map SVG, event layers, controls, semantic family colours,
+source identifiers and stale indicators are not recoloured. The Sentinel
+adapter sets its existing `--hud-surface` and `--hud-light` tokens instead of
+creating rectangular panels; stale edge paint retains priority. New dark
+Feels can reuse the rectangular surface classes or supply a shape adapter.
+A light Feel should set `data-skin-tone=light` and define/test an appropriate
+light palette before enabling expanded panel decoration. Older clients without
+`color-mix` retain the original panel appearance.
+
+Extreme can allocate at most one extra Canvas 2D atmosphere behind all
+wallboard content: a 960×192 Aurora curtain, or for Winter and Christmas
+with Snowfall on, a bounded 640×720 snow texture (96 flakes per tile,
+48-second CSS translation). Panels remain static. Other styles keep the
+two original bounded header textures. Snowfall off omits both
+snow layers, static mode retains still imagery, and hidden/fullscreen,
+reduced-motion and forced-colour rules use the shared lifecycle. Print
+and map-only fullscreen do not receive the new decorative surfaces.
+No external assets, JS animation loop, per-panel canvases, new API traffic,
+server configuration or new dependencies. The expanded Skin surfaces must
+be checked in every real Feel and on TV/mobile layouts before claiming
+visual acceptance; separate client performance from server resource usage.

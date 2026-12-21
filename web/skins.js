@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   // Decorative artwork is independent of Feel, source, map and event data.
-  // Paint two small textures once; CSS may move them, never redraw them per frame.
+  // Paint bounded textures once; CSS may move them, never redraw them per frame.
   const width=960,height=192;
   function aurora(ctx,layer){
     const upper=layer===0, phase=upper ? .7 : 2.5;
@@ -65,10 +65,10 @@
       iceCrystal(ctx,x,n%2===0?0:h,h*(.12+random()*.12),random()*Math.PI/3);
     }
   }
-  function snowfall(ctx,w,h,seed=217){
+  function snowfall(ctx,w,h,seed=217,count=42){
     // Two identical vertical tiles. The CSS translation of exactly one tile
     // loops seamlessly, with no particle elements, redraws or JS timers.
-    const tile=h/2, random=seededRandom(seed),count=42;
+    const tile=h/2, random=seededRandom(seed);
     for(let i=0;i<count;i++){
       const x=random()*w,y=random()*tile,r=.48+random()*1.04;
       const alpha=.42+random()*.54;
@@ -143,7 +143,16 @@
   }
   // Shared slot, lifecycle and resource limits; individual skins only supply
   // their painter, optional texture sizing, decorative CSS and motion.
-  const painters=new Map([['aurora',{paint:aurora}],['winter',{paint:winter,size:snowySize}],['christmas',{paint:christmas,size:snowySize}]]);
+  // Extreme may supply one shared atmosphere, also painted just once.
+  function snowAtmosphere(body,seed){
+    const ratio=body.clientWidth>0?body.clientHeight/body.clientWidth:9/16;
+    return {kind:'snow',width:640,height:2*Math.max(180,Math.min(360,Math.round(640*ratio))),paint:(ctx,w,h)=>snowfall(ctx,w,h,seed,96)};
+  }
+  const painters=new Map([
+    ['aurora',{paint:aurora,atmosphere:()=>({kind:'aurora',width,height,paint:ctx=>aurora(ctx,0)})}],
+    ['winter',{paint:winter,size:snowySize,atmosphere:body=>snowAtmosphere(body,218)}],
+    ['christmas',{paint:christmas,size:snowySize,atmosphere:body=>snowAtmosphere(body,2413)}]
+  ]);
   function startSkin(win,doc,prefs){
     const root=doc.documentElement;
     if(root.dataset.view!=='situationroom')return;
@@ -155,6 +164,7 @@
     const header=doc.querySelector('.wall-header');
     if(!header)return;
     const intensity=Number(prefs.read(room,'skinIntensity','60'));
+    const style=prefs.read(room,'skinStyle','subtle');
     const snowy=prefs.skinHasSnow(skin),snowOn=prefs.read(room,'skinSnow','true')==='true';
     if(snowy)root.dataset.skinSnow=snowOn?'on':'off';
     root.style.setProperty('--skin-intensity',String(intensity/100));
@@ -173,11 +183,25 @@
       }catch{ /* Decoration must not prevent a usable wallboard. */ }
     }
     header.prepend(slot);
+    // One shared atmospheric texture behind all wallboard content, never
+    // a particle overlay or a per-panel canvas. Snowfall off omits it.
+    if(style==='extreme'&&(!snowy||snowOn)&&doc.body&&artwork.atmosphere){
+      const atmosphere=doc.createElement('div'),canvas=doc.createElement('canvas'),spec=artwork.atmosphere(doc.body);
+      atmosphere.className='skin-atmosphere';atmosphere.setAttribute('aria-hidden','true');atmosphere.setAttribute('data-skin-atmosphere',spec.kind);
+      canvas.width=spec.width;canvas.height=spec.height;
+      try{
+        const ctx=canvas.getContext('2d');
+        if(ctx){spec.paint(ctx,canvas.width,canvas.height);atmosphere.append(canvas);doc.body.prepend(atmosphere);}
+      }catch{ /* Same CSS-only fallback as the header. */ }
+    }
     const moving=(!snowy||snowOn)&&prefs.read(room,'skinMotion','slow')==='slow';
     const motion=win.matchMedia('(prefers-reduced-motion: reduce)');
     const contrast=win.matchMedia('(forced-colors: active)');
     let away=false;
-    function update(){root.dataset.skinMotion=moving&&!doc.hidden&&!away&&!motion.matches&&!contrast.matches&&!doc.fullscreenElement?'slow':'still';}
+    function update(){
+      root.dataset.skinStyle=contrast.matches?'subtle':style;
+      root.dataset.skinMotion=moving&&!doc.hidden&&!away&&!motion.matches&&!contrast.matches&&!doc.fullscreenElement?'slow':'still';
+    }
     doc.addEventListener('visibilitychange',update);
     doc.addEventListener('fullscreenchange',update);
     win.addEventListener('pagehide',()=>{away=true;update();});

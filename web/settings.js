@@ -6,7 +6,7 @@
   const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
   const countries=threatMapWorld.filter(c=>c[0]).map(c=>[c[0],c[1]]).sort((a,b)=>a[1].localeCompare(b[1]));
   const fields=[['destination','Destination country',[['','Choose country'],...countries],()=> ''],['animate','Map animations',[['true','On'],['false','Off']],()=>String(!motion.matches)],['rows','Recent event rows',['1','3','5','10','25','50','100'].map(v=>[v,v]),()=> '10'],['period','Default history period',[['1h','Last hour'],['24h','Last 24 hours'],['7d','Last 7 days'],['30d','Last 30 days']],()=> '24h'],['activityPeriod','Activity period',[['1h','Last hour'],['24h','Last 24 hours'],['7d','Last 7 days']],()=> '1h'],['rateUnit','Activity rate display',[['auto','Automatic'],['sec','Per second'],['min','Per minute'],['hour','Per hour'],['day','Per day']],()=> 'auto'],['thermalDuration','Thermal memory duration',[['0','Off'],['60','1 minute'],['300','5 minutes (default)'],['900','15 minutes'],['1800','30 minutes'],['3600','1 hour']],()=> '300'],['markerDuration','Origin marker fade duration',[['15','15 seconds (default)'],['30','30 seconds'],['60','1 minute'],['300','5 minutes'],['900','15 minutes'],['1800','30 minutes'],['3600','1 hour']],()=> '15'],['briefingInterval','Intelligence briefing interval',[['0','Off'],['10','10 seconds (default)'],['20','20 seconds'],['30','30 seconds'],['60','1 minute']],()=> '10'],['dayNight','Day & Night Earth',[['off','Off'],['line','Terminator only'],['shade','Subtle shading (default)']],()=> 'shade'],['feel','Feel',[['command-center','Command Center (default)'],['security-operations','Security Operations'],['sentinel','Sentinel / Futuristic']],()=> 'command-center'],['statisticsInterval','Period statistics refresh',[['15','15 seconds'],['30','30 seconds'],['60','1 minute'],['300','5 minutes (default)'],['900','15 minutes'],['2700','45 minutes'],['7200','2 hours'],['21600','6 hours'],['43200','12 hours'],['86400','24 hours']],()=> '300']];
-  const skinFields=[['skin','Skin',prefs.skinChoices,()=> 'none'],['skinIntensity','Skin intensity',prefs.skinIntensities.map(v=>[v,v+'%'+(v==='60'?' (default)':'')]),()=> '60'],['skinMotion','Skin motion',[['still','Static'],['slow','Slow drift (default)']],()=> 'slow'],['skinSnow','Snowfall',[['true','On (default)'],['false','Off']],()=> 'true']];
+  const skinFields=[['skin','Skin',prefs.skinChoices,()=> 'none'],['skinStyle','Skin style',prefs.skinStyles,()=> 'subtle'],['skinIntensity','Skin intensity',prefs.skinIntensities.map(v=>[v,v+'%'+(v==='60'?' (default)':'')]),()=> '60'],['skinMotion','Skin motion',[['still','Static'],['slow','Slow drift (default)']],()=> 'slow'],['skinSnow','Snowfall',[['true','On (default)'],['false','Off']],()=> 'true']];
   function message(ok){el('preference-message').textContent=ok?'Browser preferences saved. Reload other open views to apply changes.':'Could not save all preferences. Browser storage may be blocked or full.';}
   function theme(){el('theme').value=prefs.read('general','theme','dark');document.documentElement.dataset.theme=el('theme').value;}
   theme();el('theme').addEventListener('change',()=>{message(prefs.write('general','theme',el('theme').value));theme();});
@@ -31,15 +31,28 @@
   for(const source of ['live','demo','room-live','room-demo']){
     const controls=[],skinControls=new Map();
     const room=source.startsWith('room-'), group=el(source+'-preferences');
-    const roomOnly=['thermalDuration','markerDuration','briefingInterval','dayNight','feel'];
-    const shared=['destination','animate','activityPeriod','rateUnit'];
-    const applicable=fields.filter(([field])=>room?(shared.includes(field)||roomOnly.includes(field)):!roomOnly.includes(field));
-    if(room)applicable.unshift(...skinFields);
+    // Group actual controls, not just headings inserted into a flat list.
+    const definitions=room?[
+      ['Appearance',['feel',...skinFields.map(([field])=>field)]],
+      ['Map & animation',['destination','animate','thermalDuration','markerDuration','dayNight']],
+      ['Statistics & information',['activityPeriod','rateUnit','briefingInterval']]
+    ]:[['',['destination','animate','rows','period','activityPeriod','rateUnit','statisticsInterval']]];
+    const allFields=new Map([...fields,...skinFields].map(field=>[field[0],field]));
+    const applicable=[],groups=new Map();
+    for(const [title,keys] of definitions){
+      let section=group;
+      if(title){
+        section=document.createElement('fieldset');const heading=document.createElement('legend');
+        section.className='preference-group';heading.textContent=title;section.append(heading);group.append(section);
+      }
+      for(const key of keys){groups.set(key,section);applicable.push(allFields.get(key));}
+    }
     const syncSkin=()=>{
       if(!room)return;
       const skin=prefs.read(source,'skin','none'),enabled=skin!=='none';
       const snowy=prefs.skinHasSnow(skin),snowOn=prefs.read(source,'skinSnow','true')==='true';
       skinControls.get('skinIntensity').select.disabled=!enabled;
+      skinControls.get('skinStyle').select.disabled=!enabled;
       skinControls.get('skinMotion').select.disabled=!enabled||(snowy&&!snowOn);
       const snow=skinControls.get('skinSnow');snow.wrapper.hidden=!snowy;snow.select.disabled=!snowy;
     };
@@ -47,9 +60,8 @@
       const wrapper=document.createElement('label'), select=document.createElement('select');wrapper.className='field';wrapper.append(document.createTextNode(label));
       for(const [value,name] of options){const option=document.createElement('option');option.value=value;option.textContent=name;select.append(option);}
       wrapper.append(select);
-      if(field==='feel')group.prepend(wrapper);
-      else group.append(wrapper);
-      if(['skinIntensity','skinMotion','skinSnow'].includes(field))skinControls.set(field,{select,wrapper});
+      groups.get(field).append(wrapper);
+      if(['skinStyle','skinIntensity','skinMotion','skinSnow'].includes(field))skinControls.set(field,{select,wrapper});
       const load=()=>{select.value=prefs.read(source,field,fallback());};load();controls.push(load);
       select.addEventListener('change',()=>{message(prefs.write(source,field,select.value));load();syncSkin();});
     }

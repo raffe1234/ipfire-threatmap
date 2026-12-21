@@ -44,7 +44,7 @@ test('General explicitly explains the reload requirement for screen protection',
 test('Settings renders controls, saves per source and does not open event streams',async()=>{
  const vm=require('node:vm'),fs=require('node:fs');
  const {p}=fixture();const elements=new Map();
- function node(){return {children:[],value:'',textContent:'',handlers:{},prepend(child){this.children.unshift(child)},append(...nodes){this.children.push(...nodes)},replaceChildren(){this.children=[]},addEventListener(name,fn){this.handlers[name]=fn}};}
+ function node(tag){return {tag,children:[],value:'',textContent:'',handlers:{},prepend(child){this.children.unshift(child)},append(...nodes){this.children.push(...nodes)},replaceChildren(){this.children=[]},addEventListener(name,fn){this.handlers[name]=fn}};}
  const el=id=>{if(!elements.has(id))elements.set(id,node());return elements.get(id);};
  const links=['general','dashboard','situation-room','storage','system','setup','about','credits'].map(key=>({
    hash:'#'+key,textContent:key,setAttribute(){this.current=true},removeAttribute(){this.current=false}
@@ -97,13 +97,25 @@ test('Settings renders controls, saves per source and does not open event stream
  activity.children[1].value='7d';activity.children[1].handlers.change();rate.children[1].value='hour';rate.children[1].handlers.change();
  assert.equal(p.read('live','activityPeriod','1h'),'7d');assert.equal(p.read('demo','activityPeriod','1h'),'1h');assert.equal(p.read('demo','rateUnit','auto'),'hour');assert.equal(p.read('live','rateUnit','auto'),'auto');
  const interval=el('live-preferences').children[6];assert.equal(interval.children[0],'Period statistics refresh');assert.equal(interval.children[1].value,'300');assert.equal(interval.children[1].children.length,10);interval.children[1].value='15';interval.children[1].handlers.change();assert.equal(p.read('live','statisticsInterval','300'),'15');assert.equal(p.read('demo','statisticsInterval','300'),'300');
- const thermal=el('room-live-preferences').children[9];assert.equal(thermal.children[0],'Thermal memory duration');assert.equal(thermal.children[1].value,'300');thermal.children[1].value='900';thermal.children[1].handlers.change();assert.equal(p.read('room-live','thermalDuration','300'),'900');assert.equal(p.read('room-demo','thermalDuration','300'),'300');
- const marker=el('room-live-preferences').children[10];assert.equal(marker.children[0],'Origin marker fade duration');assert.equal(marker.children[1].value,'15');marker.children[1].value='30';marker.children[1].handlers.change();assert.equal(p.read('room-live','markerDuration','15'),'30');assert.equal(p.read('room-demo','markerDuration','15'),'15');
- const solar=el('room-live-preferences').children[12];assert.equal(solar.children[0],'Day & Night Earth');assert.equal(solar.children[1].value,'shade');assert.equal(solar.children[1].children.length,3);solar.children[1].value='line';solar.children[1].handlers.change();assert.equal(p.read('room-live','dayNight','shade'),'line');assert.equal(p.read('room-demo','dayNight','shade'),'shade');
- const feel=el('room-live-preferences').children[0];assert.equal(feel.children[0],'Feel');assert.equal(feel.children[1].value,'command-center');feel.children[1].value='security-operations';feel.children[1].handlers.change();assert.equal(p.read('room-live','feel','command-center'),'security-operations');assert.equal(p.read('room-demo','feel','command-center'),'command-center');
- const skin=el('room-live-preferences').children[1],intensity=el('room-live-preferences').children[2],skinMotion=el('room-live-preferences').children[3],snow=el('room-live-preferences').children[4];
+ const appearance=el('room-live-preferences').children[0],map=el('room-live-preferences').children[1],statistics=el('room-live-preferences').children[2];
+ assert.deepEqual(el('room-live-preferences').children.map(group=>[group.tag,group.children[0].tag,group.children[0].textContent]),[['fieldset','legend','Appearance'],['fieldset','legend','Map & animation'],['fieldset','legend','Statistics & information']]);
+ for(const source of ['room-live','room-demo']){
+   const groups=el(source+'-preferences').children;
+   assert.deepEqual(groups.map(group=>group.children.slice(1).map(field=>field.children[0])),[
+     ['Feel','Skin','Skin style','Skin intensity','Skin motion','Snowfall'],
+     ['Destination country','Map animations','Thermal memory duration','Origin marker fade duration','Day & Night Earth'],
+     ['Activity period','Activity rate display','Intelligence briefing interval']
+   ]);
+ }
+ assert.equal(statistics.children.length,4);
+ const thermal=map.children[3];assert.equal(thermal.children[0],'Thermal memory duration');assert.equal(thermal.children[1].value,'300');thermal.children[1].value='900';thermal.children[1].handlers.change();assert.equal(p.read('room-live','thermalDuration','300'),'900');assert.equal(p.read('room-demo','thermalDuration','300'),'300');
+ const marker=map.children[4];assert.equal(marker.children[0],'Origin marker fade duration');assert.equal(marker.children[1].value,'15');marker.children[1].value='30';marker.children[1].handlers.change();assert.equal(p.read('room-live','markerDuration','15'),'30');assert.equal(p.read('room-demo','markerDuration','15'),'15');
+ const solar=map.children[5];assert.equal(solar.children[0],'Day & Night Earth');assert.equal(solar.children[1].value,'shade');assert.equal(solar.children[1].children.length,3);solar.children[1].value='line';solar.children[1].handlers.change();assert.equal(p.read('room-live','dayNight','shade'),'line');assert.equal(p.read('room-demo','dayNight','shade'),'shade');
+ const feel=appearance.children[1];assert.equal(feel.children[0],'Feel');assert.equal(feel.children[1].value,'command-center');feel.children[1].value='security-operations';feel.children[1].handlers.change();assert.equal(p.read('room-live','feel','command-center'),'security-operations');assert.equal(p.read('room-demo','feel','command-center'),'command-center');
+ const skin=appearance.children[2],style=appearance.children[3],intensity=appearance.children[4],skinMotion=appearance.children[5],snow=appearance.children[6];
+ assert.equal(style.children[0],'Skin style');assert.equal(style.children[1].value,'subtle');assert.equal(style.children[1].disabled,true);
  assert.equal(skin.children[0],'Skin');assert.equal(skin.children[1].value,'none');assert.equal(intensity.children[1].disabled,true);assert.equal(skinMotion.children[1].disabled,true);assert.equal(snow.children[0],'Snowfall');assert.equal(snow.hidden,true);assert.equal(snow.children[1].disabled,true);
- skin.children[1].value='aurora';skin.children[1].handlers.change();assert.equal(intensity.children[1].disabled,false);assert.equal(skinMotion.children[1].disabled,false);assert.equal(snow.hidden,true);
+ skin.children[1].value='aurora';skin.children[1].handlers.change();assert.equal(style.children[1].disabled,false);style.children[1].value='extreme';style.children[1].handlers.change();assert.equal(p.read('room-live','skinStyle','subtle'),'extreme');assert.equal(p.read('room-demo','skinStyle','subtle'),'subtle');assert.equal(intensity.children[1].disabled,false);assert.equal(skinMotion.children[1].disabled,false);assert.equal(snow.hidden,true);
  intensity.children[1].value='100';intensity.children[1].handlers.change();skinMotion.children[1].value='still';skinMotion.children[1].handlers.change();
  assert.equal(p.read('room-live','skin','none'),'aurora');assert.equal(p.read('room-live','skinIntensity','60'),'100');assert.equal(p.read('room-live','skinMotion','slow'),'still');
  assert.equal(p.read('room-demo','skin','none'),'none');assert.equal(p.read('room-live','feel','command-center'),'security-operations');
@@ -115,7 +127,7 @@ test('Settings renders controls, saves per source and does not open event stream
  snow.children[1].value='false';snow.children[1].handlers.change();assert.equal(p.read('room-live','skinSnow','true'),'false');assert.equal(p.read('room-demo','skinSnow','true'),'true');assert.equal(skinMotion.children[1].disabled,true);
  skin.children[1].value='aurora';skin.children[1].handlers.change();assert.equal(snow.hidden,true);assert.equal(skinMotion.children[1].disabled,false);
  skin.children[1].value='winter';skin.children[1].handlers.change();assert.equal(snow.hidden,false);assert.equal(snow.children[1].value,'false');assert.equal(skinMotion.children[1].disabled,true);
- assert.equal(el('room-live-preferences').children.length,13);el('reset-room-live').handlers.click();assert.equal(skin.children[1].value,'none');assert.equal(intensity.children[1].value,'60');assert.equal(intensity.children[1].disabled,true);assert.equal(skinMotion.children[1].value,'slow');assert.equal(snow.hidden,true);assert.equal(snow.children[1].value,'true');assert.equal(thermal.children[1].value,'300');assert.equal(marker.children[1].value,'15');assert.equal(solar.children[1].value,'shade');assert.equal(feel.children[1].value,'command-center');
+ assert.equal(el('room-live-preferences').children.length,3);assert.equal(style.children[1].value,'extreme');el('reset-room-live').handlers.click();assert.equal(style.children[1].value,'subtle');assert.equal(style.children[1].disabled,true);assert.equal(skin.children[1].value,'none');assert.equal(intensity.children[1].value,'60');assert.equal(intensity.children[1].disabled,true);assert.equal(skinMotion.children[1].value,'slow');assert.equal(snow.hidden,true);assert.equal(snow.children[1].value,'true');assert.equal(thermal.children[1].value,'300');assert.equal(marker.children[1].value,'15');assert.equal(solar.children[1].value,'shade');assert.equal(feel.children[1].value,'command-center');
  const shift=el('pixel-shift'),dim=el('idle-dimming'),strength=el('dimming-strength');assert.equal(shift.value,'0');assert.equal(dim.value,'0');assert.equal(strength.value,'30');
  shift.value='5';shift.handlers.change();dim.value='15';dim.handlers.change();strength.value='100';strength.handlers.change();
  assert.equal(p.read('general','pixelShift','0'),'5');assert.equal(p.read('general','idleDimming','0'),'15');assert.equal(p.read('general','dimmingStrength','30'),'100');
@@ -140,7 +152,7 @@ test('dashboard uses Settings row count independently for both sources and close
  const {p}=fixture();p.write('live','rows','1');p.write('demo','rows','5');
  for(const source of ['live','demo']){
   const elements=new Map();let document,apply,connects=0,stops=0;const dnsSignals=[];
-  function node(){return {children:[],value:'',textContent:'',handlers:{},hidden:false,
+  function node(tag){return {tag,children:[],value:'',textContent:'',handlers:{},hidden:false,
    append(...nodes){this.children.push(...nodes)},replaceChildren(...nodes){this.children=nodes},
    get options(){return this.children},get selectedOptions(){return this.children.filter(n=>n.value===this.value)},
    setAttribute(){},addEventListener(name,fn){this.handlers[name]=fn},focus(){document.activeElement=this},
