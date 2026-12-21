@@ -26,7 +26,8 @@
     const values=new Map();
     for(const [scope,fields] of Object.entries(defaults)){
       for(const field of Object.keys(fields)){
-        const value=profile?.[scope]?.[field];
+        const profileScope=scope==='general'?'general':scope.startsWith('room-')?'situationroom':'dashboard';
+        const value=profile?.[profileScope]?.[field];
         if(typeof value==='string')values.set(key(scope,field),value);
       }
     }
@@ -62,8 +63,10 @@
     function read(source,field,fallback){const k=key(source,field);try{const v=storage.getItem(k);return valid(field,v)?v:fallback;}catch{return fallback;}}
     function write(source,field,value){const k=key(source,field);if(!valid(field,value))return false;try{storage.setItem(k,value);return true;}catch{return false;}}
     function reset(source){if(!owns(defaults,source))throw Error('Invalid preference source');let ok=true;for(const field of Object.keys(defaults[source])){const k=key(source,field);try{storage.removeItem(k);}catch{ok=false;}}return ok;}
-    function snapshot(reducedMotion=false){
-      return Object.fromEntries(Object.entries(defaults).map(([scope,fields])=>[scope,Object.fromEntries(Object.entries(fields).map(([field,fallback])=>[field,read(scope,field,field==='animate'?String(!reducedMotion):fallback)]))]));
+    function snapshot(source,reducedMotion=false){
+      if(!['live','demo'].includes(source))throw Error('Invalid profile source');
+      const scopes={general:'general',dashboard:source,situationroom:'room-'+source};
+      return Object.fromEntries(Object.entries(scopes).map(([target,scope])=>[target,Object.fromEntries(Object.entries(defaults[scope]).map(([field,fallback])=>[field,read(scope,field,field==='animate'?String(!reducedMotion):fallback)]))]));
     }
     return {read,write,reset,snapshot,validWallboardLabel,skinChoices,skinStyles,skinIntensities,skinHasSnow};
   }

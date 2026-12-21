@@ -1,5 +1,11 @@
 # Changelog
 
+## Patch 017a-fix3 — Source-independent profiles and resilient staging
+
+- Save one Dashboard and one Situation Room appearance per named profile, using the current source selected under General. Links can select Live, a firewall or Demo without changing the saved appearance.
+- Retain existing profile names and links by reading version 1 profiles with Live settings preferred; switch to version 2 only on explicit updates. Browser-local preferences remain independent.
+- Retry transient GHCR `unknown blob` failures during private carrier uploads, preserving the original carrier and all independent integrity checks.
+
 ## Patch 017a-fix2 — Clear display profile save and update feedback
 
 - Show **Update profile** when the entered profile name already exists, with explicit confirmation before replacement. New names continue to create profiles.

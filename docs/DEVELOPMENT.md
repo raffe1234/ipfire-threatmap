@@ -899,3 +899,9 @@ Transient network errors and HTTP 408/429/500/502/503/504 during read-only relea
 ### 017a-fix2 — Display profile feedback
 
 The name field checks the loaded profile list and offers an explicitly confirmed update for existing names. A stale list must never result in an implicit overwrite: the API still distinguishes create and replace. Save, management and link feedback are separate live status regions next to their controls. A successful write followed by a failed list refresh is reported as saved with a refresh warning, not as a failed write. No API, persistence or link format change.
+
+### 017a-fix3 — Source-independent display profiles and staging retry
+
+Named profiles now store three scopes: `general`, `dashboard` and `situationroom`. Saving or replacing a profile captures the browser preferences for the source currently selected in General (Demo or Live, including numbered firewalls). The link builder source is independent. A linked display maps the same saved scopes into both Live and Demo in its disposable preference store; normal browser-local settings remain separate. Version 1 profile files are validated and converted in memory, preferring each Live scope and falling back to Demo if missing. The file is written as version 2 only on an explicit successful Admin change. Names and links are retained; changing the chosen appearance requires updating the profile. Older builds cannot read the version 2 file.
+
+Private carrier uploads retry GHCR’s `unknown blob` response at most three times with increasing delays (5, 10 and 15 seconds), using the same imported image and tag. Check package privacy again before each retry. Permission and other errors fail immediately. A receipt requires a successful push and valid digest, and independent retrieval and bundle verification remain mandatory.

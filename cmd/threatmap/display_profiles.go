@@ -51,12 +51,38 @@ type displayProfileItem struct {
 // preferences may enter the public link payload. Scope never includes a source
 // selector, server settings, credentials, history, or Demo generator controls.
 var profileFields = map[string][]string{
-	"general":   {"theme", "wallboardLabel", "pixelShift", "idleDimming", "dimmingStrength"},
-	"live":      {"destination", "animate", "rows", "period", "activityPeriod", "rateUnit", "statisticsInterval", "overviewExpanded"},
-	"demo":      {"destination", "animate", "rows", "period", "activityPeriod", "rateUnit", "statisticsInterval", "overviewExpanded"},
-	"room-live": {"destination", "animate", "activityPeriod", "rateUnit", "thermalDuration", "markerDuration", "briefingInterval", "dayNight", "feel", "skin", "skinStyle", "skinIntensity", "skinMotion", "skinSnow"},
-	"room-demo": {"destination", "animate", "activityPeriod", "rateUnit", "thermalDuration", "markerDuration", "briefingInterval", "dayNight", "feel", "skin", "skinStyle", "skinIntensity", "skinMotion", "skinSnow"},
+	"general":       {"theme", "wallboardLabel", "pixelShift", "idleDimming", "dimmingStrength"},
+	"dashboard":     {"destination", "animate", "rows", "period", "activityPeriod", "rateUnit", "statisticsInterval", "overviewExpanded"},
+	"situationroom": {"destination", "animate", "activityPeriod", "rateUnit", "thermalDuration", "markerDuration", "briefingInterval", "dayNight", "feel", "skin", "skinStyle", "skinIntensity", "skinMotion", "skinSnow"},
 }
+
+// Only version 1 files may use the previous source-specific scopes.
+var legacyProfileFields = map[string][]string{
+	"general":   profileFields["general"],
+	"live":      profileFields["dashboard"],
+	"demo":      profileFields["dashboard"],
+	"room-live": profileFields["situationroom"],
+	"room-demo": profileFields["situationroom"],
+}
+
+func migrateDisplayPreferences(p displayPreferences) displayPreferences {
+	next := make(displayPreferences)
+	if general, ok := p["general"]; ok {
+		next["general"] = general
+	}
+	for _, pair := range []struct{ target, live, demo string }{
+		{"dashboard", "live", "demo"},
+		{"situationroom", "room-live", "room-demo"},
+	} {
+		if fields, ok := p[pair.live]; ok {
+			next[pair.target] = fields
+		} else if fields, ok := p[pair.demo]; ok {
+			next[pair.target] = fields
+		}
+	}
+	return next
+}
+
 var profileValues = map[string]string{
 	"theme": "dark light system", "pixelShift": "0 1 5 10", "idleDimming": "0 1 5 15 30 60", "dimmingStrength": "10 20 30 40 50 60 70 80 90 100",
 	"animate": "true false", "rows": "1 3 5 10 25 50 100", "period": "1h 24h 7d 30d", "activityPeriod": "1h 24h 7d", "rateUnit": "auto sec min hour day", "statisticsInterval": "15 30 60 300 900 2700 7200 21600 43200 86400", "overviewExpanded": "0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15",
@@ -78,11 +104,15 @@ var profileCountries = func() map[string]bool {
 func validProfileID(id string) bool { return len(id) <= 40 && profileIDPattern.MatchString(id) }
 
 func validDisplayPreferences(p displayPreferences) bool {
+	return validDisplayPreferencesFor(p, profileFields)
+}
+
+func validDisplayPreferencesFor(p displayPreferences, schema map[string][]string) bool {
 	if p == nil {
 		return false
 	}
 	for scope, fields := range p {
-		allowed, ok := profileFields[scope]
+		allowed, ok := schema[scope]
 		if !ok || fields == nil {
 			return false
 		}
@@ -161,12 +191,19 @@ func (p *displayProfiles) load() error {
 	d := json.NewDecoder(strings.NewReader(string(raw)))
 	d.DisallowUnknownFields()
 	var file displayProfileFile
-	if d.Decode(&file) != nil || d.Decode(new(any)) != io.EOF || file.Version != 1 || file.Profiles == nil || len(file.Profiles) > maxDisplayProfiles {
+	if d.Decode(&file) != nil || d.Decode(new(any)) != io.EOF || (file.Version != 1 && file.Version != 2) || file.Profiles == nil || len(file.Profiles) > maxDisplayProfiles {
 		return fmt.Errorf("invalid display profile file")
 	}
 	for id, settings := range file.Profiles {
-		if !validProfileID(id) || !validDisplayPreferences(settings) {
+		schema := profileFields
+		if file.Version == 1 {
+			schema = legacyProfileFields
+		}
+		if !validProfileID(id) || !validDisplayPreferencesFor(settings, schema) {
 			return fmt.Errorf("invalid saved display profile")
+		}
+		if file.Version == 1 {
+			file.Profiles[id] = migrateDisplayPreferences(settings)
 		}
 	}
 	p.data = file.Profiles
@@ -177,7 +214,7 @@ func (p *displayProfiles) load() error {
 // private temporary file has been flushed and atomically renamed. A bad or
 // inaccessible existing file is not silently discarded or rewritten.
 func (p *displayProfiles) persist(next map[string]displayPreferences) error {
-	raw, err := json.Marshal(displayProfileFile{1, next})
+	raw, err := json.Marshal(displayProfileFile{2, next})
 	if err != nil {
 		return err
 	}

@@ -18,8 +18,12 @@
       const o=doc.createElement('option');o.value=option.value;o.textContent=option.textContent;source.append(o);
     }
     source.value=el('display-source').value;
+    const settingsSource=()=>el('display-source').value==='demo'?'demo':'live';
+    const settingsLabel=()=>settingsSource()==='demo'?'Demo':'Live';
     const exists=id=>loaded&&Array.from(picker.options).some(o=>o.value===id);
     function sync(){
+      const savingFrom='Using '+settingsLabel()+' settings (General → Data source) for all linked data sources.';
+      if(el('profile-save-source').textContent!==savingFrom)message('profile-save-source',savingFrom);
       const updating=exists(name.value);
       create.textContent=updating?'Update profile':'Save current settings';
       const hint=!loaded?'':!validID(name.value)?'Enter a valid profile name.':updating?'This profile already exists. Updating it keeps its existing links.':'A new profile will be created.';
@@ -69,7 +73,7 @@
     async function change(action,id,status){
       if(busy||!loaded||!validID(id))return;
       message(status,'');
-      if(action!=='create'&&!win.confirm(action==='replace'?'Update "'+id+'" with the current browser settings? Its existing links will use the updated profile after reload.':'Delete "'+id+'"? Links to this profile will stop working.')){
+      if(action!=='create'&&!win.confirm(action==='replace'?'Update "'+id+'" with the current '+settingsLabel()+' display settings? Its existing links will use the updated profile after reload.':'Delete "'+id+'"? Links to this profile will stop working.')){
         message(status,'Cancelled. Profile unchanged.');
         return;
       }
@@ -79,7 +83,7 @@
       message(status,verb+' "'+id+'"…');
       try{
         const command={action,id};
-        if(action!=='delete')command.settings=prefs.snapshot(win.matchMedia('(prefers-reduced-motion: reduce)').matches);
+        if(action!=='delete')command.settings=prefs.snapshot(settingsSource(),win.matchMedia('(prefers-reduced-motion: reduce)').matches);
         await request(command);
         const outcome=action==='delete'?'Deleted "'+id+'".':action==='replace'?'Updated "'+id+'". Reload displays using this profile to apply changes.':'Saved "'+id+'". Your profile is ready to use.';
         loaded=false;

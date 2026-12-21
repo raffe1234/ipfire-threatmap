@@ -41,12 +41,13 @@ function setup(t) {
     // Keep the real bundle verifier covered by release-index.test.cjs; this
     // mock additionally requires the copied payload and returns its receipt.
     exe('node', 'test "$2" = verify; test "$(cat "$3/payload")" = "exact bytes"; cat "$3/receipt.json"');
+    exe('sleep', 'echo "$*" >> "$DOCKER_LOG"');
     exe('docker', [
         'printf "%s\\n" "$*" >> "$DOCKER_LOG"',
         'case "$1" in',
         'login) cat >/dev/null ;;',
         'import) cp "$4" "$REMOTE_CARRIER"; test "$5" = "' + repo + ':' + tag + '" ;;',
-        'push) test "$2" = "' + repo + ':' + tag + '"; echo "' + tag + ': digest: ' + carrier + ' size: 529" ;;',
+        'push) test "$2" = "' + repo + ':' + tag + '"; n=$(grep -c "^push " "$DOCKER_LOG"); if [ "${FAIL_PUSH:-}" = denied ]; then echo "denied: write_package" >&2; exit 1; fi; if [ "$n" -le "${UNKNOWN_BLOB_ATTEMPTS:-0}" ]; then echo "unknown blob" >&2; exit 1; fi; echo "' + tag + ': digest: ' + carrier + ' size: 529" ;;',
         'pull) test "$4" = "' + repo + '@' + carrier + '" ;;',
         'create) test "$6" = "' + repo + '@' + carrier + '"; echo fake-container ;;',
         'cp) tar -xf "$REMOTE_CARRIER" -C "$3" --strip-components=1; if [ "${ALTER_PAYLOAD:-}" = yes ]; then echo wrong > "$3/payload"; fi ;;',
@@ -138,4 +139,29 @@ test('rejects altered carrier receipt, lost privacy and changed extracted payloa
     assert.notEqual(f.run(f.retrieve).status, 0);
     fs.writeFileSync(f.pkg, JSON.stringify(privatePackage));
     assert.notEqual(f.run(f.retrieve, { ALTER_PAYLOAD: 'yes' }).status, 0);
+});
+
+test('private carrier retries unknown blob with the same tag and import; verifies receipt after success', t => {
+    const f = setup(t);
+    const result = f.run(f.store, { UNKNOWN_BLOB_ATTEMPTS: '2' });
+    assert.equal(result.status, 0, result.stderr);
+    const log = fs.readFileSync(f.log, 'utf8');
+    assert.equal(log.match(/^import /gm).length, 1);
+    assert.equal(log.match(/^push /gm).length, 3);
+    assert.match(result.stderr, /retrying private carrier push/);
+    const receipt = JSON.parse(fs.readFileSync(path.join(f.evidence, 'staging-receipt.json'), 'utf8'));
+    assert.equal(receipt.carrier_digest, carrier);
+    assert.equal(f.run(f.retrieve).status, 0);
+});
+
+test('private carrier fails closed after bounded retries and does not retry permission errors', t => {
+    for (const [extra, expected] of [[{ UNKNOWN_BLOB_ATTEMPTS: '10' }, 4], [{ FAIL_PUSH: 'denied' }, 1]]) {
+        const f = setup(t);
+        const result = f.run(f.store, extra);
+        assert.notEqual(result.status, 0);
+        const log = fs.readFileSync(f.log, 'utf8');
+        assert.equal(log.match(/^push /gm).length, expected);
+        assert.equal(log.match(/^import /gm).length, 1);
+        assert.equal(fs.existsSync(path.join(f.evidence, 'staging-receipt.json')), false);
+    }
 });

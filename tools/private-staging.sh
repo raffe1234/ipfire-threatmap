@@ -82,7 +82,21 @@ if [ "$mode" = store ]; then
     # Re-check immediately before transferring, and again after transfer.
     check_private
     printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin >/dev/null
-    docker push "$reference" | tee "$temporary/push.log"
+    # GHCR can temporarily report "unknown blob" even after accepting
+    # the layer. Retry only that error, using the same imported carrier.
+    # Keep only the successful attempt's output for digest extraction.
+    for attempt in 1 2 3 4; do
+        if docker push "$reference" 2>&1 | tee "$temporary/push.log"; then
+            break
+        fi
+        if [ "$attempt" = 4 ] || ! grep -qi 'unknown blob' "$temporary/push.log"; then
+            echo 'Private carrier push failed; refusing to write a receipt.' >&2
+            exit 1
+        fi
+        echo "GHCR reported unknown blob; retrying private carrier push ($attempt/3)." >&2
+        sleep "$((attempt * 5))"
+        check_private
+    done
     carrier=$(awk -v tag="$tag:" '$1 == tag && $2 == "digest:" { print $3 }' "$temporary/push.log")
     [[ "$carrier" =~ ^sha256:[0-9a-f]{64}$ ]]
     check_private

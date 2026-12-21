@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -18,11 +19,9 @@ import (
 
 func sampleProfile() displayPreferences {
 	return displayPreferences{
-		"general":   {"theme": "system", "wallboardLabel": "IPFire 2", "pixelShift": "5", "idleDimming": "15", "dimmingStrength": "100"},
-		"live":      {"destination": "SE", "period": "7d", "rows": "25", "animate": "false", "activityPeriod": "1h", "rateUnit": "auto", "statisticsInterval": "300", "overviewExpanded": "15"},
-		"demo":      {"destination": "", "animate": "true", "rows": "10", "period": "24h", "activityPeriod": "24h", "rateUnit": "min", "statisticsInterval": "15", "overviewExpanded": "0"},
-		"room-live": {"feel": "security-operations", "skin": "aurora", "skinStyle": "extreme", "skinIntensity": "60", "skinMotion": "still", "skinSnow": "false", "destination": "ES", "animate": "false", "activityPeriod": "7d", "rateUnit": "hour", "thermalDuration": "300", "markerDuration": "60", "briefingInterval": "10", "dayNight": "line"},
-		"room-demo": {"feel": "sentinel", "skin": "christmas", "skinStyle": "medium", "skinIntensity": "100", "skinMotion": "slow", "skinSnow": "true", "destination": "FI", "animate": "true", "activityPeriod": "1h", "rateUnit": "sec", "thermalDuration": "900", "markerDuration": "15", "briefingInterval": "0", "dayNight": "shade"},
+		"general":       {"theme": "system", "wallboardLabel": "IPFire 2", "pixelShift": "5", "idleDimming": "15", "dimmingStrength": "100"},
+		"dashboard":     {"destination": "SE", "period": "7d", "rows": "25", "animate": "false", "activityPeriod": "1h", "rateUnit": "auto", "statisticsInterval": "300", "overviewExpanded": "15"},
+		"situationroom": {"feel": "sentinel", "skin": "christmas", "skinStyle": "medium", "skinIntensity": "100", "skinMotion": "slow", "skinSnow": "true", "destination": "FI", "animate": "true", "activityPeriod": "1h", "rateUnit": "sec", "thermalDuration": "900", "markerDuration": "15", "briefingInterval": "0", "dayNight": "shade"},
 	}
 }
 
@@ -35,7 +34,7 @@ func TestDisplayProfileValidation(t *testing.T) {
 			t.Fatalf("accepted %q", id)
 		}
 	}
-	for _, p := range []displayPreferences{nil, {"general": nil}, {"general": {"ADMIN_PASSWORD": "secret"}}, {"server": {"theme": "dark"}}, {"room-demo": {"skin": "<script>"}}, {"general": {"wallboardLabel": "a<b"}}, {"general": {"wallboardLabel": "abcdefghijkl"}}, {"live": {"destination": "ZZ"}}, {"demo": {"source": "demo"}}, {"room-demo": {"thermalDuration": "3"}}} {
+	for _, p := range []displayPreferences{nil, {"general": nil}, {"general": {"ADMIN_PASSWORD": "secret"}}, {"server": {"theme": "dark"}}, {"situationroom": {"skin": "<script>"}}, {"general": {"wallboardLabel": "a<b"}}, {"general": {"wallboardLabel": "abcdefghijkl"}}, {"dashboard": {"destination": "ZZ"}}, {"dashboard": {"source": "demo"}}, {"live": {"destination": "SE"}}, {"situationroom": {"thermalDuration": "3"}}} {
 		if validDisplayPreferences(p) {
 			t.Fatalf("accepted %#v", p)
 		}
@@ -94,7 +93,7 @@ func TestDisplayProfilesLifecycle(t *testing.T) {
 	if err != nil || info.Mode().Perm() != 0600 {
 		t.Fatal(info, err)
 	}
-	if p, code := newDisplayProfiles(path).lookup("christmas-tv"); code != 200 || p["room-demo"]["destination"] != "FI" {
+	if p, code := newDisplayProfiles(path).lookup("christmas-tv"); code != 200 || p["situationroom"]["destination"] != "FI" {
 		t.Fatal(code, p)
 	}
 	for _, tc := range []struct{ view, source, kind, id string }{{"situationroom", "demo", "demo", "0"}, {"dashboard", "2", "live", "2"}, {"dashboard", "0", "live", "0"}, {"situationroom", "1", "live", "1"}} {
@@ -105,7 +104,7 @@ func TestDisplayProfilesLifecycle(t *testing.T) {
 		}
 		m := regexp.MustCompile(`data-display-preferences="([^"]*)"`).FindStringSubmatch(page)
 		var p displayPreferences
-		if len(m) != 2 || json.Unmarshal([]byte(html.UnescapeString(m[1])), &p) != nil || p["room-demo"]["feel"] != "sentinel" {
+		if len(m) != 2 || json.Unmarshal([]byte(html.UnescapeString(m[1])), &p) != nil || !reflect.DeepEqual(p, sampleProfile()) {
 			t.Fatal("missing or malformed preference attribute")
 		}
 		if tc.view == "dashboard" && !strings.Contains(page, `?view=situationroom&amp;source=`+tc.source+`&amp;settings=christmas-tv`) {
@@ -212,5 +211,62 @@ func TestDisplayProfileLimit(t *testing.T) {
 	}
 	if len(newDisplayProfiles(p.path).data) != maxDisplayProfiles {
 		t.Fatal("profile limit or persistence failure")
+	}
+}
+
+func TestDisplayProfileVersionOneMigration(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "display-profiles.json")
+	legacy := displayProfileFile{1, map[string]displayPreferences{
+		"saved": {
+			"general":   {"theme": "light"},
+			"live":      {"destination": "SE"},
+			"demo":      {"destination": "FI"},
+			"room-live": {"feel": "security-operations", "skin": "christmas"},
+			"room-demo": {"feel": "sentinel", "skin": "aurora"},
+		},
+		"demo-only": {"room-demo": {"feel": "sentinel"}, "demo": {"period": "7d"}},
+	}}
+	raw, _ := json.Marshal(legacy)
+	if err := os.WriteFile(path, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	p := newDisplayProfiles(path)
+	want := displayPreferences{
+		"general":       {"theme": "light"},
+		"dashboard":     {"destination": "SE"},
+		"situationroom": {"feel": "security-operations", "skin": "christmas"},
+	}
+	if got, code := p.lookup("saved"); code != 200 || !reflect.DeepEqual(got, want) {
+		t.Fatal(code, got)
+	}
+	if got, code := p.lookup("demo-only"); code != 200 || got["situationroom"]["feel"] != "sentinel" || got["dashboard"]["period"] != "7d" {
+		t.Fatal(code, got)
+	}
+	if got, err := os.ReadFile(path); err != nil || string(got) != string(raw) {
+		t.Fatal("migration wrote file on load", err)
+	}
+	r := httptest.NewRequest("POST", "/api/display-profiles", strings.NewReader(`{"action":"create","id":"new","settings":{}}`))
+	r.Header.Set("X-ThreatMap-Profiles", "1")
+	w := httptest.NewRecorder()
+	p.change(w, r)
+	if w.Code != 204 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	var migrated displayProfileFile
+	got, _ := os.ReadFile(path)
+	if err := json.Unmarshal(got, &migrated); err != nil || migrated.Version != 2 || !reflect.DeepEqual(migrated.Profiles["saved"], want) {
+		t.Fatal(err, migrated)
+	}
+	if got, code := newDisplayProfiles(path).lookup("saved"); code != 200 || !reflect.DeepEqual(got, want) {
+		t.Fatal(code, got)
+	}
+	// Reject even an invalid legacy scope which would otherwise be discarded.
+	legacy.Profiles["saved"]["demo"]["secret"] = "value"
+	raw, _ = json.Marshal(legacy)
+	if err := os.WriteFile(path, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, code := newDisplayProfiles(path).lookup("saved"); code != 503 {
+		t.Fatal("invalid legacy profile accepted", code)
 	}
 }

@@ -7,28 +7,37 @@ const {preferences,profileStorage}=require('../web/preferences.js');
 const {validID,displayLink,init}=require('../web/display-profiles.js');
 const countries=new Set(['SE','FI','ES']);
 
-test('snapshot captures complete settings in all five scopes, excluding source and server controls',()=>{
+test('snapshot captures selected source settings in three source-independent scopes',()=>{
   const storage=profileStorage({}),prefs=preferences(storage,countries);
   prefs.write('general','dimmingStrength','100');
   prefs.write('room-demo','feel','sentinel');prefs.write('room-demo','skin','christmas');
   prefs.write('room-demo','skinStyle','medium');prefs.write('room-demo','destination','FI');
   prefs.write('room-demo','thermalDuration','900');prefs.write('live','period','7d');
-  const snapshot=prefs.snapshot(true);
-  assert.deepEqual(Object.keys(snapshot),['general','live','demo','room-live','room-demo']);
-  assert.deepEqual(Object.values(snapshot).map(v=>Object.keys(v).length),[5,8,8,14,14]);
+  prefs.write('room-live','feel','security-operations');
+  const snapshot=prefs.snapshot('demo',true);
+  assert.deepEqual(Object.keys(snapshot),['general','dashboard','situationroom']);
+  assert.deepEqual(Object.values(snapshot).map(v=>Object.keys(v).length),[5,8,14]);
   assert.equal(snapshot.general.dimmingStrength,'100');
-  assert.equal(snapshot['room-demo'].feel,'sentinel');
-  assert.equal(snapshot['room-demo'].destination,'FI');
-  assert.equal(snapshot['room-demo'].animate,'false');
-  assert.equal(snapshot['room-demo'].skinStyle,'medium');
-  assert.equal(snapshot['room-demo'].thermalDuration,'900');
-  assert.equal(snapshot['room-live'].skin,'none');
-  assert.equal(snapshot.live.period,'7d');
-  assert.equal(snapshot.demo.period,'24h');
-  assert.equal(snapshot.demo.overviewExpanded,'0');
+  assert.equal(snapshot.situationroom.feel,'sentinel');
+  assert.equal(snapshot.situationroom.destination,'FI');
+  assert.equal(snapshot.situationroom.animate,'false');
+  assert.equal(snapshot.situationroom.skinStyle,'medium');
+  assert.equal(snapshot.situationroom.thermalDuration,'900');
+  assert.equal(snapshot.dashboard.period,'24h');
+  assert.equal(snapshot.dashboard.overviewExpanded,'0');
+  const live=prefs.snapshot('live');
+  assert.equal(live.situationroom.feel,'security-operations');
+  assert.equal(live.situationroom.skin,'none');
+  assert.equal(live.dashboard.period,'7d');
+  for(const saved of [live,snapshot]){
+    const p=preferences(profileStorage(saved),countries);
+    assert.deepEqual(p.snapshot('live'),saved);
+    assert.deepEqual(p.snapshot('demo'),saved);
+  }
+  assert.throws(()=>prefs.snapshot('2'));
 });
 test('profile page uses a single disposable store and never accesses localStorage',()=>{
-  const dataset={displayProfile:'christmas-tv',displayPreferences:JSON.stringify({'general':{theme:'light'},'room-demo':{feel:'sentinel',destination:'FI'}})};
+  const dataset={displayProfile:'christmas-tv',displayPreferences:JSON.stringify({'general':{theme:'light'},'situationroom':{feel:'sentinel',destination:'FI'}})};
   const document={documentElement:{dataset}},window={};
   const forbidden=()=>{throw Error('localStorage accessed');};
   vm.runInNewContext(fs.readFileSync('web/preferences.js','utf8'),{window,document,localStorage:{getItem:forbidden,setItem:forbidden,removeItem:forbidden},threatMapWorld:[['FI','Finland']]});
@@ -36,6 +45,8 @@ test('profile page uses a single disposable store and never accesses localStorag
   const p=window.threatMapPreferences();
   assert.equal(p.read('room-demo','feel','command-center'),'sentinel');
   assert.equal(p.read('room-demo','destination',''),'FI');
+  assert.equal(p.read('room-live','feel','command-center'),'sentinel');
+  assert.equal(p.read('room-live','destination',''),'FI');
   assert.equal(p.read('room-live','skin','none'),'none');
   assert.equal(p.write('demo','period','7d'),true);
   assert.equal(window.threatMapPreferences().read('demo','period','24h'),'7d');
@@ -77,6 +88,7 @@ test('Settings creates, replaces, links and deletes a profile with explicit Admi
   assert.equal(el('profile-create').textContent,'Save current settings');
   await el('profile-create').handlers.click();
   assert.equal(commands[0].action,'create');
+  assert.match(el('profile-save-source').textContent,/Using Live settings/);
   assert.match(el('profile-save-status').textContent,/Saved "saved"/);
   assert.equal(el('profile-create').textContent,'Update profile');
   assert.match(el('profile-name-state').textContent,/already exists/);
@@ -84,25 +96,30 @@ test('Settings creates, replaces, links and deletes a profile with explicit Admi
   el('profile-source').value='demo';el('profile-source').handlers.change();
   assert.match(el('profile-link').value,/source=demo/);
   prefs.write('room-demo','feel','sentinel');
+  // Link source is independent of the source used for saving.
+  assert.equal(commands[0].settings.situationroom.feel,'command-center');
+  el('display-source').value='demo';
+  el('profile-source').value='0';el('profile-source').handlers.change();
   // The actual reported workflow: edit settings and return without editing the name.
   await controller.load();
   assert.equal(el('profile-create').textContent,'Update profile');
+  assert.match(el('profile-save-source').textContent,/Using Demo settings/);
   confirmUpdate=false;
   await el('profile-create').handlers.click();
   assert.equal(commands.length,1);
   assert.match(el('profile-save-status').textContent,/Cancelled.*unchanged/);
   assert.match(confirmations.at(-1),/Update "saved"/);
-  assert.notEqual(items.get('saved')['room-demo'].feel,'sentinel');
+  assert.notEqual(items.get('saved').situationroom.feel,'sentinel');
   confirmUpdate=true;
   await el('profile-create').handlers.click();
   assert.equal(commands[1].action,'replace');
-  assert.equal(commands[1].settings['room-demo'].feel,'sentinel');
+  assert.equal(commands[1].settings.situationroom.feel,'sentinel');
   assert.match(el('profile-save-status').textContent,/Updated "saved".*Reload/);
   assert.match(el('profile-link').value,/settings=saved$/);
   // Preserve the alternative explicit management action and local feedback.
   prefs.write('room-demo','skin','aurora');
   await el('profile-replace').handlers.click();
-  assert.equal(commands[2].settings['room-demo'].skin,'aurora');
+  assert.equal(commands[2].settings.situationroom.skin,'aurora');
   assert.match(el('profile-management-status').textContent,/Updated "saved"/);
   assert.equal(el('profile-save-status').textContent,'');
   el('profile-name').value='another';el('profile-name').handlers.input();

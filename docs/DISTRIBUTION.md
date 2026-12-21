@@ -19,7 +19,7 @@ The Dockerfile accepts these build arguments:
 | `GO_BASE_IMAGE` | `golang:1.26-trixie` | Multi-platform index digest |
 | `RUNTIME_BASE_IMAGE` | `debian:trixie-slim` | Multi-platform index digest |
 | `SOURCE_REVISION` | `unknown` | Checked-out full Git commit |
-| `IMAGE_VERSION` | `1.10.2-dev` | Development version or explicit preflight candidate |
+| `IMAGE_VERSION` | `1.10.3-dev` | Development version or explicit preflight candidate |
 
 Do not label a modified or uncommitted source tree with a clean commit hash. The archive is authoritative for the actual project files in a local build. Build arguments containing base references must be exact immutable references for release builds; a tag alone is not a recorded digest.
 
@@ -819,3 +819,7 @@ A new owner-pushed stable version tag invokes the complete verified delivery pip
 #### Transient publication read failures
 
 The automated publisher retries transient read failures up to four attempts with bounded backoff, including interrupted anonymous asset downloads. It rechecks exact source bytes from the public URL before image publication. It does not retry publication writes, accept integrity mismatches or overwrite an existing version. Inspect the logged release phase and asset name if a run still fails. A source-only release with pending container verification is not a completed Docker distribution. Keep the existing tag and publish a new version; do not move a public tag or replace its source assets.
+
+## 017a-fix3 — Transient private staging uploads
+
+A GHCR `unknown blob` error during a private carrier push triggers up to three retries with 5, 10 and 15 second delays. The same imported carrier and run/architecture tag are used, package privacy is rechecked, and only the successful push output supplies the carrier digest. Exhausted retries or other errors stop the job without a staging receipt. The independent runner must still pull by digest and verify the exact sealed bundle. No change to public release authorization or advisory vulnerability reporting.
