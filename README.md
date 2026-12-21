@@ -83,13 +83,13 @@ See [map and flag credits](docs/LICENSES.md#third-party-components), [Sentinel i
 
 No IPFire, Compose, GeoIP download or real traffic required. Install [Docker](docs/INSTALL.md#prepare-the-host).
 If [GitHub Releases](https://github.com/raffe1234/ipfire-threatmap/releases) lists
-the 1.11.0 container as publicly available, run:
+the 1.11.1 container as publicly available, run:
 
 ```sh
-docker pull ghcr.io/raffe1234/ipfire-threatmap:1.11.0
+docker pull ghcr.io/raffe1234/ipfire-threatmap:1.11.1
 docker run --rm --name threatmap-demo --read-only --cap-drop ALL \
   --security-opt no-new-privileges:true -e DEMO_MODE=true \
-  -p 127.0.0.1:8099:8098 ghcr.io/raffe1234/ipfire-threatmap:1.11.0
+  -p 127.0.0.1:8099:8098 ghcr.io/raffe1234/ipfire-threatmap:1.11.1
 ```
 
 Otherwise install Git and run the source-build alternative in a Linux or
@@ -113,7 +113,7 @@ Use the prebuilt Docker image for a normal installation (no local build).
 Choose a version with verified image availability in
 [GitHub Releases](https://github.com/raffe1234/ipfire-threatmap/releases)
 and use the Compose configuration from its Git tag. The worked example below
-uses 1.11.0; if you choose a different published version, use its tag and
+uses 1.11.1; if you choose a different published version, use its tag and
 matching image reference. If no suitable published image is available, use the
 source-build alternative.
 
@@ -142,7 +142,7 @@ For the published-image example, use the matching Git tag (Compose v2.26 or newe
 recommended):
 
 ```sh
-git clone --branch v1.11.0 --depth 1 https://github.com/raffe1234/ipfire-threatmap.git
+git clone --branch v1.11.1 --depth 1 https://github.com/raffe1234/ipfire-threatmap.git
 cd ipfire-threatmap
 ```
 
@@ -171,7 +171,7 @@ For a published-image installation, explicitly select the version in the same pr
 `.env` file:
 
 ```dotenv
-THREATMAP_IMAGE=ghcr.io/raffe1234/ipfire-threatmap:1.11.0
+THREATMAP_IMAGE=ghcr.io/raffe1234/ipfire-threatmap:1.11.1
 ```
 
 For multiple firewalls, use [numbered firewall configuration](docs/INSTALL.md#multiple-ipfire-firewalls-optional). Optionally set `ADMIN_PASSWORD` before starting. **Without a password, everyone who can reach the app can use Settings and control Demo.** Viewer access is always anonymous. HTTP is unencrypted. See [access and storage options](docs/INSTALL.md#configuration-reference).

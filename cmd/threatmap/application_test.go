@@ -588,9 +588,22 @@ func TestPublicInformationSharesSettingsContent(t *testing.T) {
 			}
 		})
 	}
-	if w := request("GET", "/setup", false); !strings.Contains(w.Body.String(), `href="/?view=settings#system"`) ||
-		!strings.Contains(w.Body.String(), `href="/?view=settings#storage"`) {
+	setup := request("GET", "/setup", false)
+	if !strings.Contains(setup.Body.String(), `href="/?view=settings#system"`) ||
+		!strings.Contains(setup.Body.String(), `href="/?view=settings#storage"`) {
 		t.Fatal("setup troubleshooting must link to protected Settings sections")
+	}
+	// The native HTTP smoke test must match the published-image instructions
+	// actually served to users, including the release Compose overlay.
+	for _, text := range []string{
+		"docker compose -f compose.yaml -f compose.release.yaml config --quiet",
+		"docker compose -f compose.yaml -f compose.release.yaml run --rm --no-deps threatmap --check-config",
+		"docker compose -f compose.yaml -f compose.release.yaml up -d --no-build",
+		"docs/USER-GUIDE.md",
+	} {
+		if !strings.Contains(setup.Body.String(), text) {
+			t.Errorf("public Setup Guide missing %q", text)
+		}
 	}
 	if w := request("GET", "/?view=settings", false); w.Code != http.StatusSeeOther ||
 		w.Header().Get("Location") != "/admin/login?next=settings" {

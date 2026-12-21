@@ -1,5 +1,10 @@
 # Changelog
 
+## Patch 018a-fix1 — Align native CI with the revised Setup Guide (1.11.1)
+
+- Update the native HTTP smoke test and its Go regression checks to verify the published-image Compose commands in the actual served Setup Guide. The old check expected source-build instructions, causing both 1.11.0 release jobs to fail after startup.
+- Use the next unused version, 1.11.1, in the prebuilt installation examples and build identity. Do not move the failed 1.11.0 tag. No changes to receiver, stored data, display preferences or profile behavior.
+
 ## Patch 018a — Documentation and contextual help (1.11.0)
 
 - Add a detailed User Guide and accessible Settings help links for General, Dashboard, Situation Room, Display Profiles, Data & Storage, System Status and Setup Guide; link the guide from About and README.
