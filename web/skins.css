@@ -96,8 +96,8 @@
   }
   :root[data-skin-tone=light][data-skin-style]{--skin-header-ceiling:.14}
 
-  /* Scene assets are used only by Extreme, served locally and never tiled.
-     Additional dark Feels can reuse these slots without copying artwork. */
+  /* Scene assets are shared by Medium and Extreme, served locally and never
+     tiled. Additional dark Feels can reuse these slots without copying art. */
   :root[data-skin=aurora]{
     --skin-face-top:#102f27;--skin-face-bottom:#141d30;
     --skin-edge-color:#77d8b8;--skin-haze-color:#66d7a8;--skin-second-color:#a68be9;
@@ -133,6 +133,32 @@
     }
     :root[data-feel=security-operations]{--skin-feel-panel:#091d25}
     :root[data-feel=sentinel]{--skin-feel-panel:#061928}
+
+    /* Medium uses the same scene as Extreme, but the centre recedes into the
+       Feel's own background. Keep the existing bounded header animation and
+       keep data surfaces opaque. Only a few instrument faces reveal the art,
+       with a local fade toward the opaque part of the panel. No tiled images,
+       pseudo-elements or additional textures per panel. */
+    :root[data-view=situationroom][data-skin][data-skin-style=medium]:not([data-skin-tone=light]){
+      --skin-medium-window:color-mix(in srgb,var(--skin-face-a) calc(100% - var(--skin-intensity,.6) * 40%),transparent);
+      --skin-medium-header-glass:color-mix(in srgb,var(--skin-face-a) calc(100% - var(--skin-intensity,.6) * 30%),transparent);
+    }
+    :root[data-view=situationroom][data-skin][data-skin-style=medium]:not([data-skin-tone=light]) body::before{
+      background:radial-gradient(ellipse at 50% 48%,var(--bg) 25%,color-mix(in srgb,var(--bg) 85%,transparent) 46%,#0003 82%,#0001 100%),var(--skin-scene) center/cover no-repeat;
+      opacity:calc(var(--skin-intensity,.6) * .85);
+    }
+    @media(max-aspect-ratio:4/3){
+      :root[data-view=situationroom][data-skin][data-skin-style=medium]:not([data-skin-tone=light]) body::before{
+        background-size:auto,100% auto;background-position:center,center top;
+      }
+    }
+    :root[data-view=situationroom][data-skin][data-skin-style=medium]:not([data-skin-tone=light]) .wall-header{
+      background:linear-gradient(90deg,var(--skin-medium-header-glass),var(--skin-face-a) 30%,var(--skin-face-b) 70%,var(--skin-medium-header-glass));
+    }
+
+    :root[data-view=situationroom][data-skin][data-skin-style=medium]:not([data-skin-tone=light]) footer{
+      background:var(--skin-face-b);
+    }
 
     /* A single artwork scene lets frost, greenery or aurora pass across panel
        boundaries. The dark veil limits contrast behind translucent glass. */
@@ -178,6 +204,31 @@
     }
     :root[data-view=situationroom][data-skin][data-feel=sentinel]:is([data-skin-style=medium],[data-skin-style=extreme]):not([data-skin-tone=light],.snapshot-stale) :is(.sentinel-column>.ocean,.activity-cards,.sentinel-bottom){
       --hud-light:linear-gradient(130deg,var(--skin-frame),color-mix(in srgb,var(--skin-frame) 60%,#173042) 48%,var(--skin-frame));
+    }
+    /* Medium's featured faces use semantic instrument roles rather than a
+       position in a particular grid. A shared scene remains spatially aligned
+       across them, with differently placed windows fading into solid material.
+       Metrics, feeds, telemetry, charts and footer need no image window. */
+    :root[data-view=situationroom][data-skin][data-skin-style=medium]:not([data-skin-tone=light]) .ocean:is(.source-status,.ops-coverage,.countries,.ports,.activity-mix):not(.map-panel *):not([hidden]){
+      --skin-medium-feature-paint:radial-gradient(ellipse at var(--skin-feature-origin,0% 0%),var(--skin-medium-window),var(--skin-face-a) 68%,var(--skin-face-b));
+    }
+    :root[data-view=situationroom][data-skin][data-skin-style=medium]:not([data-skin-tone=light]) :is(.countries,.ports,.activity-mix){
+      --skin-feature-origin:100% 0%;
+    }
+    :root[data-view=situationroom][data-skin][data-skin-style=medium]:not([data-skin-tone=light]) .ports{
+      --skin-feature-origin:100% 100%;
+    }
+    :root[data-view=situationroom][data-skin][data-skin-style=medium]:not([data-skin-tone=light]) .ops-coverage{
+      --skin-feature-origin:0% 100%;
+    }
+    :root[data-view=situationroom][data-skin][data-feel=sentinel][data-skin-style=medium]:not([data-skin-tone=light]) .sentinel-left>.countries{
+      --skin-feature-origin:0% 0%;
+    }
+    :root[data-view=situationroom][data-skin][data-skin-style=medium]:not([data-skin-tone=light],[data-feel=sentinel]) .ocean:is(.source-status,.ops-coverage,.countries,.ports,.activity-mix):not(.map-panel *):not([hidden]){
+      background:var(--skin-medium-feature-paint);
+    }
+    :root[data-view=situationroom][data-skin][data-feel=sentinel][data-skin-style=medium]:not([data-skin-tone=light]) .sentinel-column:not(.sentinel-bottom)>.ocean:is(.source-status,.ops-coverage,.countries,.ports,.activity-mix):not([hidden]){
+      --hud-surface:var(--skin-medium-feature-paint);
     }
     /* Only the map shell reveals the same scene. Geographic pixels, curves,
        controls, legend and the standalone fullscreen map remain untouched. */

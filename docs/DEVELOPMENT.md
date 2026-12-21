@@ -859,3 +859,24 @@ is not part of the map-only fullscreen subtree. On narrow portrait screens,
 fit the scene's full width near the top rather than cropping its edges.
 Check all current Feels on actual large and small displays before accepting
 the visual balance; the contrast scrim and glass are intentionally adjustable.
+
+
+### 016f — Refined Medium skins
+
+Medium reuses the 016e scene assets and renders the selected image once in
+the viewport's existing decorative layer. A radial veil fades the central
+art into the Feel background. The higher-transmission point of each selected
+instrument's radial material fades into an opaque tint toward the interior.
+The shared role selectors and local origin token allow future Feels to
+reuse the palette without repeating motifs or creating another image layer.
+Sentinel retains its clipped HUD surfaces; its combined bottom strip stays
+opaque. Data-heavy panels, map paint and footer legibility are preserved.
+The header keeps its original animation on top of a softly tinted face.
+
+The existing relative intensity scales scene visibility and glass transmission.
+Medium is independent of Extreme and Subtle; no changes to the motion
+lifecycle, preferences, data, assets or server APIs. Colour-mix support is
+required for the new materials; light Feels, forced colours and print retain
+the existing fallback. Narrow screens fit the scene near the top. Review the
+actual visuals on TV and desktop across all three current Feels; the automated
+checks enforce structure and resource limits, not perceptual contrast.

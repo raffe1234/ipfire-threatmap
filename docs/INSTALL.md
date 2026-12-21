@@ -237,7 +237,7 @@ completed-minutes activity are also available under `/api/live/1/` through
 `/api/live/10/` for configured slots (0 means combined). Demo remains
 separate. See [history](HISTORY.md#schema-v8-015b) for the schema upgrade.
 
-Optional decorative Skins (1.4.0+) are configured in **Settings → Situation Room → Appearance**. Select None (default), Aurora, Winter (1.5.0+) or Christmas (1.6.0+), then Skin style (1.7.0+): Subtle (original appearance, default), Medium (panels), or Extreme (continuous themed scene and glass panels, 1.8.0+). Select intensity and motion independently. Winter and Christmas also share an optional Snowfall setting, enabled by default. These are local browser preferences, require no server environment variables, and do not change the selected source. Reload open views to apply them.
+Optional decorative Skins (1.4.0+) are configured in **Settings → Situation Room → Appearance**. Select None (default), Aurora, Winter (1.5.0+) or Christmas (1.6.0+), then Skin style (1.7.0+): Subtle (original appearance, default), Medium (peripheral artwork and selected glass-like instruments, 1.9.0+), or Extreme (continuous themed scene and glass panels, 1.8.0+). Select intensity and motion independently. Winter and Christmas also share an optional Snowfall setting, enabled by default. These are local browser preferences, require no server environment variables, and do not change the selected source. Reload open views to apply them.
 
 ### Access
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## Patch 016f — Refined Medium skins
+
+- Give Medium a distinct atmosphere: reveal the existing local Skin scene near the perimeter and through selected instrument faces, fading it into the Feel’s opaque materials. Keep dense readouts and the map paint unchanged.
+- Use spatially aligned artwork and localized glass, not repeated ornaments. Preserve Subtle and Extreme, the existing header motion and independent intensity controls. No extra assets, canvas layers, timers, data requests or dependencies.
+- Report development patch 016f and default version 1.9.0-dev.
+
 ## Patch 016e — Immersive Skins
 
 - Replace repeated Extreme corner motifs with three original, locally bundled scene images: irregular winter frost, natural evergreen and gold Christmas ornaments, and flowing aurora curtains.
