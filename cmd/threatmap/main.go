@@ -38,6 +38,18 @@ func registerSatelliteAssets(mux *http.ServeMux) {
 	}
 }
 
+// Register only the three original, bundled scene files. No directory listing
+// or runtime disk access is required.
+func registerSkinAssets(mux *http.ServeMux) {
+	for _, name := range []string{"aurora.webp", "winter.webp", "christmas.webp"} {
+		mux.HandleFunc("GET /assets/skin-art/"+name, func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "image/webp")
+			w.Header().Set("Cache-Control", "no-cache")
+			http.ServeFileFS(w, r, web.SkinAssets, "skin-art/"+name)
+		})
+	}
+}
+
 const capacity = 100
 
 type event struct {
@@ -519,6 +531,7 @@ func run() error {
 	mux := http.NewServeMux()
 	applicationRoutes(mux, live, demo, liveHub, demoHub, admin)
 	registerSatelliteAssets(mux)
+	registerSkinAssets(mux)
 	mux.Handle("GET /source", sourceHandler("/usr/share/threatmap/source.tar.gz"))
 	for path, asset := range map[string][]byte{"/assets/demo-controls.js": web.DemoControlsScript, "/assets/dashboard.js": web.DashboardScript, "/assets/situationroom.js": web.SituationRoomScript, "/assets/skins.js": web.SkinsScript, "/assets/world-data.js": web.WorldData, "/assets/map.js": web.MapScript, "/assets/live.js": web.LiveScript, "/assets/stats.js": web.StatsScript, "/assets/ips.js": web.IPSScript, "/assets/blocklists.js": web.BlocklistScript, "/assets/dns.js": web.DNSScript, "/assets/history.js": web.HistoryScript, "/assets/activity.js": web.ActivityScript, "/assets/overview.js": web.OverviewScript, "/assets/preferences.js": web.PreferencesScript, "/assets/screen-protection.js": web.ScreenProtectionScript, "/assets/settings.js": web.SettingsScript} {
 		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) {

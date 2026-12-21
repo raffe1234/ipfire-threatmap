@@ -86,6 +86,9 @@ var ThemeCSS []byte
 //go:embed satellite/manifest.json satellite/atlantic-day.webp satellite/atlantic-night.webp satellite/atlantic-cloud.webp satellite/americas-day.webp satellite/americas-night.webp satellite/americas-cloud.webp satellite/asia-pacific-day.webp satellite/asia-pacific-night.webp satellite/asia-pacific-cloud.webp
 var SatelliteAssets embed.FS
 
+//go:embed skin-art/aurora.webp skin-art/winter.webp skin-art/christmas.webp
+var SkinAssets embed.FS
+
 // These are static, project-owned fragments, not filesystem templates or
 // instance configuration. Render the same content in public and Admin views.
 //

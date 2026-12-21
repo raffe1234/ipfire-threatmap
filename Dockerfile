@@ -3,7 +3,7 @@
 ARG GO_BASE_IMAGE=golang:1.26-trixie
 ARG RUNTIME_BASE_IMAGE=debian:trixie-slim
 ARG SOURCE_REVISION=unknown
-ARG IMAGE_VERSION=1.7.0-dev
+ARG IMAGE_VERSION=1.8.0-dev
 FROM ${GO_BASE_IMAGE} AS build
 WORKDIR /src
 # Debian stable currently ships libloc 0.9.18, which has a known lookup bug.
@@ -21,6 +21,7 @@ COPY cmd/threatmap/*.go ./cmd/threatmap/
 COPY web/assets.go web/assets_test.go ./web/
 COPY web/country-flags.svg web/credits.html web/setup.html web/about.html web/situationroom.html web/situationroom.js web/situationroom.css web/skins.css web/skins.js web/index.html web/dashboard.js web/demo-controls.html web/demo-controls.js web/world-data.js web/map.js web/live.js web/stats.js web/history.js web/ips.js web/blocklists.js web/dns.js web/activity.js web/overview.js web/settings.html web/preferences.js web/screen-protection.js web/settings.js web/theme.css ./web/
 COPY web/satellite/*.webp web/satellite/manifest.json ./web/satellite/
+COPY web/skin-art/*.webp web/skin-art/ARTWORK.md ./web/skin-art/
 COPY tools/prepare-sentinel-earth.py tools/archive-source.sh tools/dependency-sources.sh tools/build-libloc.sh tools/package-notices.sh tools/registry-preflight.sh tools/release-index.cjs tools/release-bundle.cjs tools/release-review.cjs tools/private-staging.sh tools/release-delivery.cjs tools/release-publish.cjs tools/automated-delivery.cjs tools/release-context.sh tools/automated-publish.cjs ./tools/
 COPY LICENSE README.md CHANGELOG.md SECURITY.md CONTRIBUTING.md Dockerfile compose.yaml compose.release.yaml .env.example .dockerignore .gitignore ./
 COPY docs/INSTALL.md docs/DEVELOPMENT.md docs/MAP-DATA.md docs/MAP-ASSET-SHA256SUMS docs/LICENSES.md docs/LICENSE-REVIEW.md docs/MIT-THROUGH-007.txt docs/HISTORY.md docs/DISTRIBUTION.md docs/SECURITY-REVIEW.md docs/RELEASE.md docs/FAQ.md ./docs/

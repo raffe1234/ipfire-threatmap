@@ -27,6 +27,16 @@ Docker builds package a snapshot of the project's source files, tests, build fil
 
 The public local `/credits` page provides asset and software attribution without requiring Admin or making background external requests. The included archive covers ThreatMap's project source, not the complete corresponding source of all third-party packages. Before public image distribution (GHCR or otherwise), review AGPL/LGPL and other package-specific obligations, provide the exact necessary dependency source and build information, and preserve notices and replacement/relinking rights as applicable. This is a development preview, not a complete distribution-compliance audit.
 
+## Immersive Skin artwork (016e)
+
+The three original AI-generated decorative scenes in `web/skin-art` were
+created for this project, not sourced from the reference photographs.
+The bundled WebP assets and their provenance notes are included in the
+project source archive and distributed with ThreatMap under AGPL-3.0-or-later
+to the extent rights apply. No external asset requests or image generation
+are required to run the application. See [ARTWORK.md](../web/skin-art/ARTWORK.md)
+for creation details and exact file hashes.
+
 ## Sentinel satellite imagery (fix21)
 
 - Day surface: NASA Earth Observatory, Blue Marble: Next Generation with Topography, December 2004; Reto Stöckli, NASA Goddard Space Flight Center; https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography/ — https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/bmng-topography/december/world.topo.200412.3x5400x2700.jpg

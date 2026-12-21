@@ -169,10 +169,14 @@
     if(snowy)root.dataset.skinSnow=snowOn?'on':'off';
     root.style.setProperty('--skin-intensity',String(intensity/100));
     root.dataset.skin=skin;
+    // The immersive scene replaces the header illustration. Keep the
+    // old bounded header painter as a fallback for older or light Feels.
+    const immersive=style==='extreme'&&root.dataset.skinTone!=='light'&&
+      win.CSS?.supports?.('color','color-mix(in srgb,black,white)')===true;
     const slot=doc.createElement('div');
     slot.className='skin-header-art';slot.setAttribute('aria-hidden','true');
     // Canvas 2D may be unavailable; the decorative CSS glow remains usable.
-    for(let layer=0;layer<2;layer++){
+    for(let layer=0;!immersive&&layer<2;layer++){
       if(layer===1&&snowy&&!snowOn)continue;
       const canvas=doc.createElement('canvas');
       [canvas.width,canvas.height]=artwork.size?artwork.size(header,layer):[width,height];
@@ -185,7 +189,7 @@
     header.prepend(slot);
     // One shared atmospheric texture behind all wallboard content, never
     // a particle overlay or a per-panel canvas. Snowfall off omits it.
-    if(style==='extreme'&&(!snowy||snowOn)&&doc.body&&artwork.atmosphere){
+    if(immersive&&(!snowy||snowOn)&&doc.body&&artwork.atmosphere){
       const atmosphere=doc.createElement('div'),canvas=doc.createElement('canvas'),spec=artwork.atmosphere(doc.body);
       atmosphere.className='skin-atmosphere';atmosphere.setAttribute('aria-hidden','true');atmosphere.setAttribute('data-skin-atmosphere',spec.kind);
       canvas.width=spec.width;canvas.height=spec.height;

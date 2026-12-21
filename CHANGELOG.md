@@ -1,5 +1,12 @@
 # Changelog
 
+## Patch 016e — Immersive Skins
+
+- Replace repeated Extreme corner motifs with three original, locally bundled scene images: irregular winter frost, natural evergreen and gold Christmas ornaments, and flowing aurora curtains.
+- Reveal one continuous scene through the wallboard's tinted glass materials and map surround; denser readouts use a darker face. Preserve Subtle and refine Medium without changing the map, Feel layouts, event colours or source scope.
+- In supported dark Feels, Extreme replaces the header canvases with the scene and at most one existing bounded animated atmosphere. No remote requests, added dependencies or per-panel animation.
+- Report development patch 016e and default version 1.8.0-dev.
+
 ## Patch 016d — Enhanced Skins
 
 - Add independent Subtle (default), Medium and Extreme Skin styles. Existing preferences retain the original Subtle appearance. Medium adds coordinated panel faces and frames; Extreme adds ornaments and the decorative map surround.

@@ -440,6 +440,10 @@ jobs:
           curl -fsS "$base/assets/screen-protection.js" | grep 'startScreenProtection' >/dev/null
           curl -fsS "$base/assets/skins.js" | grep 'startSkin' >/dev/null
           curl -fsS "$base/assets/skins.css" | grep 'skin-header-art' >/dev/null
+          for scene in aurora winter christmas; do
+            curl -fsS "$base/assets/skin-art/$scene.webp" -o "$RUNNER_TEMP/skin-$scene.webp"
+            cmp "web/skin-art/$scene.webp" "$RUNNER_TEMP/skin-$scene.webp"
+          done
           curl -fsS "$base/?view=situationroom&source=demo" | grep 'src="/assets/skins.js"' >/dev/null
           curl -fsS "$base/?view=situationroom&source=live" | grep 'href="/assets/skins.css"' >/dev/null
           curl -fsS "$base/?view=live" | grep 'src="/assets/screen-protection.js"' >/dev/null

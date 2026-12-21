@@ -826,3 +826,36 @@ No external assets, JS animation loop, per-panel canvases, new API traffic,
 server configuration or new dependencies. The expanded Skin surfaces must
 be checked in every real Feel and on TV/mobile layouts before claiming
 visual acceptance; separate client performance from server resource usage.
+
+
+### 016e — Immersive Skins
+
+The 016d Extreme repeated CSS ornaments are replaced by one static scene per
+Skin. Three new original generated WebP images (1600 × 900, 278,000 bytes
+combined) live in `web/skin-art`; provenance is in its ARTWORK.md. The Go
+asset test verifies their exact hashes, size budget, MIME and explicit routes.
+They are included in the Docker build and corresponding source archive.
+Only the selected Extreme scene is referenced by a rendered CSS background.
+No third-party imagery is copied, no browser requests leave ThreatMap, and
+no generation or conversion software is required at build or runtime.
+
+The four reusable slots are the scene/atmosphere (`--skin-scene`, existing
+motion texture), materials (face/glass tokens), lighting/decorations (scene,
+frame and haze), and the existing motion lifecycle. One viewport scene lies
+behind all instruments. Dark glass surfaces reveal the spatially corresponding
+part of the imagery; dense data cards and footer have darker backings.
+Medium retains opaque material surfaces with a richer tint, and Subtle is
+unchanged. No repeated corner icons, per-card image, filter, layout change,
+or recolouring of semantic data. Sentinel still uses the existing HUD face
+and edge slots. Future light Feels opt out until their palettes are reviewed.
+
+In Extreme with colour-mix support, the original header canvases are not
+allocated. Only the one existing bounded atmosphere can be painted; Aurora
+has a lower opacity so the static scene remains primary, and the optional
+snowfall setting still controls the entire snow effect. Legacy browsers and
+light Feels use the original header artwork. Reduced motion, forced colours,
+fullscreen and page visibility retain their existing handling. The scene
+is not part of the map-only fullscreen subtree. On narrow portrait screens,
+fit the scene's full width near the top rather than cropping its edges.
+Check all current Feels on actual large and small displays before accepting
+the visual balance; the contrast scrim and glass are intentionally adjustable.
