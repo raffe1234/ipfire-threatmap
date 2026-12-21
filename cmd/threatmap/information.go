@@ -13,13 +13,13 @@ import (
 )
 
 type informationSection struct {
-	id, title, body string
+	id, title, body, helpPath string
 }
 
 var informationSections = []informationSection{
-	{"setup", "Setup Guide", web.SetupHTML},
-	{"about", "About", strings.Replace(web.AboutHTML, "<!-- build identity -->", buildIdentityHTML(currentBuild()), 1)},
-	{"credits", "Licenses and credits", web.CreditsHTML},
+	{"setup", "Setup Guide", web.SetupHTML, "INSTALL.md"},
+	{"about", "About", strings.Replace(web.AboutHTML, "<!-- build identity -->", buildIdentityHTML(currentBuild()), 1), ""},
+	{"credits", "Licenses and credits", web.CreditsHTML, ""},
 }
 
 // Only immutable build metadata is shown; escape it even though the binary
@@ -55,7 +55,11 @@ func insertInformationSections(page string) string {
 	var nav, content strings.Builder
 	for _, section := range informationSections {
 		fmt.Fprintf(&nav, `<a href="#%s">%s</a>`, section.id, section.title)
-		fmt.Fprintf(&content, `<section class="settings-card" id="%s"><h2>%s</h2>%s</section>`, section.id, section.title, section.body)
+		fmt.Fprintf(&content, `<section class="settings-card" id="%s"><h2>%s`, section.id, section.title)
+		if section.helpPath != "" {
+			fmt.Fprintf(&content, ` <a class="help-link" href="https://github.com/raffe1234/ipfire-threatmap/blob/main/docs/%s" target="_blank" rel="noopener noreferrer" aria-label="%s help (opens in a new tab)" title="%s help (opens in a new tab)">?</a>`, html.EscapeString(section.helpPath), html.EscapeString(section.title), html.EscapeString(section.title))
+		}
+		fmt.Fprintf(&content, `</h2>%s</section>`, section.body)
 	}
 	page = strings.Replace(page, "<!-- information navigation -->", nav.String(), 1)
 	return strings.Replace(page, "<!-- information sections -->", content.String(), 1)

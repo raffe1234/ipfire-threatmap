@@ -5,7 +5,9 @@
 **Status: development evidence only; not release approval.** Reviewed 2026-12-18.
 This review documents the findings of the native 012j.2-fix1 test, not a future
 image. Do not suppress these findings in CI or equate a green run with security
-clearance. The project still requires a separate publication decision.
+clearance. At the time of this review, publication required a separate
+maintainer decision; the current tag-triggered process is described in
+[RELEASE.md](RELEASE.md).
 
 ## Exact evidence
 

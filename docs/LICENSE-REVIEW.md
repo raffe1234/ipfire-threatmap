@@ -6,7 +6,18 @@ future stable binary. It supplements the historical observations in
 [LICENSES.md](LICENSES.md) and the separate [security review](SECURITY-REVIEW.md).
 The stable version must have its own exact source collection and evidence.
 
-## Verified candidate
+## 018a artwork inventory follow-up
+
+The existing Aurora, Winter and Christmas scene WebP files remain unchanged.
+Their exact hashes match [ARTWORK.md](../web/skin-art/ARTWORK.md); the scene
+art is used at Medium and Extreme styles. No new image, font, animation or
+third-party dependency is introduced by this documentation patch. The
+existing Demo screenshots and Sentinel GIF are unchanged; new screenshots
+will be reviewed separately. Project artwork provenance and third-party
+license terms remain unchanged. The manual approval procedure in the older
+review is historical; current releases use [RELEASE.md](RELEASE.md).
+
+## Verified candidate (historical)
 
 - Version: `1.0.0-rc.1`; revision
   `af73f06dec820b741c9c0d80436d4b21c3915f64`.

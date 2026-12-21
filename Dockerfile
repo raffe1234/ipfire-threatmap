@@ -3,7 +3,7 @@
 ARG GO_BASE_IMAGE=golang:1.26-trixie
 ARG RUNTIME_BASE_IMAGE=debian:trixie-slim
 ARG SOURCE_REVISION=unknown
-ARG IMAGE_VERSION=1.10.3-dev
+ARG IMAGE_VERSION=1.11.0-dev
 FROM ${GO_BASE_IMAGE} AS build
 WORKDIR /src
 # Debian stable currently ships libloc 0.9.18, which has a known lookup bug.
@@ -24,7 +24,7 @@ COPY web/satellite/*.webp web/satellite/manifest.json ./web/satellite/
 COPY web/skin-art/*.webp web/skin-art/ARTWORK.md ./web/skin-art/
 COPY tools/prepare-sentinel-earth.py tools/archive-source.sh tools/dependency-sources.sh tools/build-libloc.sh tools/package-notices.sh tools/registry-preflight.sh tools/release-index.cjs tools/release-bundle.cjs tools/release-review.cjs tools/private-staging.sh tools/release-delivery.cjs tools/release-publish.cjs tools/automated-delivery.cjs tools/release-context.sh tools/automated-publish.cjs ./tools/
 COPY LICENSE README.md CHANGELOG.md SECURITY.md CONTRIBUTING.md Dockerfile compose.yaml compose.release.yaml .env.example .dockerignore .gitignore ./
-COPY docs/INSTALL.md docs/DEVELOPMENT.md docs/MAP-DATA.md docs/MAP-ASSET-SHA256SUMS docs/LICENSES.md docs/LICENSE-REVIEW.md docs/MIT-THROUGH-007.txt docs/HISTORY.md docs/DISTRIBUTION.md docs/SECURITY-REVIEW.md docs/RELEASE.md docs/FAQ.md ./docs/
+COPY docs/INSTALL.md docs/USER-GUIDE.md docs/DEVELOPMENT.md docs/MAP-DATA.md docs/MAP-ASSET-SHA256SUMS docs/LICENSES.md docs/LICENSE-REVIEW.md docs/MIT-THROUGH-007.txt docs/HISTORY.md docs/DISTRIBUTION.md docs/SECURITY-REVIEW.md docs/RELEASE.md docs/FAQ.md ./docs/
 COPY docs/screenshots/dashboard-demo.webp docs/screenshots/dashboard-events-demo.webp docs/screenshots/dashboard-history-demo.webp docs/screenshots/command-center-demo.webp docs/screenshots/security-operations-demo.webp docs/screenshots/sentinel-demo.webp docs/screenshots/sentinel-demo-preview.gif ./docs/screenshots/
 COPY tests/situationroom.test.cjs tests/live.test.cjs tests/map.test.cjs tests/stats.test.cjs tests/preferences.test.cjs tests/display-profiles.test.cjs tests/screen-protection.test.cjs tests/skins.test.cjs tests/activity.test.cjs tests/history.test.cjs tests/ips.test.cjs tests/blocklists.test.cjs tests/dns.test.cjs tests/overview.test.cjs tests/distribution.test.sh tests/release-index.test.cjs tests/private-staging.test.cjs tests/release-delivery.test.cjs tests/automated-delivery.test.cjs tests/automated-publish.test.cjs ./tests/
 COPY .github/workflows/ci.yml .github/workflows/native-ci.yml .github/workflows/release-preflight.yml .github/workflows/release-staging.yml .github/workflows/release.yml ./.github/workflows/
@@ -109,7 +109,7 @@ COPY --from=runtime / /
 ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 LABEL io.github.raffe1234.ipfire-threatmap.license="AGPL-3.0-or-later" \
       org.opencontainers.image.title="IPFire ThreatMap" \
-      org.opencontainers.image.documentation="https://github.com/raffe1234/ipfire-threatmap/blob/main/docs/LICENSES.md" \
+      org.opencontainers.image.documentation="https://github.com/raffe1234/ipfire-threatmap/blob/main/docs/INSTALL.md" \
       org.opencontainers.image.source="https://github.com/raffe1234/ipfire-threatmap" \
       org.opencontainers.image.revision="$SOURCE_REVISION" \
       org.opencontainers.image.version="$IMAGE_VERSION"

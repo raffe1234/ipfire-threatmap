@@ -4,6 +4,10 @@
 set -eu
 # Changes to the reviewed local map/flag data require an explicit provenance update.
 sha256sum -c docs/MAP-ASSET-SHA256SUMS
+(
+    cd web/skin-art
+    sed -n '/^[0-9a-f]\{64\}  .*\.webp$/p' ARTWORK.md | sha256sum -c -
+)
 script=$(pwd)/tools/archive-source.sh
 source_audit=$(pwd)/tools/dependency-sources.sh
 notice_audit=$(pwd)/tools/package-notices.sh
@@ -14,7 +18,7 @@ cd "$tmp/src"
 # A synthetic Docker source tree. No actual user files are used.
 for dir in cmd/threatmap web docs docs/screenshots tests tools .github/workflows .git secrets; do mkdir -p "$dir"; done
 for file in go.mod cmd/threatmap/main.go cmd/threatmap/version.go web/assets.go web/assets_test.go web/index.html LICENSE README.md CHANGELOG.md SECURITY.md CONTRIBUTING.md Dockerfile compose.yaml compose.release.yaml \
-    .env.example .dockerignore .gitignore docs/INSTALL.md tests/demo.test.cjs tools/archive-source.sh .github/workflows/ci.yml .github/workflows/native-ci.yml .github/workflows/release-preflight.yml .github/workflows/release-staging.yml .github/workflows/release.yml; do
+    .env.example .dockerignore .gitignore docs/INSTALL.md docs/USER-GUIDE.md tests/demo.test.cjs tools/archive-source.sh .github/workflows/ci.yml .github/workflows/native-ci.yml .github/workflows/release-preflight.yml .github/workflows/release-staging.yml .github/workflows/release.yml; do
     printf '%s\n' "$file" > "$file"
 done
 # Exercise a nested binary documentation asset, not a real screenshot.
@@ -33,9 +37,10 @@ sh "$script" "$tmp/two.tar.gz"
 cmp "$tmp/one.tar.gz" "$tmp/two.tar.gz"
 tar -tzf "$tmp/one.tar.gz" | grep -v '/$' | LC_ALL=C sort > "$tmp/actual"
 printf '%s\n' go.mod cmd/threatmap/main.go cmd/threatmap/version.go web/assets.go web/assets_test.go web/index.html LICENSE README.md CHANGELOG.md SECURITY.md CONTRIBUTING.md Dockerfile compose.yaml compose.release.yaml \
-    .env.example .dockerignore .gitignore docs/INSTALL.md docs/screenshots/demo.webp tests/demo.test.cjs tools/archive-source.sh .github/workflows/ci.yml .github/workflows/native-ci.yml .github/workflows/release-preflight.yml .github/workflows/release-staging.yml .github/workflows/release.yml \
+    .env.example .dockerignore .gitignore docs/INSTALL.md docs/USER-GUIDE.md docs/screenshots/demo.webp tests/demo.test.cjs tools/archive-source.sh .github/workflows/ci.yml .github/workflows/native-ci.yml .github/workflows/release-preflight.yml .github/workflows/release-staging.yml .github/workflows/release.yml \
     | LC_ALL=C sort > "$tmp/expected"
 cmp "$tmp/expected" "$tmp/actual"
+tar -xOzf "$tmp/one.tar.gz" docs/USER-GUIDE.md | cmp - docs/USER-GUIDE.md
 tar -xOzf "$tmp/one.tar.gz" docs/screenshots/demo.webp | cmp - docs/screenshots/demo.webp
 printf 'changed\n' > cmd/threatmap/main.go
 sh "$script" "$tmp/two.tar.gz"

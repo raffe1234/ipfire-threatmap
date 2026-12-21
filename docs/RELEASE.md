@@ -1,17 +1,17 @@
-# Automated releases (013b)
+# Automated releases
 
-Version 1.0.0 has already been published. The following procedure replaces
-the one-time manual launch workflow for future stable versions. A manual
+Versioned public releases use this automated procedure (introduced in 013b),
+not the one-time manual launch workflow. A manual
 dispatch is a rehearsal, never publication.
 
 ## Normal release
 
 After normal development and green main CI, choose the next unused stable
-version and tag a tested commit on main. For example:
+version and tag a tested commit on main. For illustration only, if 1.11.1 is unused:
 
 ```sh
-git tag -a v1.0.3 -m "IPFire ThreatMap 1.0.3"
-git push origin v1.0.3
+git tag -a v1.11.1 -m "IPFire ThreatMap 1.11.1"
+git push origin refs/tags/v1.11.1
 ```
 
 The **Release (tag or no-publication rehearsal)** workflow validates the
@@ -44,15 +44,16 @@ different. Build/test/integrity errors, inability to collect exact runtime
 source and failed transfer/verification also stop it. A green run is not
 a security certification; keep installations updated and on trusted networks.
 
-The prebuilt Compose overlay still defaults to the explicitly pinned
-1.0.0 image. For a newer release use the version-specific `THREATMAP_IMAGE`
-value (prefer the `immutable_image` reference in its release.json).
-No application behavior or data format is changed by this patch.
+The prebuilt Compose overlay is pinned to 1.11.0 in this source revision.
+For installation use the selected public release and explicitly set
+`THREATMAP_IMAGE` (prefer the `immutable_image` reference in its release.json).
+A tag event is the maintainer’s publication request; there is no separate
+manual risk sign-off for advisory scanner findings.
 
 ## Rehearse without publishing
 
-Run the new workflow manually from main, with an unused stable candidate
-version such as `1.0.3`. It performs the identical native preparation and
+Run the release workflow manually from main with an unused stable candidate
+version. It performs the identical native preparation and
 source export and copies the full multi-platform index between two fresh
 loopback registries. It checks final public package identity and unused
 version, but does not push an image or create a release. The final
@@ -61,7 +62,9 @@ local transfer, not the live public-write permission or publication API.
 
 ## Failure and retry
 
-Do not force-push release tags or change existing package versions.
+Transient private carrier uploads (including GHCR unknown-blob errors) and
+verification reads have bounded retries. Do not force-push release tags or
+change existing package versions.
 If the workflow fails before a release or image is created, correct the cause
 and rerun **all jobs**, or choose a new version if retained artifacts from
 the previous attempt conflict. Rerunning only a failed job may reject

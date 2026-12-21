@@ -1,6 +1,13 @@
 # Local history and privacy
 
-Patch 009 adds optional SQLite history in the same process, using the system SQLite C library (public domain). No separate database server, external API or Go module is required. Native builds need CGO and `libsqlite3-dev` (Debian/Ubuntu); `CGO_ENABLED=0` builds remain usable with history disabled. The Docker image contains the shared SQLite library. The live ring, counters, SSE and recent statistics are unchanged and reset when the receiver restarts.
+ThreatMap supports optional SQLite history in the same process, using the system SQLite C library (public domain). No separate database server, external API or Go module is required. Native builds need CGO and `libsqlite3-dev` (Debian/Ubuntu); `CGO_ENABLED=0` builds remain usable with history disabled. The Docker image contains the shared SQLite library. The live ring, counters, SSE and recent statistics are unchanged and reset when the receiver restarts.
+
+Live history supports numbered firewall slots and combined views; Demo has
+separate storage and never contributes to Live totals. Historical records
+without a known slot remain combined-only where applicable. Saved display
+profiles are independent of history and persist in the data volume at `/data`;
+keep it alongside both history volumes when migrating or backing up. See the
+[user guide](USER-GUIDE.md#data--storage).
 
 ## Enable history
 
@@ -17,7 +24,7 @@ Compose provides separate named volumes at `/history` and `/demo-history`. For a
 docker volume create threatmap-demo-history
 docker run --rm --name threatmap-demo --read-only --cap-drop ALL \
   --security-opt no-new-privileges:true -e DEMO_MODE=true -e HISTORY_ENABLED=true \
-  -v threatmap-demo-history:/history -p 127.0.0.1:8099:8098 ipfire-threatmap:demo
+  -v threatmap-demo-history:/history -p 127.0.0.1:8099:8098 ghcr.io/raffe1234/ipfire-threatmap:1.11.0
 ```
 
 The demo reset button resets only session counters and the recent ring; stored synthetic history remains until expiry or explicit offline removal. Demo-only mode still never starts UDP or loads GeoIP. History is off by default for both modes.

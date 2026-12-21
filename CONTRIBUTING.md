@@ -16,6 +16,8 @@ For vulnerabilities, follow the [security policy](SECURITY.md).
   Follow the existing coding style and AGPL-3.0-or-later project license.
   Preserve third-party license notices and document new asset provenance.
 - Add focused regression tests and update the changelog and relevant docs.
+  Update the [user guide](docs/USER-GUIDE.md) when changing visible settings
+  or display behavior; preserve its contextual help anchors.
   Use synthetic data for tests and images. Do not commit credentials,
   private configuration, real syslog records, databases or other user data.
 - Run the applicable checks and report what actually ran, including any

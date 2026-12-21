@@ -1,18 +1,18 @@
 # Frequently asked questions
 
-[Project overview](../README.md) · [Installation guide](INSTALL.md) · [History and recovery](HISTORY.md)
+[Project overview](../README.md) · [Installation guide](INSTALL.md) · [History and recovery](HISTORY.md) · [User guide](USER-GUIDE.md)
 
 ## Can I try it without an IPFire firewall?
 
 Yes. Use [Try Demo](../README.md#try-demo) for a standalone synthetic
 installation with no Live receiver or GeoIP download. In a combined
-installation, Demo starts paused; resume it in the Demo dashboard. The
+installation, Demo starts paused; select Demo in Settings → General and resume it using the shared Demo generator. The
 generator is shared across Demo viewers, but it never uses Live data.
 
 ## Is there a Docker image I can pull?
 
 Check [GitHub Releases](https://github.com/raffe1234/ipfire-threatmap/releases)
-for an explicitly published container version. Use the matching versioned
+for a published container version for Linux amd64 or arm64. Use the matching versioned
 image and configuration from the installation guide, or build from source
 if no public image is listed. Native amd64 and arm64 CI, private staging
 and registry rehearsals are not public image releases. See
@@ -48,13 +48,22 @@ country's real-world threat level.
 
 ## Can I use a TV or a different browser?
 
-Use the [direct links](../README.md#direct-links) to open the desired
-Situation Room source. In Settings, choose its Feel, destination country and
-other display preferences. Preferences are stored in that browser for the
-server address; reload the open view after changes. Optional pixel shift and
+Choose a source in Settings → General, configure the appearance, and save a
+[display profile](USER-GUIDE.md#display-profiles). Open its generated link on
+the TV, for example `/?view=situationroom&source=demo&settings=tv`. The same
+profile works with any enabled source and on another browser. A link does not
+start a paused shared Demo generator. Without a profile link, preferences are
+local to the browser. Reload displays after changes. Optional pixel shift and
 automatic dimming reduce some risks of long-running displays but do not
 guarantee protection from screen wear. Use the display's own protection and
 sleep schedule too.
+
+## Can I display multiple firewalls?
+
+Yes, configure up to ten numbered IPFire transport senders in the same
+container. Choose All firewalls or an individual named slot in Settings →
+General. Keep slot IDs stable so stored records retain their meaning. See
+[multi-firewall configuration](INSTALL.md#multiple-ipfire-firewalls-optional).
 
 ## Is it safe to expose ThreatMap to the public internet?
 
@@ -70,6 +79,7 @@ and [scope and safety](../README.md#scope-and-safety).
 History is optional and disabled by default. When enabled, Live and Demo
 write to distinct local SQLite storage with retention and row limits.
 Compose automatically creates separate named data and history volumes.
+The data volume also holds saved display profiles independently of history.
 Preserve those volumes and your private configuration when updating; back
 up before replacing a version. See [history, backup and recovery](HISTORY.md).
 Never publish real event histories, even when requesting support.

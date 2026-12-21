@@ -571,9 +571,13 @@ func TestPublicInformationSharesSettingsContent(t *testing.T) {
 					t.Fatal("public page unexpectedly contains other information content")
 				}
 			}
+			headingEnd := "</h2>"
+			if section.helpPath != "" {
+				headingEnd = ` <a class="help-link"`
+			}
 			if strings.Count(settings.Body.String(), section.body) != 1 ||
 				!strings.Contains(settings.Body.String(), `href="#`+section.id+`">`+section.title+`</a>`) ||
-				!strings.Contains(settings.Body.String(), `id="`+section.id+`"><h2>`+section.title+`</h2>`) {
+				!strings.Contains(settings.Body.String(), `id="`+section.id+`"><h2>`+section.title+headingEnd) {
 				t.Fatal("Settings does not use the same information content")
 			}
 			if w := request("POST", "/"+section.id, false); w.Code != http.StatusMethodNotAllowed {

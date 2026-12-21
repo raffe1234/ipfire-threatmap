@@ -17,15 +17,16 @@ Situation Room and a completely separate synthetic Demo.
 IPFire ThreatMap is an independent community project, not an official IPFire
 component. See [GitHub Releases](https://github.com/raffe1234/ipfire-threatmap/releases)
 for published versioned images, checksums and corresponding source collections.
-An internal build or a green CI run does not mean an image is publicly available.
-Build from source if no public image is listed.
+Published images support Linux AMD64 and ARM64. Start with a published version if available; building from source is optional.
 
-[Try Demo](#try-demo) · [Install](#quick-start-docker-compose) · [First use](#quick-start-usage) · [Direct links](#direct-links) · [Installation guide](docs/INSTALL.md) · [FAQ](docs/FAQ.md) · [Support](#support-and-contributing)
+[Try Demo](#try-demo) · [Install](#quick-start-docker-compose) · [First use](#quick-start-usage) · [Direct links](#direct-links) · [User guide](docs/USER-GUIDE.md) · [Installation guide](docs/INSTALL.md) · [FAQ](docs/FAQ.md) · [Support](#support-and-contributing)
 
 ## What it does
 
 - **Dashboard:** geographic visualization, recent events, activity rates and per-source reports for supported native IPFire syslog formats.
 - **Situation Room:** three wallboard Feels (Command Center, Security Operations and Sentinel / Futuristic), with direct links for a second monitor or TV. Optional Skins add decorative northern lights (Aurora), frost and snowfall (Winter), or evergreen branches and gold stars (Christmas) independently of Feel, with Subtle, Medium and Extreme styles.
+- **Multiple firewalls:** observe up to ten configured IPFire senders together or select one firewall at a time.
+- **Display Profiles:** save a named appearance and open it on a TV or kiosk with a direct link, independently of the chosen data source.
 - **Demo:** explore synthetic activity without a firewall or GeoIP download. Live and Demo data stay separate.
 - **Local operation:** optional bounded SQLite history, automatic signed GeoIP database updates, browser-local preferences and optional screen protection. No external frontend, telemetry, SSH access to the firewall or firewall-rule control.
 
@@ -76,19 +77,19 @@ continue down the same Demo page.
 </details>
 
 Screenshots and the animated preview are real application captures, resized or cropped for documentation.
-See [map and flag credits](docs/LICENSES.md#third-party-components) and [Sentinel imagery credits](docs/LICENSES.md#sentinel-satellite-imagery-fix21).
+See [map and flag credits](docs/LICENSES.md#third-party-components), [Sentinel imagery credits](docs/LICENSES.md#sentinel-satellite-imagery-fix21) and [Skin artwork credits](docs/LICENSES.md#immersive-skin-artwork-016e).
 
 ## Try Demo
 
 No IPFire, Compose, GeoIP download or real traffic required. Install [Docker](docs/INSTALL.md#prepare-the-host).
 If [GitHub Releases](https://github.com/raffe1234/ipfire-threatmap/releases) lists
-the 1.0.0 container as publicly available, run:
+the 1.11.0 container as publicly available, run:
 
 ```sh
-docker pull ghcr.io/raffe1234/ipfire-threatmap:1.0.0
+docker pull ghcr.io/raffe1234/ipfire-threatmap:1.11.0
 docker run --rm --name threatmap-demo --read-only --cap-drop ALL \
   --security-opt no-new-privileges:true -e DEMO_MODE=true \
-  -p 127.0.0.1:8099:8098 ghcr.io/raffe1234/ipfire-threatmap:1.0.0
+  -p 127.0.0.1:8099:8098 ghcr.io/raffe1234/ipfire-threatmap:1.11.0
 ```
 
 Otherwise install Git and run the source-build alternative in a Linux or
@@ -104,16 +105,23 @@ docker run --rm --name threatmap-demo --read-only --cap-drop ALL \
   -p 127.0.0.1:8099:8098 ipfire-threatmap:demo
 ```
 
-Open [Demo](http://127.0.0.1:8099/?view=demo) or [Situation Room Demo](http://127.0.0.1:8099/?view=situationroom&source=demo) on the Docker host. Synthetic events start automatically. No UDP listener opens. Leave the terminal running and press Ctrl+C to stop. Keep Live settings and volumes separate.
+Open [Demo Dashboard](http://127.0.0.1:8099/?view=dashboard&source=demo) or [Situation Room Demo](http://127.0.0.1:8099/?view=situationroom&source=demo) on the Docker host. Synthetic events start automatically. No UDP listener opens. Leave the terminal running and press Ctrl+C to stop. Keep Live settings and volumes separate.
 
 ## Quick start (Docker Compose)
 
-For newer published versions, choose the matching [GitHub Release](https://github.com/raffe1234/ipfire-threatmap/releases), use its Git tag and set `THREATMAP_IMAGE` in your private `.env` to the versioned or immutable image from `release.json`. The examples below use 1.0.0, the pinned default in the Compose overlay.
+Use the prebuilt Docker image for a normal installation (no local build).
+Choose a version with verified image availability in
+[GitHub Releases](https://github.com/raffe1234/ipfire-threatmap/releases)
+and use the Compose configuration from its Git tag. The worked example below
+uses 1.11.0; if you choose a different published version, use its tag and
+matching image reference. If no suitable published image is available, use the
+source-build alternative.
 
-Use a Linux Docker host on a trusted LAN. If the
-[1.0.0 release](https://github.com/raffe1234/ipfire-threatmap/releases/tag/v1.0.0)
-announces a public image, use the prebuilt path below; otherwise use the
-source-build path. Reserve its LAN address and keep UDP 514 and TCP 8098 free. Builds and automatic location updates need DNS and outbound HTTPS. New to Docker or missing Compose? See the [installation guide for Debian, Ubuntu, Windows, macOS and QNAP](docs/INSTALL.md) or [use docker run](docs/INSTALL.md#run-without-compose).
+Use a Linux Docker host on a trusted LAN. Reserve its LAN address and keep
+UDP 514 and TCP 8098 free. Pulling images, building from source and automatic
+location updates need DNS and outbound HTTPS. New to Docker or missing
+Compose? See the [installation guide for Debian, Ubuntu, Windows, macOS and QNAP](docs/INSTALL.md)
+or [use docker run](docs/INSTALL.md#run-without-compose).
 
 ### 1. Prepare IPFire
 
@@ -130,11 +138,11 @@ docker version
 docker compose version
 ```
 
-For published 1.0.0, use its matching configuration (Compose v2.26 or newer
+For the published-image example, use the matching Git tag (Compose v2.26 or newer
 recommended):
 
 ```sh
-git clone --branch v1.0.0 --depth 1 https://github.com/raffe1234/ipfire-threatmap.git
+git clone --branch v1.11.0 --depth 1 https://github.com/raffe1234/ipfire-threatmap.git
 cd ipfire-threatmap
 ```
 
@@ -159,13 +167,20 @@ THREATMAP_IP=192.168.1.10
 IPFIRE_IP=192.168.1.1
 ```
 
-For multiple firewalls, use [numbered firewall configuration](docs/INSTALL.md#multiple-ipfire-firewalls-optional) with a 1.1.0 or newer image (or build from this source). Optionally set `ADMIN_PASSWORD` before starting. **Without a password, everyone who can reach the app can use Settings and control Demo.** Viewer access is always anonymous. HTTP is unencrypted. See [access and storage options](docs/INSTALL.md#configuration-reference).
+For a published-image installation, explicitly select the version in the same private
+`.env` file:
+
+```dotenv
+THREATMAP_IMAGE=ghcr.io/raffe1234/ipfire-threatmap:1.11.0
+```
+
+For multiple firewalls, use [numbered firewall configuration](docs/INSTALL.md#multiple-ipfire-firewalls-optional). Optionally set `ADMIN_PASSWORD` before starting. **Without a password, everyone who can reach the app can use Settings and control Demo.** Viewer access is always anonymous. HTTP is unencrypted. See [access and storage options](docs/INSTALL.md#configuration-reference).
 
 ### 3. Check and start
 
 Choose **one** method.
 
-**Published 1.0.0 (no local build)**
+**Published image (recommended; no local build)**
 
 ```sh
 docker compose -f compose.yaml -f compose.release.yaml config --quiet
@@ -208,11 +223,15 @@ Look for UDP **1514** and HTTP **8098** inside the container. Docker forwards ho
 
 ## Quick start (usage)
 
-1. **Verify reception.** Open `http://192.168.1.10:8098` with your host address. In **Settings → System Status**, check **Last accepted syslog** after IPFire sends a message. An active listener alone cannot confirm delivery.
-2. **Watch Live.** Choose your destination country on the Dashboard. Check that GeoIP shows a verified signature. Only eligible events with location data draw geographic paths. Expand a protection feed to see details and statistics.
-3. **Explore Demo.** Select **Demo** beside **Security Overview**. In the combined installation, select **Resume demo** to start synthetic activity. Sign in if prompted. Changing the generator affects everyone watching Demo.
-4. **Set up a TV.** Open the Situation Room link for the desired source. Bookmark its full URL on the TV. No Viewer login is required. Choose display preferences on that device in Settings.
-5. **Keep history if needed.** Storage starts disabled. See [history settings](#optional-stored-history) and [how to apply changes](docs/INSTALL.md#apply-changes). Check **Settings → Data & Storage** for dropped writes.
+1. **Verify reception.** Open `http://192.168.1.10:8098` with your host address. In **Settings → System Status**, check **Last accepted syslog** and GeoIP signature verification. An active listener alone cannot confirm delivery.
+2. **Watch Live.** In **Settings → General**, select All firewalls or a configured firewall, then set the destination country under Dashboard or its map control.
+3. **Explore Demo.** Choose Demo in General and select **Resume demo** in the Shared Demo generator. Sign in if prompted. Changes affect all Demo viewers. The Live feed continues independently.
+4. **Set up a TV.** Configure Situation Room (Feel, optional Skin, map and statistics). Save a named Display Profile and copy a direct link, or configure the TV browser itself.
+5. **Keep history if needed.** Storage starts disabled. See [history settings](#optional-stored-history) and [how to apply changes](docs/INSTALL.md#apply-changes).
+
+For explanations of every setting, TV examples and the meaning of the
+statistics, see the [user guide](docs/USER-GUIDE.md). The **?** links in
+Settings open the relevant sections in a new tab.
 
 ### Direct links
 
@@ -234,32 +253,38 @@ Append one of these paths to the server address, for example `http://192.168.1.1
 
 Choose **Settings → General → Data source** once for both displays. The choices reflect the configured firewall names and slots (1–10); **All firewalls** is the combined Live feed, including older unattributed history. Demo is separate. The browser remembers the selection with a display-only cookie for this host. Reload unqualified open views after changing the selection. Explicit links override the saved choice without changing it; unavailable explicit sources show an unavailable page instead of silently switching. The older `?view=live`, `?view=demo`, `source=live` and `/view=live|demo` bookmarks remain supported.
 
-### Display Profiles (1.10.0+)
+### Display Profiles
 
-Select Live or Demo in **Settings → General**, set up the appearance in your browser, then open **Settings → Display Profiles** and save a named profile (for example `saved` or `christmas-tv`). Choose a view and data source and copy its link to a TV, kiosk or other browser. From 1.10.3, each profile captures General display preferences and the Dashboard and Situation Room preferences of the selected source. The same saved appearance applies to Live, individual firewalls and Demo. The link chooses the view and data source independently. Existing profiles retain their names and use their previous Live appearance (or Demo if no Live scope was saved); update any profile from Demo if that is the appearance you want.
+Select Live or Demo in **Settings → General**, configure the appearance,
+then save a named profile in **Settings → Display Profiles**. A profile stores
+one Dashboard and one Situation Room appearance, including General settings.
+The same appearance works for any data source in the link. Copy its direct
+link to a TV or kiosk. To change it, update the existing profile and reload
+the linked displays. Profiles persist in the existing data volume.
 
-Profiles are stored in the container's writable `/data` volume and survive container replacement. Anyone who can reach the application can open a profile link; managing profiles requires Settings access. Profile links do not replace the receiving browser's local preferences, start the Demo generator, or include server configuration or credentials. In-view adjustments are temporary. To update a profile, configure your browser, enter the existing profile name and choose **Update profile** (1.10.2+), or select a saved profile and choose **Replace with current settings**. Confirm the change and reload the linked displays. Feedback appears beside the relevant control. Missing or invalid profiles show an error instead of silently using another appearance.
+See the [step-by-step examples](docs/USER-GUIDE.md#display-profiles) for
+creating, updating, deleting and sharing profiles. Display Profile links do
+not start Demo or replace another browser's ordinary preferences.
 
 ### Settings pages
 
-Choose a page from the sidebar or the page selector on small screens. Bookmark the current URL to return directly to that page.
+| Page | Direct path | Help |
+| --- | --- | --- |
+| General | `/?view=settings#general` | [Data source, Demo, screen protection](docs/USER-GUIDE.md#general) |
+| Dashboard | `/?view=settings#dashboard` | [Dashboard options](docs/USER-GUIDE.md#dashboard) |
+| Situation Room | `/?view=settings#situation-room` | [Feels, Skins, map and statistics](docs/USER-GUIDE.md#situation-room) |
+| Display Profiles | `/?view=settings#display-profiles` | [Saved displays and links](docs/USER-GUIDE.md#display-profiles) |
+| Data & Storage | `/?view=settings#storage` | [Storage status](docs/USER-GUIDE.md#data--storage) |
+| System Status | `/?view=settings#system` | [Status and troubleshooting](docs/USER-GUIDE.md#system-status) |
+| Setup Guide | `/?view=settings#setup` | [Installation guide](docs/INSTALL.md) |
+| About | `/?view=settings#about` | [Release versions](https://github.com/raffe1234/ipfire-threatmap/releases) |
+| Licenses and credits | `/?view=settings#credits` | [Attribution](docs/LICENSES.md) |
 
-| Page | Path |
-| --- | --- |
-| General | `/?view=settings#general` |
-| Dashboard | `/?view=settings#dashboard` |
-| Situation Room | `/?view=settings#situation-room` |
-| Display Profiles | `/?view=settings#display-profiles` |
-| Data & Storage | `/?view=settings#storage` |
-| System Status | `/?view=settings#system` |
-| Setup Guide | `/?view=settings#setup` |
-| About and supported protection sources | `/?view=settings#about` |
-
-Display preferences save in this browser. Reload other open views to apply them. Dashboard and Situation Room keep separate Live and Demo preferences; all Live firewalls share the Live display settings. The Demo generator is shown in General when Demo is selected and is shared across viewers. Changes to speed and pause state affect everyone watching Demo. Source countries are randomly selected from 100 countries with fictional weights; one country may account for much of the traffic. The map destination remains a separate display preference. Resetting the Demo session reshuffles the weights and preserves saved history. Use **Refresh status** to see changes made in another window.
-
-**Situation Room Skins:** In **Settings → Situation Room → Appearance**, choose `None` (default), `Aurora`, `Winter` or `Christmas`, then choose **Skin style** (1.7.0+): `Subtle` (default, original header and outer edges), `Medium` (peripheral artwork and selected glass-like instruments, 1.9.0+), or `Extreme` (continuous themed scene and translucent panels, 1.8.0+). Choose 20–100% relative intensity independently of style, and optional slow motion or static artwork. Winter (1.5.0+) uses icy edge accents, frost crystals and sparse snowfall in the header, without holiday-specific symbols. Christmas (1.6.0+) uses evergreen boughs, gold hanging stars and a warm peripheral glow. Both snowy Skins share an optional **Snowfall** setting (on by default); turning it off removes all decorative snow layers and disables motion for those Skins. Medium and Extreme use one original, locally bundled scene (frost, evergreen with gold ornaments, or aurora), visible through tinted surfaces instead of repeated corner motifs. Medium keeps dense readouts opaque, fades the artwork toward the center and retains the original decorative header motion. In Extreme, the existing slow Aurora curtain or optional snowfall is shared behind the wallboard, not over the map or information. The setting is independent for Live and Demo. Skins are independent of Feel, map animations, event data and protection-family colours. Live and Demo retain separate Skin preferences, shared by all Live firewalls. Reload open Situation Room views after changing preferences. The map-only fullscreen view is undecorated. Panel decorations are disabled in forced-colour mode. Motion pauses while hidden or in fullscreen and respects reduced-motion settings. Skins are rendered locally; the original scene WebP assets are bundled, not fetched from external services.
-
-**TV / wallboard screen protection:** In **Settings → General → Screen protection**, optionally select a pixel shift interval (1, 5 or 10 minutes) and/or inactivity dimming (1, 5, 15, 30 or 60 minutes). Both are off by default and apply to Dashboard and Situation Room, including map fullscreen, in this browser. Reload open views after changing settings. Pixel shift is limited to 3 CSS pixels and disabled with reduced motion. Select a 10–100% black overlay (30% default). Pointer movement, touch or keyboard input restores normal brightness. At 100% the view is intentionally hidden, and the wake gesture is consumed to avoid activating hidden controls. This does not turn off the display or change its hardware brightness. Live/Demo collection and display updates continue. These measures cannot prevent all screen wear or burn-in; use the display's built-in protections and sleep schedule too. No screen wake lock is requested.
+Settings save ordinary display preferences in the current browser. Reload
+open displays to apply changes. All Live sources share the Live appearance;
+Demo has its own ordinary display preferences. Named Display Profiles apply
+the same saved appearance to any linked source. Server configuration remains
+read-only.
 
 ## Scope and safety
 
@@ -346,7 +371,7 @@ Go and Node tests require no live firewall; native history tests require CGO and
 
 ## Support and contributing
 
-- For installation questions, start with the [FAQ](docs/FAQ.md), [tested platform status](docs/INSTALL.md#platform-status) and [troubleshooting](docs/INSTALL.md#troubleshooting).
+- For usage questions, start with the [user guide](docs/USER-GUIDE.md). For installation questions, start with the [FAQ](docs/FAQ.md), [tested platform status](docs/INSTALL.md#platform-status) and [troubleshooting](docs/INSTALL.md#troubleshooting).
 - Report ordinary bugs or suggest improvements through [GitHub Issues](https://github.com/raffe1234/ipfire-threatmap/issues). Include the version, development patch, source revision and platform from About, reproduction steps and expected/actual behavior. Use synthetic examples only; remove credentials, addresses, domain names and private logs.
 - For suspected vulnerabilities, follow the [security policy](SECURITY.md) rather than posting exploit details in a public issue.
 - Read [contributing guidelines](CONTRIBUTING.md) before proposing changes. Community support is best effort; there is no guaranteed response time.
@@ -360,4 +385,4 @@ The local **Setup Guide** (`/setup`), **About** (`/about`) and **Licenses and cr
 
 ThreatMap's own code is licensed under the [GNU Affero General Public License, version 3 or later](LICENSE) (`AGPL-3.0-or-later`). Copyright © 2026 raffe1234. The project is committed to remaining open source. Docker builds include an archive of the project's build-time source code, available directly from the dashboard's Source link. See [licensing and source distribution](docs/LICENSES.md). Native amd64/arm64 development builds and release evidence are described in [distribution preparation](docs/DISTRIBUTION.md). For a published image, the version-specific release includes the corresponding
 source collection and checksums; use the [release downloads](https://github.com/raffe1234/ipfire-threatmap/releases)
-rather than an unversioned source snapshot. IPFire Location data is [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) (IPFire Project); libloc is LGPL-2.1-or-later. Natural Earth map data and the SQLite upstream core are public domain. Docker builds retain Go notices and an installed-package inventory. These components retain their own licenses. See the linked development and map data notes for details. Publication requires a matching reviewed source collection and explicit security review for the released image.
+rather than an unversioned source snapshot. IPFire Location data is [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) (IPFire Project); libloc is LGPL-2.1-or-later. Natural Earth map data and the SQLite upstream core are public domain. Docker builds retain Go notices and an installed-package inventory. These components retain their own licenses. See the linked development and map data notes for details. The automated release workflow verifies native tests, exact runtime source delivery and public readback. Dependency scanner findings are advisory, not a security certification. See [release process](docs/RELEASE.md).

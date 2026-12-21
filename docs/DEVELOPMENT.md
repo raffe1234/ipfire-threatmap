@@ -1,12 +1,12 @@
-# Development preview
+# Development guide
 
-This is a development-preview receiver and geographic threat map. It has no external Go module dependencies, optional local persistence, and retains the last 100 matching packets in the recent-event ring. Its counters reset on restart. It accepts UDP syslog only from the configured firewall LAN IP (source address filtering is not authentication). It currently matches kernel/klogd DROP_INPUT, DROP_FORWARD and DROP_HOSTILE records on the configured WAN interface (default red0). Both timestamped legacy syslog and compact forwarded messages such as `<4>kernel: DROP_INPUT ...` are accepted. Separate parsers handle supported IPS Reporter alerts, blocklist drops and DNS Firewall logs. Full RFC5424 parsing is unsupported. Private/local IPs are filtered, but not every special-purpose IP range is excluded yet.
+ThreatMap is a self-hosted syslog receiver and geographic activity display. It has no external Go module dependencies, optional local persistence, and retains the last 100 matching packets in the recent-event ring. Its counters reset on restart. It accepts UDP syslog only from the configured transport sender IPs (up to ten slots; source address filtering is not authentication). It matches kernel/klogd DROP_INPUT, DROP_FORWARD and DROP_HOSTILE records on each configured WAN interface (default red0). Both timestamped legacy syslog and compact forwarded messages such as `<4>kernel: DROP_INPUT ...` are accepted. Separate parsers handle supported IPS Reporter alerts, blocklist drops and DNS Firewall logs. Full RFC5424 parsing is unsupported. Private/local IPs are filtered, but not every special-purpose IP range is excluded yet.
 
 ## Repository layout
 
 - `cmd/threatmap/`: the executable, receiver, HTTP handlers, history, GeoIP,
   and their Go tests (a single main package).
-- `web/`: the unchanged browser assets and their explicit Go embed
+- `web/`: the browser assets and their explicit Go embed
   declarations. Assets are included in the executable, not read from the
   host filesystem at runtime.
 - `tests/`: JavaScript and distribution checks.
@@ -905,3 +905,15 @@ The name field checks the loaded profile list and offers an explicitly confirmed
 Named profiles now store three scopes: `general`, `dashboard` and `situationroom`. Saving or replacing a profile captures the browser preferences for the source currently selected in General (Demo or Live, including numbered firewalls). The link builder source is independent. A linked display maps the same saved scopes into both Live and Demo in its disposable preference store; normal browser-local settings remain separate. Version 1 profile files are validated and converted in memory, preferring each Live scope and falling back to Demo if missing. The file is written as version 2 only on an explicit successful Admin change. Names and links are retained; changing the chosen appearance requires updating the profile. Older builds cannot read the version 2 file.
 
 Private carrier uploads retry GHCR’s `unknown blob` response at most three times with increasing delays (5, 10 and 15 seconds), using the same imported image and tag. Check package privacy again before each retry. Permission and other errors fail immediately. A receipt requires a successful push and valid digest, and independent retrieval and bundle verification remain mandatory.
+
+## User documentation and contextual help (018a)
+
+The [user guide](USER-GUIDE.md) is the user-facing reference for Settings,
+views, display profiles and interpreting counts. Keep its top-level section
+anchors stable: the Settings help links open those exact GitHub sections in
+a new tab. They are ordinary links and do not fetch external content until
+a user follows them. Update the guide alongside preference or UI changes;
+keep install commands in [INSTALL.md](INSTALL.md), release automation in
+[RELEASE.md](RELEASE.md) and asset provenance in [LICENSES.md](LICENSES.md).
+The Docker source archive includes the guide. The distribution and preference
+tests check the artwork inventory and help-link contract.

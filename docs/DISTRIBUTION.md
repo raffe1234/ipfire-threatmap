@@ -1,14 +1,14 @@
 # Distribution and historical preparation
 
-**Current workflow:** 1.0.0 is published. For future releases, see [automated releases](RELEASE.md). The historical steps below describe development and the first launch; their manual risk-approval requirements are superseded by the 013b advisory scan policy. Valid scan evidence, native test results, exact corresponding source and verified distribution remain required.
+**Current workflow:** versioned public releases have been published since 1.0.0. For current releases, see [automated releases](RELEASE.md). The historical steps below describe development and the first launch; their manual risk-approval requirements are superseded by the 013b advisory scan policy. Valid scan evidence, native test results, exact corresponding source and verified distribution remain required.
 
-At the beginning of distribution preparation, ThreatMap was not yet a published container product. Patch 012j prepares and tests two native Linux builds; it does not push an image, create a release, tag a version, or establish platform support beyond verified tests. The published Git repository remains the source-build installation method.
+At the beginning of distribution preparation, ThreatMap was not yet a published container product. Patch 012j prepares and tests two native Linux builds; it does not push an image, create a release, tag a version, or establish platform support beyond verified tests. The published Git repository was the source-build installation method during this preparation phase.
 
 ## Native test matrix
 
 CI resolves the multi-platform index digests for the official Go and Debian bases once, before both native jobs. It builds and runs on GitHub-hosted Linux x86-64 and ARM64 runners, not QEMU. Each job runs the existing Go, JavaScript, Compose, configuration, receiver, isolation, persistent SQLite history, signed IPFire Location and managed database tests. It checks the actual runner and image architectures, runtime user, entrypoint, project source archive, licensing notices and the exact libloc and SQLite library versions against the build-stage inventory. ARMv7 and Raspberry Pi devices are not tested by this matrix.
 
-The runtime and test images are built separately, using the same resolved base references and Docker build cache. No registry login or push is performed. CI uses read-only repository permissions and commit-pinned actions. The scanner is run against a saved local image archive, not given the Docker socket. Only the evidence artifacts (not the image or a live database) are uploaded to Actions.
+The runtime and test images are built separately, using the same resolved base references and Docker build cache. Ordinary main CI performs no registry login or push; release and retention jobs use the established staging workflow. Ordinary CI uses read-only repository permissions and commit-pinned actions. The scanner is run against a saved local image archive, not given the Docker socket. Only the evidence artifacts (not the image or a live database) are uploaded to Actions.
 
 ## Identifying a build
 
@@ -19,7 +19,7 @@ The Dockerfile accepts these build arguments:
 | `GO_BASE_IMAGE` | `golang:1.26-trixie` | Multi-platform index digest |
 | `RUNTIME_BASE_IMAGE` | `debian:trixie-slim` | Multi-platform index digest |
 | `SOURCE_REVISION` | `unknown` | Checked-out full Git commit |
-| `IMAGE_VERSION` | `1.10.3-dev` | Development version or explicit preflight candidate |
+| `IMAGE_VERSION` | `1.11.0-dev` | Development version or explicit preflight candidate |
 
 Do not label a modified or uncommitted source tree with a clean commit hash. The archive is authoritative for the actual project files in a local build. Build arguments containing base references must be exact immutable references for release builds; a tag alone is not a recorded digest.
 

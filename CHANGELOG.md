@@ -1,5 +1,11 @@
 # Changelog
 
+## Patch 018a — Documentation and contextual help (1.11.0)
+
+- Add a detailed User Guide and accessible Settings help links for General, Dashboard, Situation Room, Display Profiles, Data & Storage, System Status and Setup Guide; link the guide from About and README.
+- Refresh installation, prebuilt Compose defaults, Demo instructions, multi-firewall and profile examples, release automation and support documentation for the current application.
+- Recheck skin artwork provenance and source archive inclusion; preserve existing license terms, images and historical evidence. Screenshots will be refreshed separately.
+
 ## Patch 017a-fix3 — Source-independent profiles and resilient staging
 
 - Save one Dashboard and one Situation Room appearance per named profile, using the current source selected under General. Links can select Live, a firewall or Demo without changing the saved appearance.

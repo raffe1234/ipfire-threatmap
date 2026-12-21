@@ -290,3 +290,16 @@ test('source cookie contains only the bounded source choice and fails safely whe
  assert.equal(saveDisplaySource(doc,'demo; admin=1',false),false);
  assert.equal(saveDisplaySource({get cookie(){return ''},set cookie(v){}},'1',false),false);
 });
+
+test('contextual help links have matching guide headings and packaged documentation',()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
+ const guide=read('docs/USER-GUIDE.md'),settings=read('web/settings.html');
+ const anchors=new Set([...guide.matchAll(/^## (.+)$/gm)].map(([,heading])=>heading.toLowerCase().replace(/[^a-z0-9 -]/g,'').replace(/ /g,'-')));
+ const links=[...settings.matchAll(/<a class="help-link" href="https:\/\/github\.com\/raffe1234\/ipfire-threatmap\/blob\/main\/docs\/USER-GUIDE\.md#([a-z-]+)" target="_blank" rel="noopener noreferrer" aria-label="[^"]+" title="[^"]+">\?<\/a>/g)];
+ assert.equal(links.length,6);
+ for(const [,anchor] of links)assert.ok(anchors.has(anchor),anchor);
+ assert.match(read('Dockerfile'),/^COPY .*docs\/USER-GUIDE\.md .*/m);
+ assert.match(read('README.md'),/\(docs\/USER-GUIDE\.md\)/);
+ assert.match(read('web/about.html'),/docs\/USER-GUIDE\.md/);
+});

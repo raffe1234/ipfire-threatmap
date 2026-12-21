@@ -97,9 +97,22 @@ func TestSettingsPageNavigation(t *testing.T) {
 			}
 			continue
 		}
-		for _, key := range []string{"general", "dashboard", "situation-room", "storage", "system", "setup", "about"} {
+		for _, key := range []string{"general", "dashboard", "situation-room", "display-profiles", "storage", "system", "setup", "about"} {
 			if strings.Count(body, `href="#`+key+`"`) < 1 || strings.Count(body, `class="settings-card" id="`+key+`"`) != 1 {
 				t.Fatal("missing page or link", key)
+			}
+		}
+		for id, path := range map[string]string{
+			"general": "USER-GUIDE.md#general", "dashboard": "USER-GUIDE.md#dashboard",
+			"situation-room": "USER-GUIDE.md#situation-room", "display-profiles": "USER-GUIDE.md#display-profiles",
+			"storage": "USER-GUIDE.md#data--storage", "system": "USER-GUIDE.md#system-status",
+			"setup": "INSTALL.md",
+		} {
+			_, section, ok := strings.Cut(body, `class="settings-card" id="`+id+`"`)
+			heading := strings.SplitN(section, "</h2>", 2)[0]
+			if !ok || !strings.Contains(heading, `class="help-link" href="https://github.com/raffe1234/ipfire-threatmap/blob/main/docs/`+path+`" target="_blank" rel="noopener noreferrer"`) ||
+				!strings.Contains(heading, "help (opens in a new tab)") || !strings.Contains(heading, ">?</a>") {
+				t.Fatalf("missing accessible contextual help for %s", id)
 			}
 		}
 		_, about, ok := strings.Cut(body, `class="settings-card" id="about"`)

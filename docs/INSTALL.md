@@ -1,12 +1,12 @@
 # Install and operate IPFire ThreatMap
 
-[Quick start](../README.md#quick-start-docker-compose) · [Platform status](#platform-status) · [Without Compose](#run-without-compose) · [Variables](#configuration-reference) · [Troubleshooting](#troubleshooting) · [FAQ](FAQ.md)
+[Quick start](../README.md#quick-start-docker-compose) · [User guide](USER-GUIDE.md) · [Platform status](#platform-status) · [Without Compose](#run-without-compose) · [Variables](#configuration-reference) · [Troubleshooting](#troubleshooting) · [FAQ](FAQ.md)
 
-Choose one installation method. Use a trusted LAN address with a stable lease. In the examples, `192.168.1.10` is the Docker host and `192.168.1.1` is the firewall. Replace both before starting. Never use your public WAN address as the Docker bind address.
+Prefer a verified published image from GitHub Releases; building from source is optional. Choose one installation method. Use a trusted LAN address with a stable lease. In the examples, `192.168.1.10` is the Docker host and `192.168.1.1` is the firewall. Replace both before starting. Never use your public WAN address as the Docker bind address.
 
 ## Platform status
 
-The following is development-test coverage, not a compatibility guarantee.
+The following is cumulative test and release coverage, not a compatibility guarantee.
 The distributed application targets Linux containers. Choose the published
 image only when the matching [GitHub Release](https://github.com/raffe1234/ipfire-threatmap/releases)
 announces it as available, or build from source.
@@ -15,7 +15,7 @@ announces it as available, or build from source.
 | --- | --- |
 | Debian 13, linux/amd64 | Source builds, clean Compose installation, signed GeoIP bootstrap, separate history volumes, offline backup/restore and rollback tested on the development host. |
 | QNAP TS-653A, linux/amd64 | Repeated practical Docker runs using Qnet, real IPFire syslog, signed GeoIP and persistent history. |
-| Native linux/arm64 | Native CI builds, application tests and registry rehearsal passed. No independent physical ARM device installation verified yet. |
+| Native linux/arm64 | Native CI builds, application tests and verified multi-platform releases. No independent physical ARM device installation verified yet. |
 | Ubuntu, other Linux distributions, other NAS hosts | Installation starting points; not independently validated on each platform. |
 | Windows 11 / WSL 2, macOS | Docker Desktop starting points; application installation and Live UDP sender preservation not independently verified. |
 | linux/arm/v7, 32-bit or other CPU targets | No supported build target or test coverage established. |
@@ -26,7 +26,7 @@ sender path and saved-volume permissions before relying on Live data.
 
 ## Prepare the host
 
-A terminal runs commands. Git downloads the source. Docker builds an image from the source and runs it as a container. Compose reads `compose.yaml` and your private `.env` to configure the container. Named volumes keep data across container replacements.
+A terminal runs commands. Git downloads the configuration and source. Docker runs a published image as a container, or builds an image from source. Compose reads `compose.yaml` and your private `.env` to configure the container. Named volumes keep data across container replacements.
 
 For Live, prefer a Linux host or a NAS network that preserves UDP sender addresses. The project has been exercised on an amd64 QNAP with Qnet and built on Debian. The other platform instructions are starting points. Test reception on your particular network before relying on Live.
 
@@ -71,8 +71,7 @@ Docker Desktop includes Compose. Its virtual network and host firewall can affec
 ### QNAP and other NAS devices
 
 Use Container Station or a compatible Docker engine. Check the CPU architecture and available ports.
-If the release announces the published image, pull `ghcr.io/raffe1234/ipfire-threatmap:1.0.0`
-directly for a supported architecture and skip the local build. For source builds,
+Choose a verified published version; for example, pull `ghcr.io/raffe1234/ipfire-threatmap:1.11.0` directly for a supported architecture and skip the local build. For source builds,
 save NAS resources by building on another Linux machine matching the NAS architecture. For an amd64 NAS, run these commands from the cloned project on the build host:
 
 ```sh
@@ -102,7 +101,7 @@ available on GHCR for linux/amd64 and linux/arm64 only after both are verified.
 Follow the published-image steps in [Quick start](../README.md#3-check-and-start).
 `compose.release.yaml` uses Compose's `!reset` merge tag to clear the
 local build; use Compose v2.26 or newer, or direct Docker if your engine
-does not support the merge. The default image is explicitly pinned to 1.0.0, never `latest`. For newer releases, set `THREATMAP_IMAGE` to the corresponding versioned or immutable image. The pull step is explicit and startup uses the
+does not support the merge. The example overlay defaults to 1.11.0, never `latest`. Explicitly set `THREATMAP_IMAGE` to the selected release's versioned or immutable image in your private `.env`; use that release's matching configuration. The pull step is explicit and startup uses the
 already pulled image. For reproducible deployments, set
 `THREATMAP_IMAGE` in `.env` to the exact `immutable_image` value in the
 release's `release.json` (an index digest). Inspect the selected native
@@ -122,18 +121,26 @@ recreating the service. No automatic updates are configured.
 
 This example starts Live and a paused Demo on a Linux bridge network. It assumes a fresh installation and free host ports. History is off and automatic GeoIP updates are on. Without a password, administration is open to everyone who can reach the app. For restricted administration, add a password file as explained below before starting.
 
-For a published 1.0.0, run
-`docker pull ghcr.io/raffe1234/ipfire-threatmap:1.0.0` and substitute that
-image reference (or the matching immutable release digest) for
-`ipfire-threatmap:local` in the run command below. No Git clone or local
-build is needed. If building from source instead, clone the project and
-run the build in its directory:
+For the published-image example (no Git clone or local build required):
+
+```sh
+docker pull ghcr.io/raffe1234/ipfire-threatmap:1.11.0
+```
+
+Use the selected published version or its immutable release digest. Wait for
+a successful pull before creating or replacing a container.
+
+If building from source instead, clone the project and run the build in its
+directory:
 
 ```sh
 git clone https://github.com/raffe1234/ipfire-threatmap.git
 cd ipfire-threatmap
 docker build -t ipfire-threatmap:local .
 ```
+
+Use `ipfire-threatmap:local` as the image name in the following command only
+for that source-build alternative.
 
 Adjust both occurrences of the Docker host address in the port mappings, the host environment value and the sender address. Use the IPFire settings in [step 1](../README.md#1-prepare-ipfire).
 
@@ -149,7 +156,7 @@ docker run -d --name ipfire-threatmap \
   -v threatmap-data:/data \
   -v threatmap-history:/history \
   -v threatmap-demo-history:/demo-history \
-  ipfire-threatmap:local
+  ghcr.io/raffe1234/ipfire-threatmap:1.11.0
 docker logs --tail=30 ipfire-threatmap
 docker exec ipfire-threatmap /threatmap --check-config
 ```
@@ -241,9 +248,9 @@ Optional decorative Skins (1.4.0+) are configured in **Settings → Situation Ro
 
 ### Display profiles (1.10.0+)
 
-From 1.10.2, entering an existing profile name changes **Save current settings** to **Update profile**. Confirm the replacement before it is saved; status and error messages appear beside the relevant controls. Reload linked displays to apply the updated settings.
+Entering an existing profile name changes **Save current settings** to **Update profile**. Confirm the replacement before it is saved; status and error messages appear beside the relevant controls. Reload linked displays to apply the updated settings.
 
-From 1.10.3, choose the source in Settings → General, configure Dashboard and Situation Room, then save or update a profile in Settings → Display Profiles. For example, `/?view=situationroom&source=demo&settings=christmas-tv` and `/?view=situationroom&source=2&settings=christmas-tv` use the same Situation Room appearance with different data. The link's data source does not affect what is saved. Existing profiles use their previous Live settings, or Demo settings when the corresponding Live scope was absent. Their names and links remain valid; update from the desired source to change the appearance. No Admin session is needed to view a profile; creating, replacing and deleting profiles require Settings access. A profile link does not change browser-local preferences, change the selected source cookie, or start Demo.
+Choose the source in Settings → General, configure Dashboard and Situation Room, then save or update a profile in Settings → Display Profiles. For example, `/?view=situationroom&source=demo&settings=christmas-tv` and `/?view=situationroom&source=2&settings=christmas-tv` use the same Situation Room appearance with different data. The link's data source does not affect what is saved. Existing profiles use their previous Live settings, or Demo settings when the corresponding Live scope was absent. Their names and links remain valid; update from the desired source to change the appearance. No Admin session is needed to view a profile; creating, replacing and deleting profiles require Settings access. A profile link does not change browser-local preferences, change the selected source cookie, or start Demo.
 
 Profiles are stored in `/data/display-profiles.json` (up to 32 names). The standard named data volume already supports this; custom bind mounts must permit the application's container user (UID/GID 65532) to create and replace files in `/data`. Retaining that volume retains profiles. No new environment variables are required. The file upgrades to format 2 on the next explicit profile change; pre-1.10.3 versions cannot read format 2. If the file cannot be read or written, ordinary displays continue working; check the logs and storage permissions before attempting to save again. Profile changes take effect after reloading the linked display.
 
@@ -326,5 +333,5 @@ A restart alone retains old environment values. For direct Docker, record the ol
 | HTTP 401 or 403 | Sign in for protected Settings. Check peer CIDR, Host including port and proxy origin for denials. |
 | UDP active but no messages | Check the IPFire remote logging destination, actual sender IP, transport, port mapping and LAN firewall. Look for an updated **Last accepted syslog**. |
 | Messages arrive but map is blank | Select a destination, verify GeoIP, check the WAN interface and confirm matching drop logs. Some events have no geographic peer. |
-| Demo is quiet | In combined mode select **Resume demo**. Opening a wallboard leaves the generator paused. |
+| Demo is quiet | In Settings → General select Demo, then **Resume demo**. Opening a wallboard leaves the generator paused. |
 | Missing history | Confirm the correct source, period, volume and history switch. Inspect **Data & Storage** before changing permissions or restoring files. |

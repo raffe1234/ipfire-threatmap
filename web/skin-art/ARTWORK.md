@@ -7,7 +7,7 @@ of the real sky, weather or network activity. They are distributed with the
 project under AGPL-3.0-or-later to the extent rights apply.
 
 The committed WebP images are the editable, self-contained scene assets used
-by the CSS; normal builds never generate, convert or download imagery. The
+by the CSS at Medium and Extreme styles; normal builds never generate, convert or download imagery. The
 compositions were generated from text descriptions of natural frost on dark
 glass, evergreen branches with gold ornaments on dark velvet, and green
 and violet aurora curtains on a dark starry sky. Each was requested with a

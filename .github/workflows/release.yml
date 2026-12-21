@@ -7,7 +7,7 @@ on:
       version:
         description: Stable version to rehearse (no GitHub Release or public image)
         required: true
-        default: '1.10.3'
+        default: '1.11.0'
         type: string
 permissions:
   contents: read

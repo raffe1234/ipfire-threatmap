@@ -1,8 +1,10 @@
 # Licensing and source distribution
 
-See [the 012v candidate review](LICENSE-REVIEW.md) for the latest verified
-RC1 evidence, artwork and build-input assessment, and stable-release gates.
-The development reviews below remain historical.
+See [the 012v candidate review and 018a asset follow-up](LICENSE-REVIEW.md)
+for historical RC1 evidence and current artwork inventory. Versioned public
+releases include the verified corresponding source collection; see
+[automated releases](RELEASE.md). The development reviews below remain
+historical, not a new security or legal clearance.
 
 Project-owned IPFire ThreatMap code is Copyright (c) 2026 raffe1234 and licensed under the GNU Affero General Public License, version 3 or (at your option) any later version (SPDX: AGPL-3.0-or-later). See [LICENSE](../LICENSE). The previous MIT notice is retained in [MIT-THROUGH-007.txt](MIT-THROUGH-007.txt) for code already released under that license; it is not an alternative license grant for new changes.
 
@@ -25,13 +27,13 @@ Docker builds package a snapshot of the project's source files, tests, build fil
 - Go: BSD-style license and bundled standard-library components with their own notices. From 012i the exact build toolchain's LICENSE, PATENTS, build metadata and standard-library notice files are installed under `/usr/share/threatmap/licenses/go/`. See https://go.dev/LICENSE.
 - Debian runtime and other packaged components retain their own licenses. Package notices remain in `/usr/share/doc/<package>/copyright` and `/usr/share/common-licenses/`. From 012i, `/usr/share/threatmap/packages.tsv` records each installed binary package, version, source package, source version and architecture. The inventory is not itself a source bundle or complete SBOM.
 
-The public local `/credits` page provides asset and software attribution without requiring Admin or making background external requests. The included archive covers ThreatMap's project source, not the complete corresponding source of all third-party packages. Before public image distribution (GHCR or otherwise), review AGPL/LGPL and other package-specific obligations, provide the exact necessary dependency source and build information, and preserve notices and replacement/relinking rights as applicable. This is a development preview, not a complete distribution-compliance audit.
+The public local `/credits` page provides asset and software attribution without requiring Admin or making background external requests. The included archive covers ThreatMap's project source, not the complete corresponding source of all third-party packages. The public versioned release also includes the verified corresponding source collection with exact runtime dependency sources and build information. Preserve notices and replacement/relinking rights as applicable. The source checks and technical inventories are not a legal clearance.
 
 ## Immersive Skin artwork (016e)
 
 The three original AI-generated decorative scenes in `web/skin-art` were
 created for this project, not sourced from the reference photographs.
-The bundled WebP assets and their provenance notes are included in the
+The scenes are used at Medium and Extreme styles. The bundled WebP assets and their provenance notes are included in the
 project source archive and distributed with ThreatMap under AGPL-3.0-or-later
 to the extent rights apply. No external asset requests or image generation
 are required to run the application. See [ARTWORK.md](../web/skin-art/ARTWORK.md)

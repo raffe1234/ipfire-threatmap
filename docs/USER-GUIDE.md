@@ -1,0 +1,384 @@
+# IPFire ThreatMap — User guide
+
+[Overview](../README.md) · [Install and operate](INSTALL.md) · [FAQ](FAQ.md) · [Releases](https://github.com/raffe1234/ipfire-threatmap/releases)
+
+This guide describes the current interface. The Settings help links open this
+guide on GitHub in a new tab; the display itself works on your LAN without
+GitHub access. Older versions can differ; use the documentation in their
+version-specific Git tag.
+
+- [Getting started](#getting-started)
+- [General and Demo controls](#general)
+- [Dashboard](#dashboard)
+- [Situation Room: Feels, Skins and map options](#situation-room)
+- [Display Profiles and TV links](#display-profiles)
+- [Understanding the statistics](#understanding-the-statistics)
+- [Data & Storage](#data--storage)
+- [System Status](#system-status)
+
+## Getting started
+
+Choose a source in **Settings → General**, then open **Dashboard** or
+**Situation Room**. Dashboard is the scrollable analysis view; Situation
+Room is the large-screen wallboard. You can have both open at once.
+
+On a combined installation, select **Demo** in General and choose **Resume demo**
+to start the synthetic generator. No real traffic is used. On an installation
+started with `DEMO_MODE=true`, Demo starts running and Live is unavailable.
+See [Try Demo](../README.md#try-demo) for a temporary local demonstration.
+
+Settings require Admin access when a password is configured. Viewers need
+no sign-in. Keep the application on a trusted LAN: anonymous viewers can
+read event data and enabled history, not just the wallboard.
+
+## General
+
+Open **Settings → General**. These options apply to both displays.
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| Data source | Live / all firewalls, or Demo when Live is unavailable | Select the aggregate Live feed, a numbered firewall or synthetic Demo. |
+| Color theme | Dark | Dark, Light or System (matches the operating system). The map retains its dark canvas. |
+| Situation Room label | IPFire | A plain-text label of 1–10 characters, shared by every Feel and source in this browser. Leave blank for IPFire. |
+| Pixel shift | Off | Move display content by up to 3 CSS pixels while idle, every 1, 5 or 10 minutes. |
+| Automatic dimming | Off | Dim after 1, 5, 15, 30 or 60 minutes without input. |
+| Dimming strength | 30% | Opacity of the black overlay, from 10% to 100% in 10% steps. Has no effect unless dimming is enabled. |
+
+Preferences save automatically in this browser for this server address.
+Reload other open displays to apply changes. **Reset general preferences**
+restores the defaults and selects the first available source. It does not
+change server configuration, profiles or history.
+
+### Choosing data sources
+
+- **All firewalls** combines observations from all configured Live senders.
+- A numbered firewall shows only observations attributed to that configured
+  slot. Administrators define its name and sender IP at container creation,
+  not in Settings. Up to ten slots can be configured.
+- **Demo** is completely separate from Live. The same Dashboard and
+  Situation Room interface is populated with synthetic data.
+- The current choice is shared by unqualified Dashboard and Situation Room
+  links in the browser. Explicit `source=` links override that choice for
+  the opened document without changing it.
+- Ordinary browser display preferences are shared among Live firewalls but
+  separate from Demo. General appearance and screen protection are common
+  to both. See [Display Profiles](#display-profiles) for reusable appearances.
+
+In a single-firewall installation, use the available Live source. A slot not
+configured by the administrator is unavailable; an explicit link does not
+quietly fall back to another firewall. Older unattributed Live history is
+visible only under All firewalls. Do not reuse a numbered slot for another
+firewall if you need to preserve the meaning of its existing history.
+
+### Shared Demo generator
+
+This section appears in General when Demo is selected. If Admin access is
+protected, you must sign in to change it.
+
+| Control | Effect |
+| --- | --- |
+| Resume demo / Pause demo | Start or stop the shared synthetic activity. |
+| Speed | Slow (about one generation cycle per 3 seconds), Normal (about one per second, default), Fast (about five per second) or Burst (up to five generation cycles every 200 ms). Individual cycles can produce different records. |
+| Reset demo session | Clear recent synthetic events and session counters, and select new fictional country weights. Saved history stays intact. |
+
+Changes affect everyone viewing Demo on this server. Each session uses
+fictional weighted country selection from a set of 100 countries. A busy
+country in Demo is not a real-world threat ranking. Set the destination
+country separately in the display's preferences.
+
+### Screen protection
+
+For a TV or OLED display, you might try pixel shift every 5 minutes, dimming
+after 15 minutes, and 30% dimming strength. At 100%, the view is intentionally
+black until pointer movement, touch or a key press wakes it; the wake gesture
+is consumed so it does not activate a hidden control. Data collection and
+display updates continue. These are browser-level effects, not hardware
+brightness or sleep controls. Pixel shift is disabled with reduced motion.
+
+Neither option guarantees protection against image retention or burn-in.
+Use the display's own protection and sleep settings too. ThreatMap does not
+request a screen wake lock. Reload already opened Dashboard or Situation
+Room pages after changing these settings, including dimming strength.
+
+## Dashboard
+
+Open **Settings → Dashboard**. Select the data source in General before
+editing. All Live firewalls share Live display preferences; Demo has its own.
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| Destination country | Choose country (unset) | Set the map's illustrative destination and destination clock context where applicable. Choose your firewall's country, or the desired country for Demo. This is not a firewall WAN or GeoIP configuration. |
+| Map animations | On, unless reduced motion is requested | Draw animated paths and effects for eligible events. Turn off on a slower browser or for less movement. |
+| Recent event rows | 10 | Choose 1, 3, 5, 10, 25, 50 or 100 rows for the recent firewall event display. |
+| Default history period | Last 24 hours | Initial period for stored history and period statistics: 1h, 24h, 7d or 30d. Requires enabled history for persisted results. |
+| Activity period | Last hour | Show observed activity over 1h, 24h or 7d. |
+| Activity rate display | Automatic | Let the application select a useful unit, or use per second, minute, hour or day. |
+| Period statistics refresh | 5 minutes | Refresh stored-period statistics every 15s, 30s, 1m, 5m, 15m, 45m, 2h, 6h, 12h or 24h. Does not change the receiver's collection rate. |
+
+Open the Dashboard to see Security Overview, the map, recent firewall
+events, protocol and destination-port distributions, and IPS, IP Address
+Blocklists and DNS Firewall sections. Scroll to the optional stored
+history and period statistics. Expand the protection sections you need;
+their open state is also saved for this browser/source.
+
+Use the recent event filters for focused inspection. They filter the table,
+not the incoming feed, map or overall statistics. Recent lists contain at
+most 100 retained records, not all records for a specified time period.
+Use history for longer windows. If history is disabled, use the live
+recent lists and in-memory activity; historical queries cannot reconstruct
+events received while storage was disabled.
+
+**Reset Dashboard preferences** restores this source's display defaults
+without deleting data. Reload the open Dashboard after changes.
+
+## Situation Room
+
+Open **Settings → Situation Room**. It is designed primarily for a large
+16:9 screen or TV. Changes apply after reloading the display. Data source
+selection and ordinary browser preferences work as for Dashboard.
+
+### Appearance
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| Feel | Command Center | Choose the wallboard layout and visual presentation. |
+| Skin | None | Optional decorative theme, independent of Feel. |
+| Skin style | Subtle | Select how much of the wallboard is decorated. |
+| Skin intensity | 60% | Relative strength of the chosen style: 20%, 40%, 60%, 80% or 100%. |
+| Skin motion | Slow drift | Slow decorative motion or Static. Independent of map animations. |
+| Snowfall | On | Available for Winter and Christmas. Off removes decorative snow and disables motion for those Skins. |
+
+**Feels**
+
+- **Command Center:** classic overview with the map and compact operational panels.
+- **Security Operations:** flat world map, dense monitoring panels, trend
+  chart and activity spectrum.
+- **Sentinel / Futuristic:** satellite-style globe and instrument-inspired
+  panels. Earth imagery is historical and illustrative, not live satellite video.
+
+**Skins**
+
+| Skin | Character |
+| --- | --- |
+| None | Original Feel with no decorative Skin. |
+| Aurora | Northern lights, green and violet glow. |
+| Winter | Frost, dark glass, ice crystals and optional snow. |
+| Christmas | Evergreen branches, warm gold ornaments and optional snow. |
+
+**Skin styles**
+
+- **Subtle:** decorative header and outer edges.
+- **Medium:** peripheral artwork and selected glass-like panels; dense
+  readouts remain opaque and the artwork fades toward the centre.
+- **Extreme:** continuous themed scene visible through translucent panels.
+
+Try Security Operations with Winter, Subtle, 60% for a restrained display;
+or Sentinel with Christmas, Extreme, 100% for a festive TV. If parts of
+the interface become difficult to read, reduce intensity or choose
+Subtle. Protection-family colours remain data-driven. Skins are local
+artwork, not network events or live weather. Decorations are disabled
+in forced-colour mode; motion respects reduced-motion settings and
+pauses when hidden or in map-only fullscreen.
+
+### Map & animation
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| Destination country | Choose country (unset) | Select the illustrative destination and its representative local clock. |
+| Map animations | On, unless reduced motion is requested | Enable animated event paths and effects. The wallboard still updates when disabled. |
+| Thermal memory duration | 5 minutes | Keep recent mapped inbound activity visible as country heat; Off, 1m, 5m, 15m, 30m or 1h. This is a relative recency effect, not a severity score. |
+| Origin marker fade duration | 15 seconds | Keep origin markers visible for 15s, 30s, 1m, 5m, 15m, 30m or 1h. |
+| Day & Night Earth | Subtle shading | Off, Terminator only (day/night boundary), or shading. An illustrative astronomical lighting effect, not current weather. |
+
+Try a 15-minute thermal memory and a 60-second marker fade on a quiet
+network. Shorter durations are useful on busy networks where old
+markers could obscure new activity.
+
+Zoom in/out, use Reset map to return to the original view, or open map
+fullscreen for an undecorated map. The map can be panned with mouse,
+touch or keyboard. Fullscreen depends on the browser's support.
+
+### Statistics & information
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| Activity period | Last hour | Select 1h, 24h or 7d for activity counters and charts. |
+| Activity rate display | Automatic | Select automatic units or force per second, minute, hour or day. |
+| Intelligence briefing interval | 10 seconds | Rotate the available factual briefing cards every 10s, 20s, 30s or 60s, or disable the briefing (the card reports that it is disabled). |
+
+Reset Situation Room preferences restores display defaults for the selected
+Live/Demo scope. It does not reset statistics or modify a saved profile.
+See [Understanding the statistics](#understanding-the-statistics) for
+chart meanings.
+
+## Display Profiles
+
+Profiles make it easy to configure a display from your computer and use the
+same appearance on a TV, a kiosk browser or another device. They are stored
+on the server in its writable data volume, not in the TV's browser.
+
+### Create a profile for a TV
+
+1. In **Settings → General**, select the source whose current preferences
+   you want to capture (Live or Demo).
+2. Configure **General**, **Dashboard** and **Situation Room** as desired.
+   For example, choose Sentinel, Christmas, Medium, Finland and a
+   15-minute thermal memory in Situation Room.
+3. Open **Display Profiles**. Confirm that the displayed source
+   (Using Live settings / Using Demo settings) is the intended one.
+4. Give the profile a name, for example `christmas-tv`, and choose
+   **Save current settings**. Use 1–40 lowercase ASCII letters, digits
+   and single internal hyphens; up to 32 profile names are supported.
+5. Under **Display link**, select the profile, view and data source and
+   copy or open the link. Bookmark it on your TV.
+
+Using the example server `http://192.168.1.10:8098`:
+
+| Display | Path |
+| --- | --- |
+| Situation Room, all firewalls | `/?view=situationroom&source=0&settings=christmas-tv` |
+| Situation Room, firewall 2 | `/?view=situationroom&source=2&settings=christmas-tv` |
+| Situation Room, Demo | `/?view=situationroom&source=demo&settings=christmas-tv` |
+| Dashboard, all firewalls | `/?view=dashboard&source=0&settings=christmas-tv` |
+
+The same profile has the same appearance for any chosen data source.
+Dashboard and Situation Room have their own settings within the profile.
+Profiles do not choose a source or a view; the URL does that. They do
+not start Demo, change server configuration, save credentials or contain
+history. Anyone who can reach the server can open a valid profile link,
+without an Admin session. The receiving browser's ordinary preferences
+remain unchanged. In-view adjustments are temporary.
+
+### Update or delete a profile
+
+Change the ordinary preferences in the originating browser, keeping the
+intended source selected in General. Enter the existing name and choose
+**Update profile**, or select it from Saved profiles and use **Replace
+with current settings**. Confirm the change and check the save feedback.
+There is no need to change existing URLs. Reload the linked displays
+afterwards. **Refresh list** reloads names if another administrator has
+made a change.
+
+**Delete profile** removes the saved appearance; its old links then fail
+explicitly. It does not remove any live or synthetic data. Missing,
+invalid or unavailable profile links show an error instead of loading
+an unintended appearance.
+
+### Direct links without profiles
+
+Omit `&settings=christmas-tv` to use that browser's ordinary preferences.
+Use `source=0` for aggregate Live, `source=1` through `source=10` for
+configured firewall slots, or `source=demo`. Omit `source` to use the
+browser's selected source. Legacy Live and Demo bookmarks remain supported.
+See the [link reference](../README.md#direct-links).
+
+## Understanding the statistics
+
+Traffic is observed from IPFire logs, not measured by an independent
+network sensor. The same traffic can produce records in several protection
+families. The following counts are not counts of unique attacks:
+
+| Family | What is counted |
+| --- | --- |
+| Received syslog | Accepted syslog datagrams from the configured sender(s), including unmatched messages. |
+| Firewall | Logged matched inbound firewall drops. |
+| IP Address Blocklists | Logged matched blocklist drops, with direction when known. |
+| IPS / Suricata | Supported Reporter alerts; an alert is not necessarily a blocking action. |
+| DNS Firewall | Logged matched DNS rule hits, shown as completed-minute aggregates for activity. |
+
+**Session counters** describe the current receiver session and reset when it
+restarts. The Demo reset also resets its synthetic session. **Activity period**
+uses completed UTC minutes and observed counts over the selected 1h, 24h or
+7d window. Rates are averages over observed minutes, not an instantaneous
+measurement, forecast or estimate for unobserved time.
+
+**Observation coverage** describes which minutes were observed by the
+receiver, not whether IPFire was reachable for every packet. An observed
+zero is different from missing data. For example, 30 events in 30 observed
+minutes of a one-hour window is 1 per observed minute, with 50% coverage,
+not proof of 60 events in the whole hour. Without history, coverage is
+limited to the running application; with history, saved minute totals can
+span restarts. A numbered firewall has no individual coverage for minutes
+that predate per-firewall recording.
+
+**Protection activity mix** compares the session family totals.
+The **Protection trend** and **Activity spectrum** chart observed time
+buckets; partial and missing observations are identified separately.
+**Top countries** and **Top ports** use the recent retained firewall
+sample. A value of 25% in a list of 100 records represents 25 of those
+records, not 25% of all threats. Period statistics use the selected window
+of stored records, with analysis limits indicated in the UI.
+
+The **Observation clock** is time since the last new protection record
+reached this display, not time since the last attack. The **Intelligence
+briefing** summarizes available observations. It is not a risk verdict.
+
+Map arcs illustrate events between estimated geographic associations and
+the configured destination. They are not actual network routes. Heat,
+markers and other effects show recent mapped activity, not risk. DNS
+symbols represent local rule activity rather than remote attack paths.
+No per-IP external lookup is used. Missing location information or a
+missing destination can prevent a path from appearing.
+
+See [supported protection sources and limitations](../README.md#scope-and-safety)
+and [local history](HISTORY.md) for precise storage, coverage and
+privacy rules.
+
+## Data & Storage
+
+Open **Settings → Data & Storage** to inspect the independent Live and
+Demo SQLite stores. History must be explicitly enabled through container
+configuration; Settings cannot change it.
+
+| Label | Meaning |
+| --- | --- |
+| History | Enabled, disabled or source unavailable. |
+| Retention | Configured age limit in days. |
+| Maximum rows | Configured record limit; see the family-specific storage rules. |
+| Approximate size | Database and sidecar sizes, not a host disk-usage forecast. |
+| Pending writes | Items waiting to be written. |
+| Dropped since startup | Items dropped from the write path since start. |
+| Write error | A reported write problem that warrants checking logs and storage. |
+
+All numbered Live firewalls share one Live database and retention limits;
+Demo has separate storage. Preserve the data volume for GeoIP and display
+profiles and both history volumes if you want to keep their contents.
+For changing retention, backup/restore, upgrades and recovery see
+[History and privacy](HISTORY.md) and [Installation guide](INSTALL.md).
+
+## System Status
+
+Open **Settings → System Status** and choose **Refresh status** for a fresh
+snapshot. This page is read-only and does not request event history.
+
+- **Build identity:** Version, development patch, source revision,
+  archive hash and platform identify the running build. Include these
+  in support reports, but never include private logs or credentials.
+- **Live receiver:** An active listener only means the UDP socket is
+  open. Confirm recent accepted syslog for every configured firewall.
+  Received and matched counts differ because not every log is a
+  supported protection record.
+- **Protected networks:** Check the configured WAN interface, WAN
+  addresses and internal networks per slot. The observed WAN
+  destination is a suggestion, not automatically trusted or used to
+  change configuration. Previously stored alerts are not reclassified.
+- **Syslog forwarding:** When enabled, accepted datagrams are offered
+  to explicitly configured trusted downstream receivers. Sent indicates
+  local OS acceptance, not delivery. Demo is never forwarded.
+- **GeoIP:** Check that a database is available with a verified signature,
+  and review its creation time, last/next update and result. The first
+  automatic download can take longer than application startup.
+- **Demo engine:** Check whether synthetic activity is running or paused.
+  Change its controls under General with Demo selected.
+
+If HTTP works but Live is quiet, check the last accepted syslog timestamp,
+sender filtering, IPFire's log settings and UDP network path before
+diagnosing map or history settings. See [Troubleshooting](INSTALL.md#troubleshooting).
+
+## Installation and further reading
+
+- [Installation and configuration reference](INSTALL.md)
+- [Frequently asked questions](FAQ.md)
+- [Local history, retention, privacy and recovery](HISTORY.md)
+- [Licensing and asset credits](LICENSES.md)
+- [Community support and contributing](../README.md#support-and-contributing)
