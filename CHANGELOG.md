@@ -1,5 +1,10 @@
 # Changelog
 
+## Patch 019a-fix2 — Balance Tactical columns and show observation telemetry (1.13.2-dev)
+
+- Narrow the receiver and KPI column and widen the Watch Ring and recent-events column while retaining the map’s share of the wallboard width.
+- Move the existing Observation telemetry panel from Map details into the central rankings row, between Top countries and Top ports. Reuse its existing source-local statistics and update cycle; stack the panels on smaller screens.
+
 ## Patch 019a-fix1 — Refine Tactical layout and instruments (1.13.1-dev)
 
 - Narrow the right column, centre the two header clocks and give the map more room by compacting the country and port rankings. Hide the unused SVG constellation correctly and use thicker, proportionate bars.

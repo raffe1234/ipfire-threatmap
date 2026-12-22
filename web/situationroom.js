@@ -520,10 +520,12 @@
       metric.querySelector('h2').title=definition.textContent;
       metric.append(el('activity-'+f+'-coverage'));
     }
-    for(const node of [status.querySelector('.observation-clock'),el('sr-geo'),el('sr-storage'),el('sr-privacy'),document.querySelector('.ops-telemetry')])details.append(node);
+    for(const node of [status.querySelector('.observation-clock'),el('sr-geo'),el('sr-storage'),el('sr-privacy')])details.append(node);
     // Retain original shared markup and IDs; only move visible instruments.
     const makeColumn=(name,nodes)=>{const column=document.createElement('div');column.className='tactical-column '+name;column.append(...nodes);return column;};
-    const rankings=makeColumn('tactical-rankings',[document.querySelector('.countries'),document.querySelector('.ports')]);
+    const telemetry=document.querySelector('.ops-telemetry');
+    telemetry.querySelector('h3').textContent='Observation telemetry';
+    const rankings=makeColumn('tactical-rankings',[document.querySelector('.countries'),telemetry,document.querySelector('.ports')]);
     const watch=el('tactical-watch');watch.hidden=false;
     const feed=document.querySelector('.ops-feed');feed.querySelector('h3').firstChild.textContent='Recent events ';
     const briefing=el('briefing-panel');briefing.classList.remove('ocean');

@@ -171,8 +171,10 @@ selection and ordinary browser preferences work as for Dashboard.
   Green receiver indicators identify a verified current transport snapshot
   and active listener (or running Demo generator), not protection quality.
   Intelligence Briefing appears as quiet rotating text below recent events,
-  with its scope retained and no map animation. The map shows country
-  estimates, not actual network routes.
+  with its scope retained and no map animation. Observation telemetry sits
+  between Top countries and Top ports beneath the map, showing the existing
+  statistics for the selected source. The map shows country estimates, not
+  actual network routes.
 
 **Skins**
 
