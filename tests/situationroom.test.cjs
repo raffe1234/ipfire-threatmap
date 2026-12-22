@@ -234,3 +234,19 @@ test('text and attribute updates retain existing text nodes and skip identical w
  setText(n,'old');setText(n,123);assert.equal(text.data,'123');assert.equal(n.firstChild,text);
  setAttr(n,'width',10);setAttr(n,'width',10);setAttr(n,'width',20);assert.equal(writes,2);assert.equal(attrs.get('width'),'20');
 });
+
+test('Tactical watch has four independent 12-sector series, newest first, with observed zero and partial coverage',()=>{
+ const {watchRing,watchCountdown,watchSector}=require('../web/situationroom.js');
+ const end=Date.parse('2026-12-22T14:25:00Z'),from=end-3600000;
+ const buckets=Array.from({length:12},(_,i)=>({start:new Date(from+i*300000).toISOString(),matched:i,ips:i+1,blocklists:i+2,dns:i+3,observed_seconds:300,protection_observed_seconds:300,dns_observed_seconds:300}));
+ buckets[11].observed_seconds=0;buckets[10].protection_observed_seconds=120;buckets[11].dns=0;
+ const report={from:new Date(from).toISOString(),to:new Date(end).toISOString(),as_of:new Date(end+137000).toISOString(),buckets};
+ const w=watchRing(report);assert.equal(w.series.length,4);assert.ok(w.series.every(r=>r.points.length===12));
+ assert.equal(w.series[0].points[0].count,null);assert.equal(w.series[0].points[11].count,0);
+ assert.equal(w.series[1].points[1].full,false);
+ assert.equal(w.series[3].points[0].count,0);assert.equal(w.series[3].points[0].full,true);
+ assert.equal(watchCountdown(end,end),60);assert.equal(watchCountdown(end,end+5000),59);assert.equal(watchCountdown(end,end+295000),1);assert.equal(watchCountdown(end,end+300000),0);assert.equal(watchCountdown(end,end+400000),0);
+ assert.equal(watchRing({...report,to:new Date(end+60000).toISOString()}),null);
+ assert.equal(watchRing({...report,buckets:buckets.slice(1)}),null);
+ assert.equal(new Set(Array.from({length:12},(_,i)=>watchSector(104,i))).size,12);
+});

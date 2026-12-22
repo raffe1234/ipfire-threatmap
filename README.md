@@ -24,7 +24,7 @@ Published images support Linux AMD64 and ARM64. Start with a published version i
 ## What it does
 
 - **Dashboard:** geographic visualization, recent events, activity rates and per-source reports for supported native IPFire syslog formats.
-- **Situation Room:** three wallboard Feels (Command Center, Security Operations and Sentinel / Futuristic), with direct links for a second monitor or TV. Optional Skins add decorative northern lights (Aurora), frost and snowfall (Winter), or evergreen branches and gold stars (Christmas) independently of Feel, with Subtle, Medium and Extreme styles.
+- **Situation Room:** four wallboard Feels (Command Center, Security Operations, Sentinel / Futuristic and Threat Operations / Tactical), with direct links for a second monitor or TV. Optional Skins add decorative northern lights (Aurora), frost and snowfall (Winter), or evergreen branches and gold stars (Christmas) independently of Feel, with Subtle, Medium and Extreme styles.
 - **Multiple firewalls:** observe up to ten configured IPFire senders together or select one firewall at a time.
 - **Display Profiles:** save a named appearance and open it on a TV or kiosk with a direct link, independently of the chosen data source.
 - **Demo:** explore synthetic activity without a firewall or GeoIP download. Live and Demo data stay separate.

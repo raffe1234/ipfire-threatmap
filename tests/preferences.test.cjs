@@ -303,3 +303,11 @@ test('contextual help links have matching guide headings and packaged documentat
  assert.match(read('README.md'),/\(docs\/USER-GUIDE\.md\)/);
  assert.match(read('web/about.html'),/docs\/USER-GUIDE\.md/);
 });
+
+test('Tactical is independent by source and can be saved in a named profile',()=>{
+ const {p}=fixture();
+ assert.equal(p.write('room-live','feel','tactical'),true);
+ assert.equal(p.snapshot('live').situationroom.feel,'tactical');
+ assert.equal(p.read('room-demo','feel','command-center'),'command-center');
+ p.reset('room-live');assert.equal(p.read('room-live','feel','command-center'),'command-center');
+});

@@ -1,5 +1,12 @@
 # Changelog
 
+## Patch 019a — Threat Operations / Tactical (1.13.0-dev)
+
+- Add the fourth Situation Room Feel: dark olive maritime console with Receiver coverage needle, Watch Ring, compact recent event feed, country/port rankings and a focused world map. Keep browser preferences, named profiles, skins and data source independent.
+- Watch Ring shows four families across twelve completed fixed five-minute UTC buckets. Add opt-in watch data to the existing scoped activity response; preserve the rolling KPI windows, coverage and source isolation. The five-second radar sweep counts down from 60; a confirmed new bucket rotates the ring clockwise by one sector. Respect missing/partial/zero data and reduced motion.
+- Use six short moving contact dashes (three bright, three fading), distinct family symbols, destination rings and a bounded factual contact identification. Keep local DNS and outbound blocking semantics; no new dependencies, storage format or external services.
+- Extend regression tests for fixed watch intervals, per-firewall and Demo separation, preferences, profiles and bounded map trails. Retain the previous published image and screenshot gallery until practical acceptance.
+
 ## Unreleased — documentation (018c)
 
 - Add a direct Docker quick start for Live syslog reception to the README, with links to the existing platform, access and configuration guides. Keep the published 1.12.0 image unchanged; no new release is required.

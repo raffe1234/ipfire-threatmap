@@ -86,7 +86,7 @@ func migrateDisplayPreferences(p displayPreferences) displayPreferences {
 var profileValues = map[string]string{
 	"theme": "dark light system", "pixelShift": "0 1 5 10", "idleDimming": "0 1 5 15 30 60", "dimmingStrength": "10 20 30 40 50 60 70 80 90 100",
 	"animate": "true false", "rows": "1 3 5 10 25 50 100", "period": "1h 24h 7d 30d", "activityPeriod": "1h 24h 7d", "rateUnit": "auto sec min hour day", "statisticsInterval": "15 30 60 300 900 2700 7200 21600 43200 86400", "overviewExpanded": "0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15",
-	"thermalDuration": "0 60 300 900 1800 3600", "markerDuration": "15 30 60 300 900 1800 3600", "briefingInterval": "0 10 20 30 60", "dayNight": "off line shade", "feel": "command-center security-operations sentinel", "skin": "none aurora winter christmas", "skinStyle": "subtle medium extreme", "skinIntensity": "20 40 60 80 100", "skinMotion": "still slow", "skinSnow": "true false",
+	"thermalDuration": "0 60 300 900 1800 3600", "markerDuration": "15 30 60 300 900 1800 3600", "briefingInterval": "0 10 20 30 60", "dayNight": "off line shade", "feel": "command-center security-operations sentinel tactical", "skin": "none aurora winter christmas", "skinStyle": "subtle medium extreme", "skinIntensity": "20 40 60 80 100", "skinMotion": "still slow", "skinSnow": "true false",
 }
 var profileIDPattern = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 var profileLabelPattern = regexp.MustCompile(`^[\pL\pN][\pL\pM\pN ._-]*$`)

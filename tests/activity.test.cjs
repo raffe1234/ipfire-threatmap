@@ -51,3 +51,16 @@ test('activity preferences are source-specific and reset independently',()=>{
  const {preferences}=require('../web/preferences.js');const data=new Map();const p=preferences({getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)},new Set());
  assert.ok(p.write('live','activityPeriod','7d'));assert.ok(p.write('demo','rateUnit','sec'));assert.equal(p.read('demo','activityPeriod','1h'),'1h');assert.equal(p.write('live','activityPeriod','30d'),false);assert.equal(p.write('demo','rateUnit','year'),false);p.reset('live');assert.equal(p.read('live','activityPeriod','1h'),'1h');assert.equal(p.read('demo','rateUnit','auto'),'sec');
 });
+
+test('Tactical requests optional aligned Watch Ring from the same source and refreshes near a boundary',async()=>{
+ const vm=require('node:vm'),fs=require('node:fs'),requests=[],delays=[],nodes=new Map();
+ const make=()=>({children:[],textContent:'',style:{},append(n){this.children.push(n)},replaceChildren(){this.children=[]},setAttribute(){}});
+ const doc={documentElement:{dataset:{source:'demo',view:'situationroom'}},getElementById(id){if(!nodes.has(id))nodes.set(id,make());return nodes.get(id)},createElement:make,addEventListener(){},hidden:false};
+ const win={threatMapSourceScope:()=>({prefix:'/api/demo',matches:d=>!d.firewall_id}),threatMapPreferences:()=>({read:(scope,field,def)=>field==='feel'?'tactical':field==='activityPeriod'?'24h':def}),addEventListener(){}};
+ const zero={received:0,matched:0,ips:0,blocklists:0,dns:0,observed_seconds:0,protection_observed_seconds:0,dns_observed_seconds:0};
+ const report={...zero,mode:'demo',period:'24h',requested_seconds:86400,last_minute:zero,buckets:[{...zero,start:'2026-12-21T14:29:00Z'}],to:'2026-12-22T14:29:00Z',watch:{to:'2026-12-22T14:25:00Z',as_of:'2026-12-22T14:29:56Z'}};
+ vm.runInNewContext(fs.readFileSync('web/activity.js','utf8'),{document:doc,window:win,fetch:async path=>{requests.push(path);return {ok:true,json:async()=>report}},AbortController,setTimeout:(fn,delay)=>{delays.push(delay);return 1},clearTimeout(){},Date});
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual(requests,['/api/demo/activity?period=24h&watch=1']);
+ assert.ok(delays.includes(5200));assert.ok(doc.getElementById('activity-coverage').textContent.startsWith('Last 24 hours'));
+});

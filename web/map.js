@@ -341,18 +341,32 @@
     }
     return {length,at};
   }
+  // Six short dashes travel with the head; no permanent line behind it.
+  // Three equal bright dashes share one path, followed by three dim levels.
+  // Never extrapolate before the origin or beyond the observed curve.
+  function tacticalTrail(geometry,distance){
+    const paths=['','','',''];
+    for(let i=0;i<6;i++){
+      const end=Math.min(geometry.length,distance-9*i),start=Math.max(0,end-5);
+      if(end<=start)continue;
+      const a=geometry.at(start),b=geometry.at(end),lane=i<3?0:i-2;
+      paths[lane]+=`M${a.x.toFixed(2)} ${a.y.toFixed(2)}L${b.x.toFixed(2)} ${b.y.toFixed(2)} `;
+    }
+    return paths;
+  }
   // Start each event on its own clock, independent of the SVG document timeline.
-  function startArcMotion(path,glow,dot,schedule,cancel,onArrival=()=>{},duration=1800,onProgress,outbound=false,endFraction=1,geometry=arcGeometry(path.getAttribute('d'))) {
+  function startArcMotion(path,glow,dot,schedule,cancel,onArrival=()=>{},duration=1800,onProgress,outbound=false,endFraction=1,geometry=arcGeometry(path.getAttribute('d')),tail=null) {
     const {length,at}=geometry;
     let frame=null,start=null,stopped=false;
-    for(const line of [path,glow]){
+    if(!tail)for(const line of [path,glow]){
       // Normalize SVG dash distances to the numerical length table.
       if(length>0)line.setAttribute('pathLength',String(length));
       line.setAttribute('stroke-dasharray',`${length} ${length}`);
     }
     function draw(progress){
       const distance=length*progress*endFraction,point=at(distance);
-      for(const line of [path,glow])line.setAttribute('stroke-dashoffset',String(length-distance));
+      if(tail)tacticalTrail(geometry,distance).forEach((d,i)=>tail[i].setAttribute('d',d));
+      else for(const line of [path,glow])line.setAttribute('stroke-dashoffset',String(length-distance));
       if(outbound){
         const before=at(Math.max(0,distance-1)),after=at(Math.min(length,distance+1));
         const angle=Math.atan2(after.y-before.y,after.x-before.x)*180/Math.PI;
@@ -390,7 +404,7 @@
     }
     return next;
   }
-  if(typeof module!=='undefined' && module.exports) {module.exports={freshEvents,curve,project,validLocation,arcGeometry,startArcMotion,mapPeers,mapInboundPeers,dnsGeometry,thermalMemory,thermalEvents,arrivalKind,markerMemory,reconcileMarkers,solarPosition,solarPaths,solarRenderer,globeRegion,globeProjection,globeSilhouette,globeDial,globeLand,globePolarIce,globeSolar,globeCurve,globeDNS};return;}
+  if(typeof module!=='undefined' && module.exports) {module.exports={freshEvents,curve,project,validLocation,arcGeometry,startArcMotion,tacticalTrail,mapPeers,mapInboundPeers,dnsGeometry,thermalMemory,thermalEvents,arrivalKind,markerMemory,reconcileMarkers,solarPosition,solarPaths,solarRenderer,globeRegion,globeProjection,globeSilhouette,globeDial,globeLand,globePolarIce,globeSolar,globeCurve,globeDNS};return;}
   const el=id=>document.getElementById(id);
   const ns='http://www.w3.org/2000/svg';
   const svg=(tag,attrs={})=>{const node=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,String(v));return node;};
@@ -411,10 +425,10 @@
   const source=document.documentElement.dataset.source, prefs=window.threatMapPreferences();
   const prefSource=roomView?'room-'+source:source;
   const feel=roomView?prefs.read(prefSource,'feel','command-center'):'';
-  const sentinel=feel==='sentinel',ops=feel==='security-operations';
+  const sentinel=feel==='sentinel',ops=feel==='security-operations',tactical=feel==='tactical';
   let globe=null,baseView=[0,0,1000,500],solar=null,nightClip=null;
   const displayPoint=code=>{const p=countries.get(code)?.point;return p&&(globe?globe.point(...p):p);};
-  const eventColors=sentinel?{DROP_INPUT:'#ff6486',DROP_HOSTILE:'#cf93ff',DROP_FORWARD:'#ffc45a',IPS:'#45efff',BLOCKLIST:'#fff06a',DNS:'#bb97ff'}:ops?{DROP_INPUT:'#ff365c',DROP_HOSTILE:'#e28aff',DROP_FORWARD:'#ffb74b',IPS:'#24eaff',BLOCKLIST:'#ffe05b',DNS:'#b68aff'}:colors;
+  const eventColors=tactical?{DROP_INPUT:'#ff6681',DROP_HOSTILE:'#ff6681',DROP_FORWARD:'#ff6681',IPS:'#51d6ff',BLOCKLIST:'#e9c34b',DNS:'#a78bfa'}:sentinel?{DROP_INPUT:'#ff6486',DROP_HOSTILE:'#cf93ff',DROP_FORWARD:'#ffc45a',IPS:'#45efff',BLOCKLIST:'#fff06a',DNS:'#bb97ff'}:ops?{DROP_INPUT:'#ff365c',DROP_HOSTILE:'#e28aff',DROP_FORWARD:'#ffb74b',IPS:'#24eaff',BLOCKLIST:'#ffe05b',DNS:'#b68aff'}:colors;
   const heatDuration=roomView?Number(prefs.read(prefSource,'thermalDuration','300')):0;
   const heat=thermalMemory(shapes,heatDuration*1000), paintedHeat=new Map();
   const markerRecency=markerMemory(countries,roomView?Number(prefs.read(prefSource,'markerDuration','15'))*1000:0);
@@ -451,8 +465,13 @@
   function destination(){return displayPoint(select.value);}
   function renderTarget(){
     map.classList.toggle('motion-off',!animate.checked||motion.matches);
-    target.replaceChildren();const p=destination();if(!p)return;
-    if(ops)target.append(roomGlyph(p,'#55fff0','anchor','ops-anchor'));
+    target.replaceChildren();
+    if(tactical)for(const [code,shape] of shapes){if(code===select.value)shape.setAttribute('data-tactical-destination','');else shape.removeAttribute('data-tactical-destination');}
+    const p=destination();if(!p)return;
+    if(tactical){
+      for(const r of [25,55,90,135,190])target.append(svg('circle',{cx:p[0],cy:p[1],r,class:'tactical-reticle'}));
+      target.append(svg('circle',{cx:p[0],cy:p[1],r:6,class:'target-dot'}),svg('circle',{cx:p[0],cy:p[1],r:10,class:'target-ring'}));
+    }else if(ops)target.append(roomGlyph(p,'#55fff0','anchor','ops-anchor'));
     else if(sentinel)target.append(roomGlyph(p,'#93ffb0','shield','sentinel-target'));else target.append(svg('circle',{cx:p[0],cy:p[1],r:12,class:'target-ring'}),svg('circle',{cx:p[0],cy:p[1],r:4,class:'target-dot'}));
     const t=svg('title');t.textContent='Selected destination: '+countries.get(select.value).name;target.append(t);
   }
@@ -463,13 +482,13 @@
     if(!roomView)for(const [code,shape] of shapes)shape.classList.toggle('country-active',counts.has(code));
     const items=[];
     const keep=(family,code,signature,create)=>items.push({key:family+':'+code,signature:JSON.stringify(signature),create});
-    for(const [code,item] of counts){const c=countries.get(code),p=displayPoint(code);if(!p)continue;const [x,y]=p;keep('firewall',code,[x,y,item.count,item.rule],()=>{const dot=ops?roomGlyph([x,y],eventColors[item.rule]||'#ff365c','firewall','ops-marker',Math.min(.78,.48+Math.sqrt(item.count)*.04)):svg('circle',{cx:x,cy:y,r:Math.min(7,2.2+Math.sqrt(item.count)),fill:colors[item.rule]||'#ff4569',class:'source-dot'});const title=svg('title');title.textContent=`${c.name}: ${item.count} recent blocked packets`;dot.append(title);tagMarker(dot,'firewall',code);return dot;});}
+    for(const [code,item] of counts){const c=countries.get(code),p=displayPoint(code);if(!p)continue;const [x,y]=p;keep('firewall',code,[x,y,item.count,item.rule],()=>{const dot=tactical?roomGlyph([x,y],eventColors[item.rule]||eventColors.DROP_INPUT,'firewall','tactical-marker'):ops?roomGlyph([x,y],eventColors[item.rule]||'#ff365c','firewall','ops-marker',Math.min(.78,.48+Math.sqrt(item.count)*.04)):svg('circle',{cx:x,cy:y,r:Math.min(7,2.2+Math.sqrt(item.count)),fill:colors[item.rule]||'#ff4569',class:'source-dot'});const title=svg('title');title.textContent=`${c.name}: ${item.count} recent blocked packets`;dot.append(title);tagMarker(dot,'firewall',code);return dot;});}
     const ipsCounts=new Map();let mappedIPS=0;
     for(const e of mapInboundPeers(ips)){const c=e.location.country;if(!countries.has(c))continue;ipsCounts.set(c,(ipsCounts.get(c)||0)+1);mappedIPS++;}
-    for(const [code,n] of ipsCounts){const c=countries.get(code),p=displayPoint(code);if(!p)continue;const [x,y]=p;const offset=counts.has(code)?7:0;const side=Math.min(9,4+Math.sqrt(n));keep('ips',code,[x,y,offset,n],()=>{const dot=ops?roomGlyph([Math.min(992,Math.max(8,x+offset)),Math.min(492,Math.max(8,y))],eventColors.IPS,'ips','ops-marker',Math.min(.78,.48+Math.sqrt(n)*.04)):svg('rect',{x:Math.min(1000-side,Math.max(0,x+offset-side/2)),y:Math.min(500-side,Math.max(0,y-side/2)),width:side,height:side,fill:colors.IPS,stroke:'#fff','stroke-width':.5});const title=svg('title');title.textContent=`${c.name}: ${n} recent inbound IPS alerts`;dot.append(title);tagMarker(dot,'ips',code);return dot;});}
+    for(const [code,n] of ipsCounts){const c=countries.get(code),p=displayPoint(code);if(!p)continue;const [x,y]=p;const offset=counts.has(code)?7:0;const side=Math.min(9,4+Math.sqrt(n));keep('ips',code,[x,y,offset,n],()=>{const dot=tactical?roomGlyph([Math.min(992,Math.max(8,x+offset)),Math.min(492,Math.max(8,y))],eventColors.IPS,'ips','tactical-marker'):ops?roomGlyph([Math.min(992,Math.max(8,x+offset)),Math.min(492,Math.max(8,y))],eventColors.IPS,'ips','ops-marker',Math.min(.78,.48+Math.sqrt(n)*.04)):svg('rect',{x:Math.min(1000-side,Math.max(0,x+offset-side/2)),y:Math.min(500-side,Math.max(0,y-side/2)),width:side,height:side,fill:colors.IPS,stroke:'#fff','stroke-width':.5});const title=svg('title');title.textContent=`${c.name}: ${n} recent inbound IPS alerts`;dot.append(title);tagMarker(dot,'ips',code);return dot;});}
     const blocklistCounts=new Map();let mappedBlocklists=0;
     for(const e of mapInboundPeers(blocklists)){const c=e.location.country;if(!countries.has(c))continue;blocklistCounts.set(c,(blocklistCounts.get(c)||0)+1);mappedBlocklists++;}
-    for(const [code,n] of blocklistCounts){const c=countries.get(code),p=displayPoint(code);if(!p)continue;const [x,y]=p;const offset=counts.has(code)||ipsCounts.has(code)?-9:0;const side=Math.min(7,3+Math.sqrt(n)),cx=Math.min(1000-side,Math.max(side,x+offset)),cy=Math.min(500-side,Math.max(side,y));keep('blocklists',code,[cx,cy,n],()=>{const dot=ops?roomGlyph([cx,cy],eventColors.BLOCKLIST,'blocklists','ops-marker',Math.min(.78,.48+Math.sqrt(n)*.04)):svg('path',{d:`M${cx} ${cy-side}L${cx+side} ${cy} ${cx} ${cy+side} ${cx-side} ${cy}Z`,fill:colors.BLOCKLIST,stroke:'#fff','stroke-width':.5});const title=svg('title');title.textContent=`${c.name}: ${n} recent inbound blocklist drops`;dot.append(title);tagMarker(dot,'blocklists',code);return dot;});}
+    for(const [code,n] of blocklistCounts){const c=countries.get(code),p=displayPoint(code);if(!p)continue;const [x,y]=p;const offset=counts.has(code)||ipsCounts.has(code)?-9:0;const side=Math.min(7,3+Math.sqrt(n)),cx=Math.min(1000-side,Math.max(side,x+offset)),cy=Math.min(500-side,Math.max(side,y));keep('blocklists',code,[cx,cy,n],()=>{const dot=tactical?roomGlyph([cx,cy],eventColors.BLOCKLIST,'blocklists','tactical-marker'):ops?roomGlyph([cx,cy],eventColors.BLOCKLIST,'blocklists','ops-marker',Math.min(.78,.48+Math.sqrt(n)*.04)):svg('path',{d:`M${cx} ${cy-side}L${cx+side} ${cy} ${cx} ${cy+side} ${cx-side} ${cy}Z`,fill:colors.BLOCKLIST,stroke:'#fff','stroke-width':.5});const title=svg('title');title.textContent=`${c.name}: ${n} recent inbound blocklist drops`;dot.append(title);tagMarker(dot,'blocklists',code);return dot;});}
     renderedMarkers=reconcileMarkers(markers,renderedMarkers,items);
     if(roomView)renderMarkerOpacity(performance.now());
     const outboundCount=records=>mapPeers(records,'outbound').filter(e=>countries.has(e.location.country)).length;
@@ -485,13 +504,21 @@
       const stop=at(length*endFraction);
       arrival.setAttribute('transform',`translate(${stop.x} ${stop.y})`);
     }
+    // The local DNS effect remains local; tactical geographical arcs use
+    // a trailing echo rather than the ordinary progressively drawn line.
+    let tail=null;
+    if(tactical&&!dnsWall){
+      path.setAttribute('visibility','hidden');glow.setAttribute('visibility','hidden');
+      tail=[1,.52,.25,.10].map(opacity=>svg('path',{class:'tactical-echo',stroke:path.getAttribute('stroke'),opacity,fill:'none'}));
+      for(const line of tail)group.insertBefore(line,dot);
+    }
     const stopMotion=startArcMotion(path,glow,dot,requestAnimationFrame.bind(window),cancelAnimationFrame.bind(window),()=>{
       arrival.classList.add('arrived');
       if(outbound)group.classList.add('outbound-arrived');
       if(sentinel&&arrival.classList.contains('glyph-shield'))group.classList.add('sentinel-blocked');
       if(dnsWall)group.classList.add('dns-arrived');
       else if(roomView){group.style.setProperty('--arc-fade',Math.max(0,lifetime-duration)+'ms');group.classList.add('room-arrived');}
-    },duration,dnsWall?progress=>{if(progress>=.8)dnsWall.classList.add('dns-barrier-visible');}:undefined,outbound,endFraction,geometry);
+    },duration,dnsWall?progress=>{if(progress>=.8)dnsWall.classList.add('dns-barrier-visible');}:undefined,outbound,endFraction,geometry,tail);
     arcs.append(group);
     const item={node:group,stopMotion,dns:Boolean(dnsWall),family:group.dataset.family,timer:setTimeout(()=>{removeArc(item);active=active.filter(x=>x!==item);},lifetime)};active.push(item);
   }
@@ -500,7 +527,10 @@
   function roomGlyph(point,color,kind,cssClass,scale=1){
     const g=svg('g',{transform:`translate(${point[0]} ${point[1]})${scale===1?'':` scale(${scale})`}`,class:cssClass,color});
     const glyphs={firewall:'M0 -7L7 6H-7Z M0 -2V2 M0 4V5',ips:'M-6 -6H6V6H-6Z M-3 0H3 M0 -3V3',blocklists:'M0 -8L8 0 0 8 -8 0Z M-3 0H3',dns:'M-6 4Q-6 -5 3 -5 M3 -8V7',shield:'M0 -11L9 -7V1Q8 8 0 12Q-8 8 -9 1V-7Z',detection:'M-8 -8H8V8H-8Z M-4 0H4 M0 -4V4'};
-    if(ops){
+    if(tactical){
+      const simple={firewall:'M-5 -5H5V5H-5Z',ips:'M0 -6L6 5H-6Z',blocklists:'M0 -6L6 0 0 6 -6 0Z',dns:'M0 -5A5 5 0 1 1 -.01 -5Z',shield:glyphs.shield,detection:'M-5 -5H5V5H-5Z'};
+      g.append(svg('path',{d:simple[kind]||glyphs[kind],class:'glyph-outline tactical-glyph'}));
+    }else if(ops){
       const soc={
         firewall:'M0 -9L7 -5V1Q6 7 0 10Q-6 7 -7 1V-5Z M0 -3V2 M0 5V6',
         ips:'M-7 0H-3 M3 0H7 M0 -7V-3 M0 3V7 M-2 -2L2 2 M2 -2L-2 2',
@@ -565,7 +595,7 @@
     }
     if(outbound)group.dataset.direction='outbound';
     const glow=svg('path',{d,stroke:color,class:'event-glow'}),path=svg('path',{d,stroke:color,class:'event-arc'});
-    const dot=outbound?svg('path',{d:'M-6 -5L1 0 -6 5 M0 -5L7 0 0 5',fill:'none',stroke:color,class:'outbound-arrow'}):e.rule==='IPS'?svg('rect',{width:6.6,height:6.6,fill:color,class:'travel-dot'}):e.rule==='BLOCKLIST'?svg('path',{d:'M0 -4L4 0 0 4 -4 0Z',fill:color,class:'travel-dot'}):svg('circle',{r:3.3,fill:color,class:'travel-dot'});
+    const dot=outbound?svg('path',{d:'M-6 -5L1 0 -6 5 M0 -5L7 0 0 5',fill:'none',stroke:color,class:'outbound-arrow'}):tactical?svg('path',{d:e.rule==='IPS'?'M0 -4L4 3H-4Z':e.rule==='BLOCKLIST'?'M0 -4L4 0 0 4 -4 0Z':'M-3 -3H3V3H-3Z',fill:color,class:'travel-dot'}):e.rule==='IPS'?svg('rect',{width:6.6,height:6.6,fill:color,class:'travel-dot'}):e.rule==='BLOCKLIST'?svg('path',{d:'M0 -4L4 0 0 4 -4 0Z',fill:color,class:'travel-dot'}):svg('circle',{r:3.3,fill:color,class:'travel-dot'});
     const kind=arrivalKind(e);
     const endFraction=outbound&&kind==='shield' ? .25 : 1;
     const arrival=roomView||outbound?roomGlyph(b,kind==='shield'?(ops?'#65ffac':'#86dcb0'):color,kind,'room-intercept'):svg('circle',{cx:b[0],cy:b[1],r:9,stroke:color,class:'event-arrival'});
@@ -575,6 +605,14 @@
     group.append(glow,path,dot);
     if(roomView&&!outbound)group.append(roomGlyph(a,color,family,'room-origin'));
     group.append(arrival);
+    if(tactical&&!active.some(item=>item.node.querySelector?.('.tactical-contact'))){
+      const label=svg('g',{class:'tactical-contact',color});
+      const x=Math.min(818,Math.max(4,peer[0]+12)),y=Math.min(473,Math.max(16,peer[1]-22));
+      label.append(svg('path',{d:`M${peer[0]} ${peer[1]}L${x} ${y+9}`,class:'tactical-contact-leader'}),svg('rect',{x,y,width:174,height:19,rx:2,class:'tactical-contact-face'}));
+      const text=svg('text',{x:x+6,y:y+13,class:'tactical-contact-text'});
+      const action=e.rule==='IPS'?(e.action==='blocked'?'IPS · blocked':'IPS · action unknown'):e.rule==='BLOCKLIST'?'Blocklist · drop':e.rule;
+      text.textContent=`${e.location.country} · ${action}`;label.append(text);group.append(label);
+    }
     const density=roomView?document.documentElement.dataset.density:'';
     if(density==='Quiet')trackArc(group,path,glow,dot,arrival,2500,6500,null,outbound,endFraction);
     else if(density==='High Activity')trackArc(group,path,glow,dot,arrival,1100,2300,null,outbound,endFraction);

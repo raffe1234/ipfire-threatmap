@@ -133,6 +133,7 @@
     }
     :root[data-feel=security-operations]{--skin-feel-panel:#091d25}
     :root[data-feel=sentinel]{--skin-feel-panel:#061928}
+    :root[data-feel=tactical]{--skin-feel-panel:#131b15}
 
     /* Medium uses the same scene as Extreme, but the centre recedes into the
        Feel's own background. Keep the existing bounded header animation and

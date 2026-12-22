@@ -344,10 +344,28 @@
     if(!Number.isFinite(duration)||duration<=0)return [];
     return buckets.map(b=>({start:b.start,observed:Number.isFinite(b.observed_seconds)&&b.observed_seconds>0&&b.observed_seconds<=duration?b.observed_seconds:0,duration}));
   }
-  function mergedRows(d,minutes){
+  // The watch uses fixed, completed UTC buckets independently of the KPI
+  // period. Position 0 is newest; history moves clockwise, never by replay.
+  function watchRing(report){
+    const from=Date.parse(report?.from),end=Date.parse(report?.to),asOf=Date.parse(report?.as_of);
+    if(!Number.isFinite(asOf)||!Number.isFinite(end)||end%300000!==0||asOf<end||end-from!==3600000||report?.buckets?.length!==12)return null;
+    if(!report.buckets.every((b,i)=>Date.parse(b.start)===from+i*300000))return null;
+    const series=activitySeries({requested_seconds:3600,buckets:report.buckets});
+    return {from,end,asOf,series:series.map(({family,points})=>{
+      const peak=Math.max(1,...points.map(p=>p.count??0));
+      return {family,points:points.slice().reverse().map(p=>({...p,intensity:p.count===null?0:p.count/peak}))};
+    })};
+  }
+  function watchCountdown(end,now){return Math.max(0,Math.min(60,Math.ceil((end+300000-now)/5000)));}
+  function watchSector(radius,index){
+    const point=angle=>[120+radius*Math.sin(angle*Math.PI/180),120-radius*Math.cos(angle*Math.PI/180)];
+    const [x,y]=point(index*30+1),[x2,y2]=point((index+1)*30-1);
+    return `M${x.toFixed(3)} ${y.toFixed(3)} A${radius} ${radius} 0 0 1 ${x2.toFixed(3)} ${y2.toFixed(3)}`;
+  }
+  function mergedRows(d,minutes,limit=5){
     const items=[];
     for(const f of protectionFields){
-      const rows=recentRows(f,d,minutes,5),aggregate=f==='dns'&&!d.dns.domain_details&&!d.dns.client_details;
+      const rows=recentRows(f,d,minutes,limit),aggregate=f==='dns'&&!d.dns.domain_details&&!d.dns.client_details;
       const records=f==='matched'?d.events:d[f].events;
       rows.forEach(([time,detail,signal,direction],i)=>{
         const stamp=Date.parse(time);if(!Number.isFinite(stamp))return;
@@ -357,7 +375,7 @@
         items.push({family:f,time,stamp,aggregate,detail:direction?`${direction} · ${detail}`:detail,compact,country:location?.country_name||location?.country||'—',code:location?.country||''});
       });
     }
-    return items.sort((a,b)=>b.stamp-a.stamp).slice(0,5);
+    return items.sort((a,b)=>b.stamp-a.stamp).slice(0,limit);
   }
   // Alternate identical keyframes to restart an active pulse without a
   // synchronous style/layout read, even when updates arrive in one task.
@@ -384,7 +402,7 @@
     function stop(){if(active){active=false;observer.disconnect();boxes.clear();}}
     observer.observe(popup);observer.observe(target);return stop;
   }
-  if(typeof module!=='undefined'&&module.exports){module.exports={densityTracker,recentRows,totals,protectionMix,newProtectionRecord,observationClock,observationAge,portNodes,countryNodes,briefingFacts,briefingRotation,destinationClock,countryFlag,activitySeries,receiverCoverage,mergedRows,metricTrend,displayMetricTrend,restartPulse,clearPulse,observeBriefingFlight,briefingFlightGeometry,reconcileChildren,setText,setAttr,setCountryLabel,svgSpec,syncSvg};return;}
+  if(typeof module!=='undefined'&&module.exports){module.exports={densityTracker,recentRows,totals,protectionMix,newProtectionRecord,observationClock,observationAge,portNodes,countryNodes,briefingFacts,briefingRotation,destinationClock,countryFlag,activitySeries,receiverCoverage,watchRing,watchCountdown,watchSector,mergedRows,metricTrend,displayMetricTrend,restartPulse,clearPulse,observeBriefingFlight,briefingFlightGeometry,reconcileChildren,setText,setAttr,setCountryLabel,svgSpec,syncSvg};return;}
   const el=id=>document.getElementById(id),source=document.documentElement.dataset.source;
   const observation=observationClock(),rotation=briefingRotation();let lastBriefing=-Infinity,headsupTimer=null,stopHeadsupFlight=null;
   const tracker=densityTracker(),motion=window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -393,12 +411,12 @@
   const fmt=n=>n.toLocaleString(), clock=(d,utc=false)=>d.toLocaleTimeString(undefined,{hourCycle:'h23',...(utc?{timeZone:'UTC'}:{})});
   const write=(id,value)=>setText(el(id),value);
   const prefs=window.threatMapPreferences(), room='room-'+source;
-  const feel=prefs.read(room,'feel','command-center'),sentinel=feel==='sentinel',ops=feel==='security-operations',instruments=ops||sentinel;
+  const feel=prefs.read(room,'feel','command-center'),sentinel=feel==='sentinel',ops=feel==='security-operations',tactical=feel==='tactical',instruments=ops||sentinel||tactical;
   document.documentElement.dataset.feel=feel;
   if(instruments){
     document.querySelectorAll('.ops-only').forEach(n=>n.hidden=false);
     write('feel-title','SECURITY OPERATIONS');write('observation-title','Observation');write('ports-title','Top ports');write('port-key','Share of retained firewall records');
-    if(ops)el('port-constellation').hidden=true;el('rank-port').classList.remove('visually-hidden');
+    if(ops||tactical)el('port-constellation').hidden=true;el('rank-port').classList.remove('visually-hidden');
     el('ops-feed-label').textContent=source==='demo'?'DEMO · Simulated observations':'LIVE · Logged observations';
   }
   if(sentinel){
@@ -472,8 +490,45 @@
     const donut=el('ops-donut');for(const r of [30,47]){const ring=document.createElementNS('http://www.w3.org/2000/svg','circle');ring.setAttribute('cx','50');ring.setAttribute('cy','50');ring.setAttribute('r',r);ring.setAttribute('class','sentinel-mix-detail');donut.prepend(ring);}el('rank-country').classList.add('visually-hidden');
   }
   const wallboardLabel=prefs.read('general','wallboardLabel','IPFire');
+  let watchState=null,watchReceived=0,watchRunning=false,watchSweepAnimation=null;
+  if(tactical){
+    write('feel-title','THREAT OPERATIONS');write('observation-title','Receiver');write('ports-title','Top ports');
+    write('port-key','Bars: share of retained firewall records');
+    const main=document.querySelector('.wall-main'),map=el('map-panel');
+    const status=document.querySelector('.source-status'),coverage=document.querySelector('.ops-coverage'),cards=document.querySelector('.activity-cards');
+    const details=map.querySelector('.map-details > div');
+    status.insertBefore(el('sr-transport'),el('sr-receiver'));
+    for(const f of fields){
+      const metric=el('metric-'+f),definition=metric.querySelector('p');
+      metric.querySelector('h2').title=definition.textContent;
+      metric.append(el('activity-'+f+'-coverage'));
+    }
+    for(const node of [status.querySelector('.observation-clock'),el('sr-geo'),el('sr-storage'),el('sr-privacy'),el('briefing-panel'),document.querySelector('.ops-telemetry')])details.append(node);
+    // Retain original shared markup and IDs; only move visible instruments.
+    const makeColumn=(name,nodes)=>{const column=document.createElement('div');column.className='tactical-column '+name;column.append(...nodes);return column;};
+    const rankings=makeColumn('tactical-rankings',[document.querySelector('.countries'),document.querySelector('.ports')]);
+    const watch=el('tactical-watch');watch.hidden=false;
+    const feed=document.querySelector('.ops-feed');feed.querySelector('h3').firstChild.textContent='Recent events ';
+    main.prepend(makeColumn('tactical-left',[status,coverage,cards]),makeColumn('tactical-center',[map,rankings]),makeColumn('tactical-right',[watch,feed]));
+    document.querySelectorAll('.wall-side,.ops-trend,.ops-spectrum').forEach(n=>n.hidden=true);
+    coverage.querySelector('h3').textContent='Receiver coverage';
+    const gauge=el('ops-coverage-gauge');gauge.setAttribute('viewBox','0 0 120 70');
+    const NS='http://www.w3.org/2000/svg',needle=document.createElementNS(NS,'path');
+    needle.id='tactical-needle';needle.setAttribute('d','M60 58L13 58');needle.setAttribute('class','tactical-needle');needle.setAttribute('visibility','hidden');
+    const ticks=document.createElementNS(NS,'path');ticks.setAttribute('class','tactical-gauge-ticks');
+    let tickPaths='';
+    for(let i=0;i<=10;i++){let a=Math.PI*i/10;tickPaths+=`M${60-44*Math.cos(a)} ${58-44*Math.sin(a)}L${60-39*Math.cos(a)} ${58-39*Math.sin(a)} `;}
+    ticks.setAttribute('d',tickPaths);gauge.append(ticks,needle);
+    const hub=document.createElementNS(NS,'circle');hub.setAttribute('cx','60');hub.setAttribute('cy','58');hub.setAttribute('r','3');hub.setAttribute('class','tactical-gauge-hub');gauge.append(hub);
+    const legend=map.querySelector('.map-legend');legend.replaceChildren();
+    for(const [glyph,label,f] of [['■','Firewall','matched'],['◆','Blocklists','blocklists'],['▲','IPS','ips'],['◉','DNS local','dns'],['●','Destination','received']]){
+      const span=document.createElement('span'),b=document.createElement('b');b.className='source-'+f;b.textContent=glyph;span.append(b,' '+label);legend.append(span);
+    }
+    const note=map.querySelector('.map-short-note');note.firstChild.textContent='Country estimates, not routes · » Outbound · Shield: logged drop / IPS blocked action · DNS: local symbol';
+    const detailNote=details.querySelector('small');detailNote.textContent='Country estimates, not routes. The destination reticle is decorative, not a distance scale. Fading dashes indicate direction of logged events symbolically; a dashed guide indicates only the estimated peer. Shield: documented blocking action. DNS: local symbol, not a remote endpoint.';
+  }
   write('brand-text',wallboardLabel);
-  document.title=wallboardLabel+' | '+(sentinel?'Sentinel':ops?'Security Operations':'Command Center');
+  document.title=wallboardLabel+' | '+(tactical?'Threat Operations / Tactical':sentinel?'Sentinel':ops?'Security Operations':'Command Center');
   const thermalDuration=Number(prefs.read(room,'thermalDuration','300'));
   const briefingInterval=1000*Number(prefs.read(room,'briefingInterval','10'));
   const markerDuration=Number(prefs.read(room,'markerDuration','15'));
@@ -543,10 +598,56 @@
       else displayBriefing('Monitoring','No new noteworthy pattern','Selected source · local observations');
       return;
     }
-    displayBriefing(fact.topic,fact.text,fact.scope,!reset);
+    displayBriefing(fact.topic,fact.text,fact.scope,!reset&&!tactical);
   }
-  function tick(){const d=new Date(),now=performance.now();window.threatMapSolarTick(d.getTime());renderDestination(d);write('utc-clock',clock(d,true));if(instruments)write('ops-date',d.toISOString().slice(0,10)+' UTC');mode(now);renderObservation(now);if(!document.documentElement.classList.contains('snapshot-stale')){updateAge();renderBriefing(now);window.threatMapHeatTick(now);if(latest&&rankDirty)ranks(latest,false,now);for(const f of fields)flushPulse(f,now);}}
-  function clearEffects(keepActivity=false){if(sentinel){document.documentElement.dataset.sentinelMotion='off';document.querySelectorAll('.sentinel-port-pulse').forEach(n=>n.remove());}hideHeadsup();window.threatMapClearRoomEffects();for(const f of fields){clearTimeout(deltaTimers[f]);write('delta-'+f,'');clearPulse(el('metric-'+f),'counter-pulse');delete lastPulse[f];delete pendingDelta[f];clearPulse(el('metric-'+f),'period-change');}tracker.reset();if(!keepActivity){previousActivity=null;updateMetricTrends(null);}}
+  function watchMotion(now){
+    if(!tactical)return;
+    const running=Boolean(watchState&&canPulse()&&!document.fullscreenElement&&!document.documentElement.classList.contains('snapshot-stale')&&!(source==='demo'&&latest?.demo?.paused));
+    const estimate=watchState?watchState.asOf+Math.max(0,now-watchReceived):NaN;
+    const count=watchState?watchCountdown(watchState.end,estimate):null;
+    write('watch-next',count===null?'—':String(count).padStart(2,'0'));
+    write('watch-next-note',count===0?'Awaiting report':'5-sec sweeps');
+    if(running!==watchRunning){
+      watchRunning=running;
+      const sweep=el('watch-sweep');
+      sweep.classList.toggle('running',running);
+      watchSweepAnimation?.cancel();watchSweepAnimation=null;
+      if(running&&sweep.animate){
+        watchSweepAnimation=sweep.animate([{transform:'rotate(0deg)'},{transform:'rotate(360deg)'}],{duration:5000,iterations:Infinity,easing:'linear'});
+        watchSweepAnimation.currentTime=(estimate%5000+5000)%5000;
+      }
+    }
+  }
+  function renderWatch(report,now){
+    if(!tactical)return;
+    const next=watchRing(report?.watch),end=watchState?.end;
+    const svg=el('watch-sectors'),key=JSON.stringify(next?.series||null);
+    if(rendered.get('watch-ring')!==key){
+      rendered.set('watch-ring',key);
+      const series=next?.series||protectionFields.map(family=>({family,points:Array.from({length:12},()=>({count:null,observed:0,full:false,intensity:0}))}));
+      const shift=next&&end!==undefined&&next.end-end===300000&&canPulse()&&!document.fullscreenElement&&!document.documentElement.classList.contains('snapshot-stale')&&!(source==='demo'&&latest?.demo?.paused);
+      const nodes=[];
+      for(const [i,{family,points}] of series.entries())for(const [j,p] of points.entries()){
+        const state=p.count===null?'missing':!p.full?'partial':p.count===0?'zero':'active';
+        const path=svgNode('path',{d:watchSector(104-i*19,j),class:`watch-cell source-${family} ${state}`+(j===0&&shift&&p.count>0?' watch-new':''),'stroke-opacity':(state==='active'||state==='partial') ? .25+.75*p.intensity:1});
+        const title=svgNode('title',{});title.textContent=`${familyLabels[family]} · ${p.start||'—'} · ${p.count===null?'No observation':fmt(p.count)+' records / '+p.observed/60+' min observed'}`;path.append(title);nodes.push(path);
+      }
+      svg.replaceChildren(...nodes);
+      // The newest sector enters at 12 o'clock; the preceding sectors rotate
+      // clockwise one slot. Only animate an adjacent confirmed bucket update.
+      if(shift)svg.animate?.([{transform:'rotate(-30deg)'},{transform:'rotate(0deg)'}],{duration:420,easing:'cubic-bezier(.3,.85,.25,1)'});
+      el('watch-ring-svg').setAttribute('aria-label',next?'Last hour · 12 fixed UTC buckets per protection family, newest at twelve o’clock, older clockwise. Relative family activity; missing dashed, partial dotted, zero dark.':'Watch Ring data unavailable');
+    }
+    watchState=next;watchReceived=now;
+    const date=ms=>new Date(ms).toISOString().slice(5,16).replace('T',' ');
+    write('watch-period',next?date(next.from)+' → '+date(next.end)+' UTC':'Activity unavailable');
+    // Rephase after a fresh server clock sample, while avoiding a per-frame
+    // JavaScript loop. CSS animation period remains exactly five seconds.
+    watchMotion(now);
+    if(watchSweepAnimation&&next)watchSweepAnimation.currentTime=(next.asOf%5000+5000)%5000;
+  }
+  function tick(){const d=new Date(),now=performance.now();window.threatMapSolarTick(d.getTime());renderDestination(d);write('utc-clock',clock(d,true));if(instruments)write('ops-date',d.toISOString().slice(0,10)+' UTC');mode(now);renderObservation(now);watchMotion(now);if(!document.documentElement.classList.contains('snapshot-stale')){updateAge();renderBriefing(now);window.threatMapHeatTick(now);if(latest&&rankDirty)ranks(latest,false,now);for(const f of fields)flushPulse(f,now);}}
+  function clearEffects(keepActivity=false){if(tactical&&!keepActivity)renderWatch(null,performance.now());if(sentinel){document.documentElement.dataset.sentinelMotion='off';document.querySelectorAll('.sentinel-port-pulse').forEach(n=>n.remove());}hideHeadsup();window.threatMapClearRoomEffects();for(const f of fields){clearTimeout(deltaTimers[f]);write('delta-'+f,'');clearPulse(el('metric-'+f),'counter-pulse');delete lastPulse[f];delete pendingDelta[f];clearPulse(el('metric-'+f),'period-change');}tracker.reset();if(!keepActivity){previousActivity=null;updateMetricTrends(null);}}
   function canPulse(){return !motion.matches&&!document.hidden&&el('map-animate').checked;}
   function flushPulse(f,now){
     const delta=pendingDelta[f]||0;if(!canPulse()){delete pendingDelta[f];return;}
@@ -688,7 +789,7 @@
       });
       setText(list.parentElement.querySelector('.rank-scope'),`Recent firewall · ${d.events.length}/100 retained${f==='port'?' · TCP/UDP':''}`);
       if(f==='country'&&sentinel)renderCountries(groups,d.events.length);
-      if(f==='port'){if(ops){const empty=el('port-empty');if(empty.hidden!==Boolean(groups.length))empty.hidden=Boolean(groups.length);}else renderPorts(groups);}
+      if(f==='port'){if(ops||tactical){const empty=el('port-empty');if(empty.hidden!==Boolean(groups.length))empty.hidden=Boolean(groups.length);}else renderPorts(groups);}
     }
   }
   function apply(d,delta){
@@ -718,6 +819,7 @@
     const wasStale=document.documentElement.classList.contains('snapshot-stale');
     document.documentElement.classList.remove('snapshot-stale');
     if(sentinel&&(reset||wasStale))updateMetricTrends(previousActivity);
+    if(tactical)watchMotion(now);
   }
   function status(s){write('sr-transport',s);const stale=/unreachable|reconnecting|invalid|unavailable|retrying|hidden/i.test(s);document.documentElement.classList.toggle('snapshot-stale',stale);if(stale){if(sentinel)write('sentinel-receiver-age','Last receipt unavailable · stale');clearEffects();baseline=true;observation.clear('Observation unavailable');renderObservation(performance.now());displayBriefing('Observation interrupted','Last snapshot retained','Waiting for transport');}}
   const svgNode=(tag,attrs)=>{const n=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);return n;};
@@ -727,25 +829,31 @@
   }
   function renderOpsFeed(){
     if(!latest)return;
-    const rows=mergedRows(latest,minutes),key=JSON.stringify(rows);if(rendered.get('ops-feed')===key)return;rendered.set('ops-feed',key);
+    const rows=mergedRows(latest,minutes,tactical?10:5),key=JSON.stringify(rows);if(rendered.get('ops-feed')===key)return;rendered.set('ops-feed',key);
     reconcileChildren(el('ops-feed-rows'),rows.length?rows:[null],r=>r?JSON.stringify(r):'empty',r=>{
       const tr=document.createElement('tr');
       if(!r){const td=document.createElement('td');td.colSpan=4;td.textContent='No recent observations';tr.append(td);return tr;}
       tr.className='source-'+r.family;
       const values=[clock(new Date(r.stamp),r.aggregate)+(r.aggregate?' UTC':''),familyLabels[r.family]+(r.aggregate?' · minute':''),r.country,r.detail];
       values.forEach((value,i)=>{const td=document.createElement('td');
-        if(i===2&&r.code&&r.country)setCountryLabel(td,r.code,sentinel?r.code:r.country);
-        else if(sentinel&&i===1){const glyph=document.createElement('span');glyph.className='sentinel-feed-glyph';glyph.setAttribute('aria-hidden','true');td.append(glyph,r.family==='dns'?(r.aggregate?'DNS · min':'DNS'):familyLabels[r.family]);}
-        else td.textContent=sentinel&&i===3?r.compact:value;
+        if(i===2&&r.code&&r.country)setCountryLabel(td,r.code,sentinel||tactical?r.code:r.country);
+        else if((sentinel||tactical)&&i===1){const glyph=document.createElement('span');glyph.className='sentinel-feed-glyph';glyph.setAttribute('aria-hidden','true');td.append(glyph,r.family==='dns'?(r.aggregate?'DNS · min':'DNS'):familyLabels[r.family]);}
+        else td.textContent=(sentinel||tactical)&&i===3?r.compact:value;
         td.title=i===0?new Date(r.stamp).toISOString():(value||'');
-        if(sentinel&&(i===1||i===2||i===3))td.setAttribute('aria-label',value);
+        if((sentinel||tactical)&&(i===1||i===2||i===3))td.setAttribute('aria-label',value);
         tr.append(td);});return tr;},()=>{});
   }
   function renderOpsActivity(d){
     const coverage=(field)=>d?.[field]?`${(100*d[field]/d.requested_seconds).toLocaleString(undefined,{maximumFractionDigits:1})}%`:'—';
-    const percent=d?.observed_seconds?100*d.observed_seconds/d.requested_seconds:null;
-    write('ops-coverage-value',percent===null?'—':coverage('observed_seconds'));el('ops-coverage-gauge').setAttribute('aria-label',percent===null?'Receiver observation coverage unavailable':coverage('observed_seconds')+' receiver observation coverage');
+    const percent=tactical&&d?.requested_seconds>0?100*d.observed_seconds/d.requested_seconds:d?.observed_seconds?100*d.observed_seconds/d.requested_seconds:null;
+    write('ops-coverage-value',percent===null?'—':percent===0?'0%':coverage('observed_seconds'));el('ops-coverage-gauge').setAttribute('aria-label',percent===null?'Receiver observation coverage unavailable':(percent===0?'0%':coverage('observed_seconds'))+' receiver observation coverage');
     el('ops-coverage-arc').setAttribute('stroke-dasharray',`${percent??0} 100`);
+    if(tactical){
+      const needle=el('tactical-needle');
+      needle.setAttribute('visibility',percent===null?'hidden':'visible');
+      needle.setAttribute('transform',`rotate(${(percent??0)*1.8} 60 58)`);
+      renderWatch(d,performance.now());
+    }
     if(sentinel){
       const strip=document.querySelector('.sentinel-coverage-strip'),cells=receiverCoverage(d),key=JSON.stringify(cells);
       if(rendered.get('receiver-coverage')!==key){
@@ -763,6 +871,7 @@
     write('ops-rate',d?el('activity-received-rate').textContent:'—');
     write('ops-storage',!d?'Unavailable':d.write_error?'Write error':d.lost_minutes_since_start?'Storage gap':d.persistent?'Persistent':'Memory only');
     write('ops-protection-coverage',coverage('protection_observed_seconds'));write('ops-dns-coverage',coverage('dns_observed_seconds'));
+    if(tactical){renderOpsFeed();return;}
     const series=activitySeries(d),length=series[0].points.length,scope=d&&length?`${period} · ${d.requested_seconds/length/60}-min UTC buckets · observed counts`:'Activity unavailable';
     write('ops-trend-scope',scope);write('ops-spectrum-scope',scope);write('ops-trend-time',d&&length?`${new Date(d.from).toISOString().slice(5,16).replace('T',' ')} → ${new Date(d.to).toISOString().slice(5,16).replace('T',' ')} UTC`:'—');write('ops-spectrum-time',el('ops-trend-time').textContent);
     const chartKey=JSON.stringify([scope,series]);
@@ -792,7 +901,7 @@
   function renderMix(counts){
     const key=JSON.stringify(protectionFields.map(f=>counts[f]));if(rendered.get('mix')===key)return;rendered.set('mix',key);
     const mix=protectionMix(counts);
-    if(instruments){const donut=el('ops-donut');let offset=0,cursor=donut.querySelector('.ops-donut-segment');
+    if(instruments&&!tactical){const donut=el('ops-donut');let offset=0,cursor=donut.querySelector('.ops-donut-segment');
       for(const {family,percent} of mix){
         let segment=donut.querySelector('.ops-donut-segment.source-'+family);
         if(!(percent>0)){if(segment===cursor)cursor=segment?.nextElementSibling||null;segment?.remove();continue;}
@@ -820,9 +929,10 @@
   document.addEventListener('visibilitychange',()=>document.hidden?pause():start());
   window.addEventListener('pagehide',()=>{stopped=true;pause();});
   window.addEventListener('pageshow',e=>{if(e.persisted)location.reload();});
-  motion.addEventListener?.('change',()=>{clearEffects(true);if(sentinel&&!document.hidden)mode(performance.now());});
+  motion.addEventListener?.('change',()=>{clearEffects(true);if(sentinel&&!document.hidden)mode(performance.now());if(tactical)watchMotion(performance.now());});
+  if(tactical)el('map-animate').addEventListener('change',()=>watchMotion(performance.now()));
   if(sentinel)el('map-animate').addEventListener('change',()=>{document.querySelectorAll('.sentinel-port-pulse').forEach(n=>n.remove());mode(performance.now());});
-  document.addEventListener('fullscreenchange',hideHeadsup);
+  document.addEventListener('fullscreenchange',()=>{hideHeadsup();if(tactical)watchMotion(performance.now());});
   window.addEventListener('resize',hideHeadsup);
   for(const id of ['map-zoom-in','map-zoom-out','map-reset','map-animate'])el(id).addEventListener('click',hideHeadsup);
   start();

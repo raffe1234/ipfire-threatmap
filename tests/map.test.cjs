@@ -647,3 +647,21 @@ test('marker reconciliation preserves unchanged nodes, order and bounded current
  state=reconcileMarkers(parent,state,[item('ips:US','1')]);assert.deepEqual(children,[second]);assert.equal(state.size,1);
  state=reconcileMarkers(parent,state,[]);assert.equal(state.size,0);assert.equal(children.length,0);
 });
+
+test('Tactical echo has three bright dashes and three decreasing tail segments, never outside the curve',()=>{
+ const {tacticalTrail}=require('../web/map.js'),g=arcGeometry('M0,0Q50,0 100,0');
+ assert.deepEqual(tacticalTrail(g,0),['','','','']);
+ const trail=tacticalTrail(g,90);
+ assert.equal((trail[0].match(/M/g)||[]).length,3);
+ assert.deepEqual(trail.slice(1).map(s=>(s.match(/M/g)||[]).length),[1,1,1]);
+ assert.match(trail[0],/^M85\.00 0\.00L90\.00 0\.00/);
+ assert.equal(tacticalTrail(g,4).filter(Boolean).length,1);
+ const h=mapHarness(true,'60','300','shade','tactical');
+ h.add();h.add();
+ assert.equal(h.arcs.children.length,1);
+ assert.equal(h.arcs.children[0].children.filter(n=>n.attrs.class==='tactical-echo').length,4);
+ assert.equal(h.arcs.children[0].children.find(n=>n.attrs.class==='event-arc').attrs.visibility,'hidden');
+ assert.equal(h.el('ops-night-lights').children.length,0);
+ h.document.hidden=true;h.document.fire('visibilitychange');
+ assert.equal(h.arcs.children.length,0);assert.equal(h.frames.size,0);
+});

@@ -245,6 +245,16 @@ type activityPoint struct {
 	Blocklists                uint64    `json:"blocklists"`
 	ProtectionObservedSeconds int       `json:"protection_observed_seconds"`
 }
+
+// An opt-in fixed UTC window for the Tactical Watch Ring. Ordinary activity
+// reports retain their existing rolling-minute windows and selected periods.
+type activityWatch struct {
+	From    time.Time       `json:"from"`
+	To      time.Time       `json:"to"`
+	AsOf    time.Time       `json:"as_of"`
+	Buckets []activityPoint `json:"buckets"`
+}
+
 type activityReport struct {
 	FirewallID                int             `json:"firewall_id,omitempty"`
 	SharedStorage             bool            `json:"shared_storage,omitempty"`
@@ -268,6 +278,7 @@ type activityReport struct {
 	Pending                   int             `json:"pending"`
 	Lost                      uint64          `json:"lost_minutes_since_start"`
 	WriteError                bool            `json:"write_error"`
+	Watch                     *activityWatch  `json:"watch,omitempty"`
 }
 
 // Called with a.mu held.
@@ -316,6 +327,10 @@ func (a *activityTracker) getFor(minute int64, id int) activityMinute {
 func (a *activityTracker) report(now time.Time, p historyPeriod) activityReport {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	return a.reportLocked(now, p)
+}
+
+func (a *activityTracker) reportLocked(now time.Time, p historyPeriod) activityReport {
 	end := now.Unix() / 60
 	if r, ok := a.cache[p]; ok && r.To.Unix() == end*60 {
 		r.Pending = a.pendingCount()
@@ -357,6 +372,10 @@ func (a *activityTracker) report(now time.Time, p historyPeriod) activityReport 
 		r.DNSObservedSeconds += point.DNSObservedSeconds
 		r.Buckets = append(r.Buckets, point)
 	}
+	if p.name == "watch" {
+		a.cache[p] = r
+		return r
+	}
 	r.LastMinute = activityPoint{Start: time.Unix((end-1)*60, 0).UTC()}
 	if b := a.getFor(end-1, p.firewallID); b.Valid {
 		r.LastMinute.ObservedSeconds = 60
@@ -383,6 +402,23 @@ func (a *activityTracker) report(now time.Time, p historyPeriod) activityReport 
 	return r
 }
 
+// Use the very same tracker and firewall slot. Wait for the sampler to close
+// the last minute before moving the watch; do not manufacture a completed
+// bucket during the short race at a five-minute boundary.
+func (a *activityTracker) reportWithWatch(now time.Time, p historyPeriod) activityReport {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	r := a.reportLocked(now, p)
+	end := min(now.Unix()/60, a.current.Minute)
+	end -= (end%5 + 5) % 5
+	wp := historyPeriods["1h"]
+	wp.name = "watch" // distinct bounded internal cache key
+	wp.firewallID = p.firewallID
+	w := a.reportLocked(time.Unix(end*60, 0), wp)
+	r.Watch = &activityWatch{From: w.From, To: w.To, AsOf: now.UTC(), Buckets: w.Buckets}
+	return r
+}
+
 func activityHandler(s *store) http.HandlerFunc { return activityHandlerFor(s, 0) }
 
 func activityHandlerFor(s *store, id int) http.HandlerFunc {
@@ -397,6 +433,11 @@ func activityHandlerFor(s *store, id int) http.HandlerFunc {
 			return
 		}
 		p.firewallID = id
-		writeJSON(w, s.activity.report(time.Now(), p))
+		now := time.Now()
+		if r.URL.Query().Get("watch") == "1" {
+			writeJSON(w, s.activity.reportWithWatch(now, p))
+			return
+		}
+		writeJSON(w, s.activity.report(now, p))
 	}
 }

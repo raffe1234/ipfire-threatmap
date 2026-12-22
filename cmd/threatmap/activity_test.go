@@ -212,3 +212,60 @@ func TestProtectionActivityCountsAndCoverage(t *testing.T) {
 		t.Fatal("source mixing")
 	}
 }
+
+func TestActivityWatchFixedWindowAndSelectedFirewall(t *testing.T) {
+	start := time.Date(2026, 12, 22, 14, 20, 0, 0, time.UTC)
+	a, _ := newActivity(start, nil, "live", firewallConfig{id: 1}, firewallConfig{id: 2})
+	for m := start.Unix()/60 - 60; m < start.Unix()/60; m++ {
+		a.put(activityMinute{Minute: m, Valid: true, Received: 3, Matched: 3, ProtectionObserved: true, DNSObserved: true,
+			Firewalls: []firewallMinute{{ID: 1, Received: 1, Matched: 1, IPS: 2}, {ID: 2, Received: 2, Matched: 2, DNS: 4}}})
+	}
+	p := historyPeriods["24h"]
+	p.firewallID = 1
+	now := start.Add(2*time.Minute + 17*time.Second)
+	r := a.reportWithWatch(now, p)
+	if !r.To.Equal(now.Truncate(time.Minute)) || r.Period != "24h" || r.Watch == nil || !r.Watch.To.Equal(start) || !r.Watch.AsOf.Equal(now) || len(r.Watch.Buckets) != 12 {
+		t.Fatalf("rolling KPI or aligned watch incorrect: %+v", r.Watch)
+	}
+	for i, b := range r.Watch.Buckets {
+		if !b.Start.Equal(start.Add(time.Duration(i-12)*5*time.Minute)) || b.Matched != 5 || b.IPS != 10 || b.DNS != 0 || b.ObservedSeconds != 300 {
+			t.Fatalf("watch slot 1 bucket %d: %+v", i, b)
+		}
+	}
+	p.firewallID = 2
+	r = a.reportWithWatch(now, p)
+	if b := r.Watch.Buckets[11]; b.Matched != 10 || b.IPS != 0 || b.DNS != 20 {
+		t.Fatalf("watch mixed firewalls: %+v", b)
+	}
+	demo, _ := newActivity(start, nil, "demo")
+	w := demo.reportWithWatch(now, historyPeriods["1h"]).Watch
+	if w.Buckets[11].ObservedSeconds != 0 || w.Buckets[11].Matched != 0 {
+		t.Fatal("demo inherited live observations")
+	}
+	if a.report(now, p).Watch != nil {
+		t.Fatal("opt-in watch leaked into normal activity report")
+	}
+}
+
+func TestActivityWatchWaitsForFinalMinute(t *testing.T) {
+	start := time.Date(2026, 12, 22, 14, 20, 0, 0, time.UTC)
+	a, _ := newActivity(start, nil, "live")
+	tickActivity(a, start.Add(time.Second), start.Add(5*time.Minute-time.Second), 1, 1)
+	boundary := start.Add(5 * time.Minute)
+	p := historyPeriods["1h"]
+	if r := a.reportWithWatch(boundary, p); !r.Watch.To.Equal(start) {
+		t.Fatal("advanced before sampler completed the minute")
+	}
+	a.count(boundary, 0, 0)
+	r := a.reportWithWatch(boundary, p)
+	b := r.Watch.Buckets[11]
+	if !r.Watch.To.Equal(boundary) || b.ObservedSeconds != 240 || b.Matched != 240 {
+		t.Fatalf("expected four full minutes in first post-start bucket: %+v", b)
+	}
+	w := httptest.NewRecorder()
+	activityHandler(&store{activity: a})(w, httptest.NewRequest("GET", "/api/activity?period=1h&watch=1", nil))
+	var response activityReport
+	if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil || w.Code != 200 || response.Watch == nil {
+		t.Fatal(w.Code, err)
+	}
+}

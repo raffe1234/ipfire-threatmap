@@ -27,6 +27,7 @@
   const scope=window.threatMapSourceScope();
   const preferenceSource=document.documentElement.dataset.view==='situationroom'?'room-'+source:source;
   const period=prefs.read(preferenceSource,'activityPeriod','1h'),unit=prefs.read(preferenceSource,'rateUnit','auto');
+  const tactical=preferenceSource.startsWith('room-')&&prefs.read(preferenceSource,'feel','command-center')==='tactical';
   const periodLabel=({'1h':'Last hour','24h':'Last 24 hours','7d':'Last 7 days'})[period];
   el('activity-coverage').textContent=periodLabel+' · Loading activity…';
   let previous={},timer,controller,generation=0,stopped=false;
@@ -70,14 +71,23 @@
   async function refresh(){
     clearTimeout(timer);controller?.abort();const g=++generation;
     if(stopped||document.hidden)return;
+    let nextDelay=15000;
     const c=controller=new AbortController(),timeout=setTimeout(()=>c.abort(),8000);
     try{
-      const r=await fetch(scope.prefix+'/activity?period='+encodeURIComponent(period),{cache:'no-store',signal:c.signal});
+      const r=await fetch(scope.prefix+'/activity?period='+encodeURIComponent(period)+(tactical?'&watch=1':''),{cache:'no-store',signal:c.signal});
       if(!r.ok)throw Error('Activity unavailable');const d=await r.json();
       if(!scope.matches(d)||d.mode!==source||d.period!==period)throw Error('Wrong activity source or period');
-      if(g===generation&&!stopped&&!document.hidden)render(d);
+      if(g===generation&&!stopped&&!document.hidden){
+        render(d);
+        // Keep the normal refresh cadence, but wake just after a real watch
+        // boundary so its newest completed segment arrives promptly.
+        if(tactical&&d.watch){
+          const remaining=Date.parse(d.watch.to)+300000-Date.parse(d.watch.as_of);
+          if(remaining>0)nextDelay=Math.min(nextDelay,remaining+1200);
+        }
+      }
     }catch{if(g===generation&&!stopped&&!document.hidden)clear('Activity temporarily unavailable; retrying.');}
-    finally{clearTimeout(timeout);if(g===generation&&!stopped&&!document.hidden)timer=setTimeout(refresh,15000);}
+    finally{clearTimeout(timeout);if(g===generation&&!stopped&&!document.hidden)timer=setTimeout(refresh,nextDelay);}
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden){generation++;clearTimeout(timer);controller?.abort();}else{clear('Refreshing activity…');refresh();}});
   window.addEventListener('pagehide',()=>{stopped=true;generation++;clearTimeout(timer);controller?.abort();});

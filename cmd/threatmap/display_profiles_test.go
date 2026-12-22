@@ -26,6 +26,9 @@ func sampleProfile() displayPreferences {
 }
 
 func TestDisplayProfileValidation(t *testing.T) {
+	if !validDisplayPreferences(displayPreferences{"situationroom": {"feel": "tactical"}}) {
+		t.Fatal("Tactical must persist in source-independent profiles")
+	}
 	if !validDisplayPreferences(sampleProfile()) || len(profileCountries) < 150 {
 		t.Fatal("valid values or country codes missing")
 	}

@@ -42,7 +42,7 @@ test('None or non-Situation Room allocates no artwork or event listeners',()=>{
  for(const opts of [{selected:'none'},{selected:'none',style:'extreme'},{view:'dashboard'},{view:'settings'}]){const f=fixture(opts);f.start();assert.equal(f.header.children.length,0);assert.deepEqual(f.doc.handlers,{});assert.deepEqual(f.win.handlers,{});assert.equal(f.root.dataset.skin,undefined);assert.equal(f.root.dataset.skinStyle,undefined);assert.equal(f.body.children.length,0);}
 });
 test('All current Feels and both sources share the same bounded art and never change their data scope',()=>{
- for(const selected of ['aurora','winter','christmas'])for(const feel of ['command-center','security-operations','sentinel','future-feel'])for(const source of ['live','demo']){
+ for(const selected of ['aurora','winter','christmas'])for(const feel of ['command-center','security-operations','sentinel','tactical','future-feel'])for(const source of ['live','demo']){
   const f=fixture({selected,feel,source});f.root.dataset.firewallId=source==='live'?'2':'0';f.start();
   assert.equal(f.root.dataset.skin,selected);assert.equal(f.root.dataset.skinStyle,'subtle');assert.equal(f.body.children.length,0);assert.equal(f.root.dataset.feel,feel);assert.equal(f.root.dataset.source,source);assert.equal(f.root.dataset.firewallId,source==='live'?'2':'0');
   assert.equal(f.root.style['--skin-intensity'],'0.6');assert.equal(f.header.children.length,1);
@@ -116,7 +116,7 @@ test('Skin assets are local, opt-in, decorative and present in the Situation Roo
 
 
 test('Skin style extends surfaces without multiplying header canvases or changing scope',()=>{
- for(const selected of ['aurora','winter','christmas'])for(const style of ['subtle','medium','extreme'])for(const feel of ['command-center','security-operations','sentinel','future-feel'])for(const source of ['live','demo']){
+ for(const selected of ['aurora','winter','christmas'])for(const style of ['subtle','medium','extreme'])for(const feel of ['command-center','security-operations','sentinel','tactical','future-feel'])for(const source of ['live','demo']){
   const f=fixture({selected,style,feel,source});f.root.dataset.firewallId=source==='live'?'2':'0';f.start();
   assert.equal(f.root.dataset.skinStyle,style);assert.equal(f.root.dataset.skin,selected);assert.equal(f.root.dataset.source,source);assert.equal(f.root.dataset.feel,feel);assert.equal(f.root.dataset.firewallId,source==='live'?'2':'0');
   const ambient=style==='extreme';assert.equal(f.header.children[0].children.length,ambient?0:2);assert.equal(f.body.children.length,ambient?1:0);

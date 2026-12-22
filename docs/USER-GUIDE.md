@@ -155,6 +155,17 @@ selection and ordinary browser preferences work as for Dashboard.
   chart and activity spectrum.
 - **Sentinel / Futuristic:** satellite-style globe and instrument-inspired
   panels. Earth imagery is historical and illustrative, not live satellite video.
+- **Threat Operations / Tactical:** dark olive maritime console, receiver
+  coverage needle, fading map echoes and Watch Ring. Each of four concentric
+  rings holds twelve completed five-minute UTC buckets, newest at twelve
+  o’clock and older clockwise. Colour intensity is relative to each family's
+  observed counts, not a threat rating; dark segments represent observed zero,
+  dashed gaps missing observation and dotted segments partial coverage.
+  The five-second sweep counts down from 60; the ring advances one sector
+  only when the next completed interval is received. The Watch Ring always
+  covers the last completed hour independently of the selected KPI period.
+  Map animations and reduced-motion preferences also control the sweep.
+  The map shows country estimates, not actual network routes.
 
 **Skins**
 
@@ -185,11 +196,11 @@ pauses when hidden or in map-only fullscreen.
 Every Skin works with every Feel. The images below are real application
 captures of **synthetic Demo activity**; they do not represent real traffic,
 country threat rankings or live sky and weather conditions. All examples
-in the following three groups use the Extreme style. Click an image to
+in the following three groups use the Extreme style and showcase the three original Feels. Click an image to
 open the full-size 1920 × 1080 capture.
 
 <details>
-<summary>Aurora — all three Feels</summary>
+<summary>Aurora — three original Feels</summary>
 
 **Command Center**
 
@@ -206,7 +217,7 @@ open the full-size 1920 × 1080 capture.
 </details>
 
 <details>
-<summary>Winter — all three Feels</summary>
+<summary>Winter — three original Feels</summary>
 
 **Command Center**
 
@@ -223,7 +234,7 @@ open the full-size 1920 × 1080 capture.
 </details>
 
 <details>
-<summary>Christmas — all three Feels</summary>
+<summary>Christmas — three original Feels</summary>
 
 **Command Center**
 

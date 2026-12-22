@@ -52,7 +52,7 @@
       if(field==='skinIntensity')return skinIntensities.includes(value);
       if(field==='skinMotion')return ['still','slow'].includes(value);
       if(field==='skinSnow')return value==='true'||value==='false';
-      if(field==='feel')return ['command-center','security-operations','sentinel'].includes(value);
+      if(field==='feel')return ['command-center','security-operations','sentinel','tactical'].includes(value);
       if(field==='dayNight')return ['off','line','shade'].includes(value);
       if(field==='briefingInterval')return ['0','10','20','30','60'].includes(value);
       if(field==='markerDuration')return ['15','30','60','300','900','1800','3600'].includes(value);
