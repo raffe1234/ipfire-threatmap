@@ -314,6 +314,7 @@
     if(e.rule==='BLOCKLIST'||['DROP_INPUT','DROP_HOSTILE','DROP_FORWARD'].includes(e.rule))return 'shield';
     return 'detection';
   }
+  const TACTICAL_RADII=[25,55,90,135,190], RING_ECHO_MS=700;
   // All event paths are generated locally as one quadratic or cubic Bezier.
   // Build a bounded arc-length table from that same path, without consulting
   // the SVG layout engine. No cache survives the active event's lifetime.
@@ -339,7 +340,47 @@
       const span=dist[hi]-dist[lo],t=span?(distance-dist[lo])/span:0;
       return {x:x[lo]+(x[hi]-x[lo])*t,y:y[lo]+(y[hi]-y[lo])*t};
     }
-    return {length,at};
+    // Intersect the existing bounded numerical polyline with the five
+    // displayed circles, only as far as the animated head will travel.
+    // No SVG layout reads, per-frame search or extra animation clock.
+    function ringCrossings(center,endFraction=1){
+      const limit=length*Math.max(0,Math.min(1,endFraction)),hits=[],last=new Map();
+      for(let i=1;i<=steps&&dist[i-1]<limit;i++){
+        const px=x[i-1]-center[0],py=y[i-1]-center[1],dx=x[i]-x[i-1],dy=y[i]-y[i-1];
+        const a=dx*dx+dy*dy;if(!a)continue;
+        const b=2*(px*dx+py*dy),p2=px*px+py*py;
+        for(const radius of TACTICAL_RADII){
+          // A same-country loop can cross a circle in both directions.
+          // Bound all effects to at most two crossings per displayed ring.
+          let previous=last.get(radius);
+          if(previous?.count>=2)continue;
+          const discriminant=b*b-4*a*(p2-radius*radius);
+          if(discriminant<=0)continue; // a tangent is not a crossing
+          const root=Math.sqrt(discriminant);
+          for(const t of [(-b-root)/(2*a),(-b+root)/(2*a)]){
+            if(t<=0||t>1||previous?.count>=2)continue;
+            const distance=dist[i-1]+t*(dist[i]-dist[i-1]);
+            if(distance>limit||Math.abs(distance-(previous?.distance??-Infinity))<.001)continue;
+            const angle=Math.atan2(py+t*dy,px+t*dx);
+            hits.push({radius,distance,angle});
+            previous={distance,count:(previous?.count??0)+1};last.set(radius,previous);
+          }
+        }
+      }
+      return hits.sort((a,b)=>a.distance-b.distance);
+    }
+    return {length,at,ringCrossings};
+  }
+  // Twenty map units along the circle, brightest at the crossing point
+  // and symmetric dim wings. Its length stays constant for all radii.
+  function reticleFlashPaths(center,radius,angle){
+    const point=offset=>{
+      const a=angle+offset/radius;
+      return `${(center[0]+radius*Math.cos(a)).toFixed(2)} ${(center[1]+radius*Math.sin(a)).toFixed(2)}`;
+    };
+    return [[-10,-7,.18],[-7,-4,.48],[-4,4,1],[4,7,.48],[7,10,.18]].map(([start,end,opacity])=>({
+      d:`M${point(start)}A${radius} ${radius} 0 0 1 ${point(end)}`,opacity
+    }));
   }
   // Six short dashes travel with the head; no permanent line behind it.
   // Three equal bright dashes share one path, followed by three dim levels.
@@ -404,7 +445,7 @@
     }
     return next;
   }
-  if(typeof module!=='undefined' && module.exports) {module.exports={freshEvents,curve,project,validLocation,arcGeometry,startArcMotion,tacticalTrail,mapPeers,mapInboundPeers,dnsGeometry,thermalMemory,thermalEvents,arrivalKind,markerMemory,reconcileMarkers,solarPosition,solarPaths,solarRenderer,globeRegion,globeProjection,globeSilhouette,globeDial,globeLand,globePolarIce,globeSolar,globeCurve,globeDNS};return;}
+  if(typeof module!=='undefined' && module.exports) {module.exports={freshEvents,curve,project,validLocation,arcGeometry,startArcMotion,tacticalTrail,reticleFlashPaths,mapPeers,mapInboundPeers,dnsGeometry,thermalMemory,thermalEvents,arrivalKind,markerMemory,reconcileMarkers,solarPosition,solarPaths,solarRenderer,globeRegion,globeProjection,globeSilhouette,globeDial,globeLand,globePolarIce,globeSolar,globeCurve,globeDNS};return;}
   const el=id=>document.getElementById(id);
   const ns='http://www.w3.org/2000/svg';
   const svg=(tag,attrs={})=>{const node=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,String(v));return node;};
@@ -469,7 +510,7 @@
     if(tactical)for(const [code,shape] of shapes){if(code===select.value)shape.setAttribute('data-tactical-destination','');else shape.removeAttribute('data-tactical-destination');}
     const p=destination();if(!p)return;
     if(tactical){
-      for(const r of [25,55,90,135,190])target.append(svg('circle',{cx:p[0],cy:p[1],r,class:'tactical-reticle'}));
+      for(const r of TACTICAL_RADII)target.append(svg('circle',{cx:p[0],cy:p[1],r,class:'tactical-reticle'}));
       target.append(svg('circle',{cx:p[0],cy:p[1],r:6,class:'target-dot'}),svg('circle',{cx:p[0],cy:p[1],r:10,class:'target-ring'}));
     }else if(ops)target.append(roomGlyph(p,'#55fff0','anchor','ops-anchor'));
     else if(sentinel)target.append(roomGlyph(p,'#93ffb0','shield','sentinel-target'));else target.append(svg('circle',{cx:p[0],cy:p[1],r:12,class:'target-ring'}),svg('circle',{cx:p[0],cy:p[1],r:4,class:'target-dot'}));
@@ -504,21 +545,39 @@
       const stop=at(length*endFraction);
       arrival.setAttribute('transform',`translate(${stop.x} ${stop.y})`);
     }
-    // The local DNS effect remains local; tactical geographical arcs use
-    // a trailing echo rather than the ordinary progressively drawn line.
+    // Tactical DNS uses the same fading trail, but remains a local symbol
+    // with its own barrier rather than a geographical observation.
     let tail=null;
-    if(tactical&&!dnsWall){
+    if(tactical){
       path.setAttribute('visibility','hidden');glow.setAttribute('visibility','hidden');
       tail=[1,.52,.25,.10].map(opacity=>svg('path',{class:'tactical-echo',stroke:path.getAttribute('stroke'),opacity,fill:'none'}));
       for(const line of tail)group.insertBefore(line,dot);
     }
+    const center=tactical&&!dnsWall?destination():null;
+    const crossings=center?geometry.ringCrossings(center,endFraction):[];
+    let nextCrossing=0;
+    const travel=geometry.length*endFraction;
+    const onProgress=dnsWall||crossings.length?progress=>{
+      if(dnsWall&&progress>=.8)dnsWall.classList.add('dns-barrier-visible');
+      while(nextCrossing<crossings.length&&crossings[nextCrossing].distance<=travel*progress){
+        const hit=crossings[nextCrossing++],age=(progress-hit.distance/travel)*duration;
+        // A delayed frame must not replay old echoes. The CSS fade and the
+        // existing arc's bounded lifetime handle all cleanup.
+        if(age>=RING_ECHO_MS)continue;
+        const flash=svg('g',{class:'tactical-ring-flash',stroke:path.getAttribute('stroke'),fill:'none','aria-hidden':'true'});
+        flash.style.setProperty('--echo-age',`${-Math.max(0,age)}ms`);
+        for(const attrs of reticleFlashPaths(center,hit.radius,hit.angle))flash.append(svg('path',attrs));
+        flash.addEventListener('animationend',()=>flash.remove(),{once:true});
+        group.insertBefore(flash,dot);
+      }
+    }:undefined;
     const stopMotion=startArcMotion(path,glow,dot,requestAnimationFrame.bind(window),cancelAnimationFrame.bind(window),()=>{
       arrival.classList.add('arrived');
       if(outbound)group.classList.add('outbound-arrived');
       if(sentinel&&arrival.classList.contains('glyph-shield'))group.classList.add('sentinel-blocked');
       if(dnsWall)group.classList.add('dns-arrived');
       else if(roomView){group.style.setProperty('--arc-fade',Math.max(0,lifetime-duration)+'ms');group.classList.add('room-arrived');}
-    },duration,dnsWall?progress=>{if(progress>=.8)dnsWall.classList.add('dns-barrier-visible');}:undefined,outbound,endFraction,geometry,tail);
+    },duration,onProgress,outbound,endFraction,geometry,tail);
     arcs.append(group);
     const item={node:group,stopMotion,dns:Boolean(dnsWall),family:group.dataset.family,timer:setTimeout(()=>{removeArc(item);active=active.filter(x=>x!==item);},lifetime)};active.push(item);
   }

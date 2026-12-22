@@ -100,7 +100,7 @@ test('extreme synthetic corner and date-line chords remain bounded even when the
 
 // A small DOM/scheduler double checks the map's event lifecycle without
 // requiring a browser or adding a frontend dependency to the build.
-function mapHarness(room=false,thermalDuration='60',markerDuration='300',dayNight='shade',feel='command-center'){
+function mapHarness(room=false,thermalDuration='60',markerDuration='300',dayNight='shade',feel='command-center',extraWorld=[]){
   function element(tag){
     const handlers=new Map(), classes=new Set();
     return {tag,children:[],attrs:{},dataset:{},style:{setProperty(){}},value:'',checked:true,
@@ -127,7 +127,7 @@ function mapHarness(room=false,thermalDuration='60',markerDuration='300',dayNigh
   const document=Object.assign(element(),{hidden:false,documentElement:{dataset:{source:'demo',view:room?'situationroom':'',density:'High Activity'}},getElementById:name=>name==='sentinel-globe-background'?nodes.get(name)||null:el(name),querySelector:selector=>el(selector),createElementNS:(_ns,tag)=>element(tag),createElement:element});
   const motion=Object.assign(element(),{matches:false});
   const window=Object.assign(element(),{threatMapPreferences:()=>({read:(source,key,fallback)=>key==='thermalDuration'?thermalDuration:key==='markerDuration'?markerDuration:key==='dayNight'?dayNight:key==='feel'?feel:fallback,write:()=>true}),matchMedia:()=>motion,requestAnimationFrame:fn=>{frames.set(++id,fn);return id;},cancelAnimationFrame:i=>frames.delete(i)});
-  vm.runInNewContext(fs.readFileSync('web/map.js','utf8'),{document,window,performance:{now:()=>1000},requestAnimationFrame:window.requestAnimationFrame,cancelAnimationFrame:window.cancelAnimationFrame,threatMapWorld:[['DE','Germany',530,110,'M0,0'],['PL','Poland',550,110,'M0,0']],localStorage:{getItem:()=>null,setItem(){}},setTimeout:(fn,delay)=>{fn.delay=delay;timers.set(++id,fn);return id;},clearTimeout:i=>timers.delete(i)});
+  vm.runInNewContext(fs.readFileSync('web/map.js','utf8'),{document,window,performance:{now:()=>1000},requestAnimationFrame:window.requestAnimationFrame,cancelAnimationFrame:window.cancelAnimationFrame,threatMapWorld:[['DE','Germany',530,110,'M0,0'],['PL','Poland',550,110,'M0,0'],...extraWorld],localStorage:{getItem:()=>null,setItem(){}},setTimeout:(fn,delay)=>{fn.delay=delay;timers.set(++id,fn);return id;},clearTimeout:i=>timers.delete(i)});
   el('map-destination').value='DE';el('map-destination').fire('change');
   const e={location:{country:'PL'},rule:'DROP_INPUT'};
   const add=(n=1,reset=false)=>window.threatMapUpdate([e],Array(n).fill(e),reset);
@@ -664,4 +664,65 @@ test('Tactical echo has three bright dashes and three decreasing tail segments, 
  assert.equal(h.el('ops-night-lights').children.length,0);
  h.document.hidden=true;h.document.fire('visibilitychange');
  assert.equal(h.arcs.children.length,0);assert.equal(h.frames.size,0);
+});
+
+
+test('Tactical ring crossings follow the bounded numerical arc and actual travel cutoff',()=>{
+ const inbound=arcGeometry('M250,0Q125,0 0,0').ringCrossings([0,0]);
+ assert.deepEqual(inbound.map(hit=>hit.radius),[190,135,90,55,25]);
+ for(const hit of inbound){assert.ok(Math.abs(hit.distance-(250-hit.radius))<1e-8);assert.ok(Math.abs(hit.angle)<1e-8);}
+ const outbound=arcGeometry('M0,0Q125,0 250,0');
+ assert.deepEqual(outbound.ringCrossings([0,0],.18).map(hit=>hit.radius),[25]);
+ assert.deepEqual(outbound.ringCrossings([0,0],.08),[]);
+ const local=arcGeometry('M0,0Q100,0 0,0').ringCrossings([0,0]);
+ assert.deepEqual(local.map(hit=>hit.radius),[25,25]);
+ assert.ok(Math.abs(local[0].distance-25)<1e-8&&Math.abs(local[1].distance-75)<1e-8);
+ assert.ok(!arcGeometry('M-40,25Q0,25 40,25').ringCrossings([0,0]).some(hit=>hit.radius===25));
+});
+test('Tactical ring echo is a short symmetric segment on its actual circle',()=>{
+ const {reticleFlashPaths}=require('../web/map.js'),center=[530,110];
+ for(const radius of [25,55,90,135,190]){
+  const paths=reticleFlashPaths(center,radius,.7);
+  assert.deepEqual(paths.map(p=>p.opacity),[.18,.48,1,.48,.18]);
+  for(const path of paths){
+   const parts=path.d.match(/^M(-?[\d.]+) (-?[\d.]+)A[\d.]+ [\d.]+ 0 0 1 (-?[\d.]+) (-?[\d.]+)$/);
+   assert.ok(parts);
+   for(const [x,y] of [[+parts[1],+parts[2]],[+parts[3],+parts[4]]])assert.ok(Math.abs(Math.hypot(x-center[0],y-center[1])-radius)<.01);
+  }
+ }
+});
+test('Tactical ring echoes appear once per crossed ring using only existing motion and lifetime',()=>{
+ const h=mapHarness(true,'60','300','shade','tactical',[['US','United States',100,110,'M0,0']]);
+ h.add(0,true);
+ const e={location:{country:'US'},rule:'DROP_INPUT'};
+ h.window.threatMapUpdate([e],[e],false);
+ const g=h.arcs.children[0],geometry=arcGeometry(g.children.find(n=>n.attrs.class==='event-arc').attrs.d);
+ const hits=geometry.ringCrossings([530,110]),flash=()=>g.children.filter(n=>n.attrs.class==='tactical-ring-flash');
+ assert.equal(hits.length,5);assert.equal(flash().length,0);
+ const frameAt=t=>{for(const [id,fn] of [...h.frames]){h.frames.delete(id);fn(t);}};
+ frameAt(0);assert.equal(flash().length,0);
+ const travel=1100;
+ for(const [i,hit] of hits.entries()){
+  frameAt(hit.distance/geometry.length*travel+1);
+  assert.equal(flash().length,i+1);assert.equal(flash().at(-1).children.length,5);
+  assert.equal(h.frames.size,1);assert.equal(h.timers.size,1);
+ }
+ flash()[0].fire('animationend');assert.equal(flash().length,4);
+ frameAt(travel);assert.equal(flash().length,4);assert.equal(h.frames.size,0);
+ h.window.threatMapClearRoomEffects();assert.equal(h.arcs.children.length,0);assert.equal(h.timers.size,0);
+});
+test('Tactical DNS uses fading dashes but keeps the local barrier and never flashes geographic rings',()=>{
+ const h=mapHarness(true,'60','300','shade','tactical');
+ h.add(0,true);h.window.threatMapDNSHit(true);h.window.threatMapDNSHit(true);
+ assert.equal(h.arcs.children.length,1);const g=h.arcs.children[0];
+ assert.equal(g.attrs.class,'dns-effect');
+ assert.equal(g.children.filter(n=>n.attrs.class==='tactical-echo').length,4);
+ assert.equal(g.children.find(n=>n.attrs.class==='event-arc').attrs.visibility,'hidden');
+ const frameAt=t=>{for(const [id,fn] of [...h.frames]){h.frames.delete(id);fn(t);}};
+ frameAt(0);frameAt(1100);
+ assert.ok(g.children.find(n=>n.attrs.class==='dns-barrier').classList.contains('dns-barrier-visible'));
+ assert.ok(g.children.some(n=>n.attrs.class==='tactical-echo'&&n.attrs.d));
+ assert.ok(!g.children.some(n=>n.attrs.class==='tactical-ring-flash'));
+ frameAt(1300);assert.ok(g.classList.contains('dns-arrived'));
+ h.document.hidden=true;h.document.fire('visibilitychange');assert.equal(h.arcs.children.length,0);assert.equal(h.timers.size,0);
 });

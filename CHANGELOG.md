@@ -1,5 +1,10 @@
 # Changelog
 
+## Patch 019a-fix3 — Refine Tactical echoes and briefing names (1.13.3-dev)
+
+- Reserve two lines beneath the receiver’s last-observation label so a clock-skew message does not shift adjacent instruments. Use the actual logged IPS signature name in the shared Intelligence Briefing scope when available.
+- Apply the Tactical fading dash trail to the symbolic local DNS effect without changing its barrier or meaning. Briefly illuminate the exact crossed section of a destination ring as a geographic arc passes it; reuse the existing motion and cleanup, respect motion settings and keep the reticle decorative.
+
 ## Patch 019a-fix2 — Balance Tactical columns and show observation telemetry (1.13.2-dev)
 
 - Narrow the receiver and KPI column and widen the Watch Ring and recent-events column while retaining the map’s share of the wallboard width.

@@ -965,7 +965,8 @@
 [data-feel=tactical] .metric small{font-size:.65rem;line-height:1.18}
 [data-feel=tactical] .ocean h3{color:var(--text);text-transform:uppercase;letter-spacing:.035em;padding:.1rem 0 .25rem;margin-bottom:.2rem;line-height:1.15}
 [data-feel=tactical] .source-status p{font-size:.81rem;padding:.16rem 0;border-color:var(--line)}
-[data-feel=tactical] .source-status #sr-last{display:block;min-height:0}
+[data-feel=tactical] .source-status #sr-last{display:block;min-height:3.6em;line-height:1.2}
+[data-feel=tactical] .source-status #sr-last .status-value{min-height:2.4em;overflow-wrap:anywhere}
 [data-feel=tactical] .source-status :is(#sr-transport,#sr-receiver)::before{content:'';display:inline-block;width:.58rem;height:.58rem;border-radius:50%;margin-right:.45rem;background:#53594b;border:1px solid #8a907b;vertical-align:.02em}
 [data-feel=tactical] .source-status :is(#sr-transport,#sr-receiver)[data-active=true]::before{background:#78dc83;border-color:#a1e8a4;box-shadow:0 0 .35rem #92ed8050}
 [data-feel=tactical] .ops-coverage h3{text-align:center}
@@ -997,6 +998,9 @@
 [data-feel=tactical] .tactical-reticle{stroke:#b2b48a;fill:none;stroke-width:.65;opacity:.32;pointer-events:none}
 [data-feel=tactical] .tactical-glyph{fill:currentColor;stroke:#182018;stroke-width:1}
 [data-feel=tactical] .tactical-echo{stroke-width:2;stroke-linecap:round;vector-effect:non-scaling-stroke}
+[data-feel=tactical] .tactical-ring-flash{pointer-events:none;animation:tactical-ring-fade 700ms ease-out both;animation-delay:var(--echo-age,0ms)}
+[data-feel=tactical] .tactical-ring-flash path{stroke-width:2.3;stroke-linecap:butt;vector-effect:non-scaling-stroke}
+@keyframes tactical-ring-fade{0%{opacity:1}100%{opacity:0}}
 [data-feel=tactical] .tactical-contact{pointer-events:none}
 [data-feel=tactical] .tactical-contact-leader{stroke:currentColor;stroke-width:1;fill:none}
 [data-feel=tactical] .tactical-contact-face{fill:#10190ff0;stroke:currentColor;stroke-width:.9}
@@ -1084,6 +1088,7 @@
 }
 @media(prefers-reduced-motion:reduce){
  [data-feel=tactical] #watch-sweep,[data-feel=tactical] .watch-new{animation:none!important}
+ [data-feel=tactical] .tactical-ring-flash{display:none!important}
 }
 .tactical-watch[hidden]{display:none!important}
 

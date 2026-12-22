@@ -175,12 +175,13 @@ test('Sentinel badges use the newest adjacent fully observed pair, explicitly ag
  assert.equal(metricTrend(report,'received'),null);
 });
 
-test('shared IPS briefing prefers newest available logged signature name and preserves SID and count',()=>{
+test('shared IPS briefing uses newest available signature name in text and scope, and retains count',()=>{
  const {briefingFacts}=require('../web/situationroom.js'),stats=require('../web/stats.js');
  const d={events:[],ips:{events:[{sid:2402000,signature:' ',action:'blocked'},{sid:2402000,signature:'ET DROP Dshield Block Listed Source group 1'},{sid:2402000,signature:'Earlier rule name'},{sid:99,signature:'Other alert'}]},blocklists:{events:[]}};
  const repeated=()=>briefingFacts(d,null,stats).find(f=>f.topic==='Repeated IPS signature');
  assert.equal(repeated().text,'ET DROP Dshield Block Listed Source group 1 · 3 alerts');
- assert.match(repeated().scope,/SID 2402000 · 1 marked blocked action/);
+ assert.match(repeated().scope,/ET DROP Dshield Block Listed Source group 1 · 1 marked blocked action/);
+ assert.doesNotMatch(repeated().scope,/SID 2402000/);
  d.ips.events[1].signature='';d.ips.events[2].signature='';
  assert.equal(repeated().text,'SID 2402000 · 3 alerts');
 });

@@ -168,7 +168,7 @@
       const matching=ips.filter(e=>e.sid===signature[0]),blocked=matching.filter(e=>e.action==='blocked').length;
       // Events are newest first. Use the latest nonempty logged name, never an external lookup.
       const name=matching.find(e=>typeof e.signature==='string'&&e.signature.trim())?.signature.trim();
-      add('Repeated IPS signature',`${name||'SID '+signature[0]} · ${signature[1]} alerts`,`Recent IPS · ${name?'SID '+signature[0]+' · ':''}${blocked} marked blocked action · ${ips.length} retained`);
+      add('Repeated IPS signature',`${name||'SID '+signature[0]} · ${signature[1]} alerts`,`Recent IPS · ${name?name+' · ':''}${blocked} marked blocked action · ${ips.length} retained`);
     }
     const bl=d.blocklists.events,list=repeated(bl,e=>typeof e.list==='string'&&/^[A-Z0-9_]{1,21}$/.test(e.list)?e.list:null);
     if(list&&list[1]>=3)add('Repeated blocklist matches',`${list[0]} · ${list[1]} logged drops`,`Recent blocklists · ${bl.length} retained records`);
@@ -557,7 +557,7 @@
       const span=document.createElement('span'),b=document.createElement('b');b.className='source-'+f;b.textContent=glyph;span.append(b,' '+label);legend.append(span);
     }
     const note=map.querySelector('.map-short-note');note.firstChild.textContent='Country estimates, not routes · » Outbound · Shield: logged drop / IPS blocked action · DNS: local symbol';
-    const detailNote=details.querySelector('small');detailNote.textContent='Country estimates, not routes. The destination reticle is decorative, not a distance scale. Fading dashes indicate direction of logged events symbolically; a dashed guide indicates only the estimated peer. Shield: documented blocking action. DNS: local symbol, not a remote endpoint.';
+    const detailNote=details.querySelector('small');detailNote.textContent='Country estimates, not routes. The destination reticle is decorative, not a distance scale. Short ring echoes mark intersections with animated map arcs, not actual detections. Fading dashes indicate direction of logged events symbolically; a dashed guide indicates only the estimated peer. Shield: documented blocking action. DNS: local symbol, not a remote endpoint.';
   }
   write('brand-text',wallboardLabel);
   document.title=wallboardLabel+' | '+(tactical?'Threat Operations / Tactical':sentinel?'Sentinel':ops?'Security Operations':'Command Center');
