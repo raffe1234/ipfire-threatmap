@@ -1,5 +1,10 @@
 # Changelog
 
+## Patch 019a-fix4 — Sharpen Tactical radar echoes and Watch Ring contrast (1.13.4-dev)
+
+- Use a bright radar-green ring echo for every geographical arc, with a sharper stroke and the same 700 ms fade. Family trail colours and intersection timing remain unchanged.
+- Increase the nonlinear Watch Ring contrast while preserving the original per-family normalization, observed-zero, missing and partial states.
+
 ## Patch 019a-fix3 — Refine Tactical echoes and briefing names (1.13.3-dev)
 
 - Reserve two lines beneath the receiver’s last-observation label so a clock-skew message does not shift adjacent instruments. Use the actual logged IPS signature name in the shared Intelligence Briefing scope when available.

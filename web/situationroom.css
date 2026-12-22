@@ -999,7 +999,7 @@
 [data-feel=tactical] .tactical-glyph{fill:currentColor;stroke:#182018;stroke-width:1}
 [data-feel=tactical] .tactical-echo{stroke-width:2;stroke-linecap:round;vector-effect:non-scaling-stroke}
 [data-feel=tactical] .tactical-ring-flash{pointer-events:none;animation:tactical-ring-fade 700ms ease-out both;animation-delay:var(--echo-age,0ms)}
-[data-feel=tactical] .tactical-ring-flash path{stroke-width:2.3;stroke-linecap:butt;vector-effect:non-scaling-stroke}
+[data-feel=tactical] .tactical-ring-flash path{stroke-width:3.2;stroke-linecap:butt;vector-effect:non-scaling-stroke}
 @keyframes tactical-ring-fade{0%{opacity:1}100%{opacity:0}}
 [data-feel=tactical] .tactical-contact{pointer-events:none}
 [data-feel=tactical] .tactical-contact-leader{stroke:currentColor;stroke-width:1;fill:none}

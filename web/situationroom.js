@@ -358,7 +358,7 @@
   }
   // Contrast curve: keep low nonzero activity distinguishable from neutral
   // observed-zero sectors, but give larger counts a much brighter face.
-  function watchOpacity(intensity){return .18+.82*Math.pow(Math.max(0,Math.min(1,intensity)),2.5);}
+  function watchOpacity(intensity){return .16+.84*Math.pow(Math.max(0,Math.min(1,intensity)),4.5);}
   function gaugeBand(start,end){
     const point=p=>[60-50*Math.cos(Math.PI*p/100),58-50*Math.sin(Math.PI*p/100)].map(n=>n.toFixed(3));
     const [x,y]=point(start),[x2,y2]=point(end);

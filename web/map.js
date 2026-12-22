@@ -564,7 +564,7 @@
         // A delayed frame must not replay old echoes. The CSS fade and the
         // existing arc's bounded lifetime handle all cleanup.
         if(age>=RING_ECHO_MS)continue;
-        const flash=svg('g',{class:'tactical-ring-flash',stroke:path.getAttribute('stroke'),fill:'none','aria-hidden':'true'});
+        const flash=svg('g',{class:'tactical-ring-flash',stroke:'#64ff45',fill:'none','aria-hidden':'true'});
         flash.style.setProperty('--echo-age',`${-Math.max(0,age)}ms`);
         for(const attrs of reticleFlashPaths(center,hit.radius,hit.angle))flash.append(svg('path',attrs));
         flash.addEventListener('animationend',()=>flash.remove(),{once:true});

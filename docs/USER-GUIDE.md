@@ -174,7 +174,7 @@ selection and ordinary browser preferences work as for Dashboard.
   with its scope retained and no map animation. Observation telemetry sits
   between Top countries and Top ports beneath the map, showing the existing
   statistics for the selected source. The map shows country estimates, not
-  actual network routes. Short fading echoes on the decorative destination
+  actual network routes. Short radar-green echoes on the decorative destination
   rings indicate only where a displayed geographical arc crosses a ring;
   they are not distance measurements or additional detections. Local DNS
   signals use the same fading dashes but do not trigger ring echoes.

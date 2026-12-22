@@ -705,6 +705,7 @@ test('Tactical ring echoes appear once per crossed ring using only existing moti
  for(const [i,hit] of hits.entries()){
   frameAt(hit.distance/geometry.length*travel+1);
   assert.equal(flash().length,i+1);assert.equal(flash().at(-1).children.length,5);
+  assert.equal(flash().at(-1).attrs.stroke,'#64ff45');
   assert.equal(h.frames.size,1);assert.equal(h.timers.size,1);
  }
  flash()[0].fire('animationend');assert.equal(flash().length,4);

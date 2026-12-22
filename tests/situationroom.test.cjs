@@ -252,13 +252,14 @@ test('Tactical watch has four independent 12-sector series, newest first, with o
  assert.equal(new Set(Array.from({length:12},(_,i)=>watchSector(104,i))).size,12);
 });
 
-test('Tactical watch contrast is monotonic, bounded and stronger than the original linear scale',()=>{
+test('Tactical watch contrast is monotonic, bounded and stronger than the preceding scale',()=>{
  const {watchOpacity}=require('../web/situationroom.js');
  const values=Array.from({length:11},(_,i)=>watchOpacity(i/10));
- assert.equal(values[0],.18);assert.equal(values.at(-1),1);
+ assert.equal(values[0],.16);assert.equal(values.at(-1),1);
  assert.ok(values.every((v,i)=>!i||v>values[i-1]));
- assert.ok(watchOpacity(.5)<.35);assert.ok(watchOpacity(.8)<.7);
- assert.equal(watchOpacity(-1),.18);assert.equal(watchOpacity(2),1);
+ assert.ok(watchOpacity(.5)<.22);assert.ok(watchOpacity(.8)<.5);assert.ok(watchOpacity(.9)<.7);
+ assert.ok(values.slice(0,-1).every((v,i)=>v<.18+.82*Math.pow(i/10,2.5)));
+ assert.equal(watchOpacity(-1),.16);assert.equal(watchOpacity(2),1);
 });
 test('Tactical gauge scale covers one semicircle in three contiguous calibrated bands',()=>{
  const {gaugeBand}=require('../web/situationroom.js');
