@@ -175,9 +175,12 @@ selection and ordinary browser preferences work as for Dashboard.
   between Top countries and Top ports beneath the map, showing the existing
   statistics for the selected source. The map shows country estimates, not
   actual network routes. Short radar-green echoes on the decorative destination
-  rings indicate only where a displayed geographical arc crosses a ring;
-  they are not distance measurements or additional detections. Local DNS
-  signals use the same fading dashes but do not trigger ring echoes.
+  rings indicate only where the animated head crosses a ring, including the
+  symbolic local DNS half-loop. They are not distance measurements or
+  additional detections; the DNS effect retains its local barrier and
+  does not indicate a geographic endpoint.
+
+[View a real Threat Operations / Tactical Demo capture.](screenshots/tactical-demo.webp)
 
 **Skins**
 

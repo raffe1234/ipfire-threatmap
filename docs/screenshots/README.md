@@ -36,6 +36,10 @@ text or UI were added or altered in the captures.
 | `christmas-security-operations-medium-demo.webp` | `018-christmas-so-m.png` |
 | `display-profiles-demo.webp` | `018-Display-Profiles.png` |
 
+The maintainer supplied `tactical-demo.webp` on 2026-12-22 for 019a-fix5.
+It is a real 2048 × 1152 Demo capture from 1.13.4, retained as supplied
+without re-encoding or modifying the UI.
+
 The exact bundled files are listed in [SHA256SUMS](SHA256SUMS); verify
 from this directory with `sha256sum -c SHA256SUMS`.
 

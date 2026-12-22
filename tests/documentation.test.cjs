@@ -56,4 +56,6 @@ test('the visual documentation covers every Skin and Feel, style comparisons and
     assert.ok(guide.includes(`screenshots/christmas-security-operations-${style}-demo.webp`));
   }
   assert.ok(guide.includes('screenshots/display-profiles-demo.webp'));
+  assert.ok(guide.includes('screenshots/tactical-demo.webp'));
+  assert.ok(fs.readFileSync(path.join(root, 'README.md'), 'utf8').includes('docs/screenshots/tactical-demo.webp'));
 });

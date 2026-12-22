@@ -1,5 +1,10 @@
 # Changelog
 
+## Patch 019a-fix5 — Complete Tactical DNS echoes and showcase the Feel (1.13.5-dev)
+
+- Give the symbolic local DNS half-loop the same radar-green 700 ms ring echoes as geographic arcs, only where its moving head crosses the displayed rings. Preserve the barrier and local-only semantics.
+- Add the maintainer’s real Tactical Demo capture to the README gallery and source archive. Align the versioned installation examples and Compose defaults with the intended 1.13.5 release.
+
 ## Patch 019a-fix4 — Sharpen Tactical radar echoes and Watch Ring contrast (1.13.4-dev)
 
 - Use a bright radar-green ring echo for every geographical arc, with a sharper stroke and the same 700 ms fade. Family trail colours and intersection timing remain unchanged.

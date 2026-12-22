@@ -44,7 +44,7 @@ different. Build/test/integrity errors, inability to collect exact runtime
 source and failed transfer/verification also stop it. A green run is not
 a security certification; keep installations updated and on trusted networks.
 
-The prebuilt Compose overlay is pinned to 1.12.0 in this source revision.
+The prebuilt Compose overlay is pinned to 1.13.5 in this source revision.
 For installation use the selected public release and explicitly set
 `THREATMAP_IMAGE` (prefer the `immutable_image` reference in its release.json).
 A tag event is the maintainer’s publication request; there is no separate

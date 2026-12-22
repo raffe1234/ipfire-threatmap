@@ -232,6 +232,7 @@ test('DNS half-loop ends at its apex with a perpendicular barrier and stays insi
   const {d,b,barrier}=dnsGeometry(a), numbers=d.match(/-?\d+(?:\.\d+)?(?:e[+-]?\d+)?/gi).map(Number);
   assert.match(d,/^M.*C/);assert.equal(numbers.length,8);
   assert.deepEqual(numbers.slice(0,2),a);assert.deepEqual(numbers.slice(-2),b);
+  assert.deepEqual(arcGeometry(d).ringCrossings(a).map(hit=>hit.radius),[25,55]);
   assert.ok(Math.abs(Math.hypot(b[0]-a[0],b[1]-a[1])-76.95)<1e-8);
   const w=barrier.match(/-?\d+(?:\.\d+)?(?:e[+-]?\d+)?/gi).map(Number);
   assert.match(barrier,/^M.*L/);assert.equal(w.length,4);
@@ -712,7 +713,7 @@ test('Tactical ring echoes appear once per crossed ring using only existing moti
  frameAt(travel);assert.equal(flash().length,4);assert.equal(h.frames.size,0);
  h.window.threatMapClearRoomEffects();assert.equal(h.arcs.children.length,0);assert.equal(h.timers.size,0);
 });
-test('Tactical DNS uses fading dashes but keeps the local barrier and never flashes geographic rings',()=>{
+test('Tactical DNS uses fading dashes, flashes only crossed rings and retains the local barrier',()=>{
  const h=mapHarness(true,'60','300','shade','tactical');
  h.add(0,true);h.window.threatMapDNSHit(true);h.window.threatMapDNSHit(true);
  assert.equal(h.arcs.children.length,1);const g=h.arcs.children[0];
@@ -720,10 +721,24 @@ test('Tactical DNS uses fading dashes but keeps the local barrier and never flas
  assert.equal(g.children.filter(n=>n.attrs.class==='tactical-echo').length,4);
  assert.equal(g.children.find(n=>n.attrs.class==='event-arc').attrs.visibility,'hidden');
  const frameAt=t=>{for(const [id,fn] of [...h.frames]){h.frames.delete(id);fn(t);}};
- frameAt(0);frameAt(1100);
+ const geometry=arcGeometry(g.children.find(n=>n.attrs.class==='event-arc').attrs.d);
+ const hits=geometry.ringCrossings([530,110]);
+ const flash=()=>g.children.filter(n=>n.attrs.class==='tactical-ring-flash');
+ assert.deepEqual(hits.map(hit=>hit.radius),[25,55]);
+ frameAt(0);assert.equal(flash().length,0);
+ for(const [i,hit] of hits.entries()){
+  const time=hit.distance/geometry.length*1300;
+  frameAt(time-1);assert.equal(flash().length,i);
+  frameAt(time+1);assert.equal(flash().length,i+1);
+  assert.equal(flash().at(-1).attrs.stroke,'#64ff45');
+  assert.equal(flash().at(-1).children.length,5);
+  assert.equal(h.frames.size,1);assert.equal(h.timers.size,1);
+ }
+ frameAt(1100);
  assert.ok(g.children.find(n=>n.attrs.class==='dns-barrier').classList.contains('dns-barrier-visible'));
  assert.ok(g.children.some(n=>n.attrs.class==='tactical-echo'&&n.attrs.d));
- assert.ok(!g.children.some(n=>n.attrs.class==='tactical-ring-flash'));
- frameAt(1300);assert.ok(g.classList.contains('dns-arrived'));
+ assert.equal(flash().length,2);
+ flash()[0].fire('animationend');assert.equal(flash().length,1);
+ frameAt(1300);assert.ok(g.classList.contains('dns-arrived'));assert.equal(flash().length,1);
  h.document.hidden=true;h.document.fire('visibilitychange');assert.equal(h.arcs.children.length,0);assert.equal(h.timers.size,0);
 });

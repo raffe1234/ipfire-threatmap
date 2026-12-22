@@ -553,7 +553,9 @@
       tail=[1,.52,.25,.10].map(opacity=>svg('path',{class:'tactical-echo',stroke:path.getAttribute('stroke'),opacity,fill:'none'}));
       for(const line of tail)group.insertBefore(line,dot);
     }
-    const center=tactical&&!dnsWall?destination():null;
+    // Both geographical paths and the symbolic DNS half-loop can cross these
+    // decorative rings. The latter still has no geographical endpoint.
+    const center=tactical?destination():null;
     const crossings=center?geometry.ringCrossings(center,endFraction):[];
     let nextCrossing=0;
     const travel=geometry.length*endFraction;
