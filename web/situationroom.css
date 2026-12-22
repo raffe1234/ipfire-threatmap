@@ -935,16 +935,20 @@
  --instrument-light:#a1a383;--instrument-dark:#101711;--heat-new:#97634e;--heat-mid:#795d49;--heat-old:#555c42;
 }
 [data-feel=tactical] body{height:auto;min-height:100vh;grid-template-rows:auto minmax(min-content,1fr) auto;gap:.45rem;padding:.45rem .65rem}
-[data-feel=tactical] .wall-header{background:linear-gradient(100deg,#151b14,#0b100d);border-radius:.2rem;gap:.7rem;padding:.35rem .65rem}
-[data-feel=tactical] .wall-brand{gap:.65rem}
+[data-feel=tactical] .wall-header{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);background:linear-gradient(100deg,#151b14,#0b100d);border-radius:.2rem;gap:.7rem;padding:.35rem .65rem}
+[data-feel=tactical] .wall-brand{gap:.65rem;min-width:0;margin:0}
+[data-feel=tactical] .wall-brand .feel-heading{min-width:0;overflow-wrap:anywhere}
+[data-feel=tactical] .tactical-clocks{display:flex;justify-content:center;align-items:start;gap:1.2rem}
+[data-feel=tactical] .tactical-clocks .clock{text-align:center}
+[data-feel=tactical] .wall-state{text-align:right;justify-self:end}
 [data-feel=tactical] .wall-brand h1{font-size:clamp(1.25rem,1.8vw,2.4rem);color:var(--text);letter-spacing:.045em}
 [data-feel=tactical] .wall-state strong{display:inline-block;color:var(--text);border:1px solid var(--line);padding:.2rem .45rem;border-radius:.2rem}
 [data-feel=tactical][data-source=demo] .wall-state strong{color:#ffd17a;border-color:#ffc65f;background:#5a410f40}
 [data-feel=tactical] .clock time{font-size:1.55rem}
-[data-feel=tactical] .wall-main{grid-template-columns:minmax(0,17fr) minmax(0,59fr) minmax(0,24fr);grid-template-rows:auto;gap:.45rem;min-height:0}
+[data-feel=tactical] .wall-main{grid-template-columns:minmax(0,17fr) minmax(0,63fr) minmax(0,20fr);grid-template-rows:auto;gap:.45rem;min-height:0}
 [data-feel=tactical] .tactical-column{min-width:0;display:flex;flex-direction:column;gap:.45rem}
 [data-feel=tactical] .tactical-center{min-height:0}
-[data-feel=tactical] .tactical-rankings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.45rem}
+[data-feel=tactical] .tactical-rankings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));flex:0 0 auto;gap:.45rem}
 [data-feel=tactical] .tactical-rankings>.ocean{min-width:0}
 [data-feel=tactical] .activity-cards{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:repeat(5,minmax(min-content,1fr));flex:1;gap:.32rem}
 [data-feel=tactical] :is(.wall-header,.ocean,.metric,.map-panel){border-radius:.15rem;box-shadow:inset 0 1px 0 #e7e3b819,inset 0 -1px 0 #0005}
@@ -960,10 +964,16 @@
 [data-feel=tactical] .ocean h3{color:var(--text);text-transform:uppercase;letter-spacing:.035em;padding:.1rem 0 .25rem;margin-bottom:.2rem;line-height:1.15}
 [data-feel=tactical] .source-status p{font-size:.81rem;padding:.16rem 0;border-color:var(--line)}
 [data-feel=tactical] .source-status #sr-last{display:block;min-height:0}
+[data-feel=tactical] .source-status :is(#sr-transport,#sr-receiver)::before{content:'';display:inline-block;width:.58rem;height:.58rem;border-radius:50%;margin-right:.45rem;background:#53594b;border:1px solid #8a907b;vertical-align:.02em}
+[data-feel=tactical] .source-status :is(#sr-transport,#sr-receiver)[data-active=true]::before{background:#78dc83;border-color:#a1e8a4;box-shadow:0 0 .35rem #92ed8050}
 [data-feel=tactical] .ops-coverage h3{text-align:center}
 [data-feel=tactical] .ops-coverage svg{width:min(100%,11rem);stroke-width:6}
 [data-feel=tactical] .ops-gauge-track{stroke:#3e422f}
-[data-feel=tactical] .ops-gauge-value{stroke:#efb54e}
+[data-feel=tactical] .ops-gauge-value{display:none}
+[data-feel=tactical] .tactical-gauge-band{fill:none;stroke-width:6;stroke-linecap:butt}
+[data-feel=tactical] .tactical-gauge-band.low{stroke:#765822}
+[data-feel=tactical] .tactical-gauge-band.mid{stroke:#bd9141}
+[data-feel=tactical] .tactical-gauge-band.high{stroke:#ffd177}
 [data-feel=tactical] .tactical-gauge-ticks{stroke:#e6c480;stroke-width:1.15;fill:none}
 [data-feel=tactical] .tactical-needle{stroke:#ffc664;stroke-width:2.2;stroke-linecap:round}
 [data-feel=tactical] .tactical-gauge-hub{fill:#e2c283;stroke:#201c10;stroke-width:1}
@@ -990,7 +1000,12 @@
 [data-feel=tactical] .tactical-contact-face{fill:#10190ff0;stroke:currentColor;stroke-width:.9}
 [data-feel=tactical] .tactical-contact-text{font-size:10px;font-weight:650;fill:var(--text)}
 [data-feel=tactical] .outbound-guide{opacity:.25}
-[data-feel=tactical] .ocean li i{height:5px;background:linear-gradient(90deg,#667c48,#b1bd84)}
+/* The constellation is an SVG, not an HTMLElement: reserve no space for it. */
+[data-feel=tactical] #port-constellation{display:none}
+[data-feel=tactical] .tactical-rankings ol{margin:.16rem 0 0}
+[data-feel=tactical] .tactical-rankings li{font-size:.94rem;line-height:1.14;gap:.12rem .35rem;padding:.11rem 0}
+[data-feel=tactical] .tactical-rankings li b{font-size:.9rem;white-space:nowrap}
+[data-feel=tactical] .tactical-rankings li i{height:.49rem;background:linear-gradient(90deg,#667c48,#b1bd84);border-radius:1px}
 [data-feel=tactical] .rank-scope,[data-feel=tactical] .port-key{font-size:.75rem}
 [data-feel=tactical] .watch-header{display:flex;justify-content:space-between;align-items:flex-start;gap:.35rem}
 [data-feel=tactical] .watch-header h3{border:0;padding:0}
@@ -1017,7 +1032,15 @@
 [data-feel=tactical] .watch-key span{display:flex;align-items:center;gap:.3rem;white-space:nowrap}
 [data-feel=tactical] .watch-key span::before{content:'';width:.55rem;height:.55rem;background:var(--source-color);flex:none}
 [data-feel=tactical] .watch-explanation{font-size:.66rem;line-height:1.3}
-[data-feel=tactical] .ops-feed{flex:1;min-height:0}
+[data-feel=tactical] .ops-feed{flex:1;min-height:0;display:flex;flex-direction:column}
+[data-feel=tactical] .ops-feed .intelligence-briefing{margin-top:auto;padding-top:.45rem;min-width:0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+[data-feel=tactical] .tactical-briefing-copy{font-size:.84rem;line-height:1.25;color:var(--text);min-height:2.5em}
+[data-feel=tactical] .tactical-briefing-copy #briefing-topic{display:inline;color:inherit;font-size:inherit;font-weight:400}
+[data-feel=tactical] .tactical-briefing-copy #briefing-topic::after{content:' · '}
+[data-feel=tactical] .tactical-briefing-copy #briefing-text{display:inline;color:inherit;font-size:inherit;font-weight:600;min-height:0;line-height:inherit}
+[data-feel=tactical] .tactical-briefing-copy .briefing-signature-name{display:inline;overflow:visible}
+[data-feel=tactical] .ops-feed .briefing-scope{min-height:0;margin:.25rem 0 0;font-size:.68rem}
+[data-feel=tactical] .ops-feed .intelligence-briefing h3[hidden]{display:none}
 [data-feel=tactical] .ops-feed h3 small{display:block;font-size:.7rem;font-weight:500;letter-spacing:0;text-transform:none;margin-top:.15rem}
 [data-feel=tactical] .ops-feed table{font-size:.75rem}
 [data-feel=tactical] .ops-feed :is(td,th){border-color:#3e4737;padding:.25rem .15rem}
@@ -1036,6 +1059,9 @@
  [data-feel=tactical] .map-panel:not(:fullscreen) .map-stage .map-canvas{width:min(100%,200cqh)}
 }
 @media(max-width:1250px),(max-aspect-ratio:4/3){
+ [data-feel=tactical] .wall-header{grid-template-columns:minmax(0,1fr) auto;gap:.4rem .8rem}
+ [data-feel=tactical] .wall-brand{grid-column:1/-1}
+ [data-feel=tactical] .tactical-clocks{justify-content:flex-start}
  [data-feel=tactical] .wall-main{grid-template-columns:minmax(0,1fr)}
  [data-feel=tactical] .tactical-center{order:-1}
  [data-feel=tactical] .activity-cards{grid-template-columns:repeat(auto-fit,minmax(140px,1fr));grid-template-rows:auto}
@@ -1043,6 +1069,9 @@
  [data-feel=tactical] .ops-coverage svg{width:10rem}
 }
 @media(max-width:600px){
+ [data-feel=tactical] .wall-header{grid-template-columns:minmax(0,1fr)}
+ [data-feel=tactical] .tactical-clocks{justify-content:center}
+ [data-feel=tactical] .wall-state{text-align:left;justify-self:start}
  [data-feel=tactical] .tactical-rankings{grid-template-columns:1fr}
  [data-feel=tactical] .watch-instrument{max-width:100%}
 }
@@ -1054,4 +1083,3 @@
 [data-feel=tactical] .room-intercept .tactical-glyph{fill:none;stroke:currentColor;stroke-width:1.6}
 [data-feel=tactical] .room-origin .tactical-glyph{stroke:currentColor;stroke-width:.7}
 [data-feel=tactical] .map-details .ops-telemetry{margin:.4rem 0}
-[data-feel=tactical] .map-details .intelligence-briefing{margin:.4rem 0}

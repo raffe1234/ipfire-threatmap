@@ -165,7 +165,14 @@ selection and ordinary browser preferences work as for Dashboard.
   only when the next completed interval is received. The Watch Ring always
   covers the last completed hour independently of the selected KPI period.
   Map animations and reduced-motion preferences also control the sweep.
-  The map shows country estimates, not actual network routes.
+  The higher-contrast ring colours use a nonlinear scale within each family,
+  not a severity scale. The coverage gauge has fixed amber scale bands at
+  0–20%, 20–80% and 80–100%; the needle and percentage indicate observed time.
+  Green receiver indicators identify a verified current transport snapshot
+  and active listener (or running Demo generator), not protection quality.
+  Intelligence Briefing appears as quiet rotating text below recent events,
+  with its scope retained and no map animation. The map shows country
+  estimates, not actual network routes.
 
 **Skins**
 

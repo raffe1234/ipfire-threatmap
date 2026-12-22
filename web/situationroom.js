@@ -356,6 +356,19 @@
       return {family,points:points.slice().reverse().map(p=>({...p,intensity:p.count===null?0:p.count/peak}))};
     })};
   }
+  // Contrast curve: keep low nonzero activity distinguishable from neutral
+  // observed-zero sectors, but give larger counts a much brighter face.
+  function watchOpacity(intensity){return .18+.82*Math.pow(Math.max(0,Math.min(1,intensity)),2.5);}
+  function gaugeBand(start,end){
+    const point=p=>[60-50*Math.cos(Math.PI*p/100),58-50*Math.sin(Math.PI*p/100)].map(n=>n.toFixed(3));
+    const [x,y]=point(start),[x2,y2]=point(end);
+    return `M${x} ${y} A50 50 0 0 1 ${x2} ${y2}`;
+  }
+  // Neither an initial polling attempt nor a stale snapshot is an active link.
+  function tacticalStatusLights(status,hasSnapshot,demoPaused=false){
+    const connected=hasSnapshot&&/^(Connected|Polling fallback)(?:$| · )/.test(status);
+    return {connected,receiver:connected&&!demoPaused};
+  }
   function watchCountdown(end,now){return Math.max(0,Math.min(60,Math.ceil((end+300000-now)/5000)));}
   function watchSector(radius,index){
     const point=angle=>[120+radius*Math.sin(angle*Math.PI/180),120-radius*Math.cos(angle*Math.PI/180)];
@@ -402,7 +415,7 @@
     function stop(){if(active){active=false;observer.disconnect();boxes.clear();}}
     observer.observe(popup);observer.observe(target);return stop;
   }
-  if(typeof module!=='undefined'&&module.exports){module.exports={densityTracker,recentRows,totals,protectionMix,newProtectionRecord,observationClock,observationAge,portNodes,countryNodes,briefingFacts,briefingRotation,destinationClock,countryFlag,activitySeries,receiverCoverage,watchRing,watchCountdown,watchSector,mergedRows,metricTrend,displayMetricTrend,restartPulse,clearPulse,observeBriefingFlight,briefingFlightGeometry,reconcileChildren,setText,setAttr,setCountryLabel,svgSpec,syncSvg};return;}
+  if(typeof module!=='undefined'&&module.exports){module.exports={densityTracker,recentRows,totals,protectionMix,newProtectionRecord,observationClock,observationAge,portNodes,countryNodes,briefingFacts,briefingRotation,destinationClock,countryFlag,activitySeries,receiverCoverage,watchRing,watchOpacity,gaugeBand,tacticalStatusLights,watchCountdown,watchSector,mergedRows,metricTrend,displayMetricTrend,restartPulse,clearPulse,observeBriefingFlight,briefingFlightGeometry,reconcileChildren,setText,setAttr,setCountryLabel,svgSpec,syncSvg};return;}
   const el=id=>document.getElementById(id),source=document.documentElement.dataset.source;
   const observation=observationClock(),rotation=briefingRotation();let lastBriefing=-Infinity,headsupTimer=null,stopHeadsupFlight=null;
   const tracker=densityTracker(),motion=window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -416,7 +429,7 @@
   if(instruments){
     document.querySelectorAll('.ops-only').forEach(n=>n.hidden=false);
     write('feel-title','SECURITY OPERATIONS');write('observation-title','Observation');write('ports-title','Top ports');write('port-key','Share of retained firewall records');
-    if(ops||tactical)el('port-constellation').hidden=true;el('rank-port').classList.remove('visually-hidden');
+    if(ops||tactical)el('port-constellation').setAttribute('hidden','');el('rank-port').classList.remove('visually-hidden');
     el('ops-feed-label').textContent=source==='demo'?'DEMO · Simulated observations':'LIVE · Logged observations';
   }
   if(sentinel){
@@ -498,22 +511,39 @@
     const status=document.querySelector('.source-status'),coverage=document.querySelector('.ops-coverage'),cards=document.querySelector('.activity-cards');
     const details=map.querySelector('.map-details > div');
     status.insertBefore(el('sr-transport'),el('sr-receiver'));
+    const header=document.querySelector('.wall-header'),clocks=document.createElement('div');
+    clocks.className='tactical-clocks';
+    clocks.append(...header.querySelectorAll('.clock'));
+    header.insertBefore(clocks,header.querySelector('.wall-state'));
     for(const f of fields){
       const metric=el('metric-'+f),definition=metric.querySelector('p');
       metric.querySelector('h2').title=definition.textContent;
       metric.append(el('activity-'+f+'-coverage'));
     }
-    for(const node of [status.querySelector('.observation-clock'),el('sr-geo'),el('sr-storage'),el('sr-privacy'),el('briefing-panel'),document.querySelector('.ops-telemetry')])details.append(node);
+    for(const node of [status.querySelector('.observation-clock'),el('sr-geo'),el('sr-storage'),el('sr-privacy'),document.querySelector('.ops-telemetry')])details.append(node);
     // Retain original shared markup and IDs; only move visible instruments.
     const makeColumn=(name,nodes)=>{const column=document.createElement('div');column.className='tactical-column '+name;column.append(...nodes);return column;};
     const rankings=makeColumn('tactical-rankings',[document.querySelector('.countries'),document.querySelector('.ports')]);
     const watch=el('tactical-watch');watch.hidden=false;
     const feed=document.querySelector('.ops-feed');feed.querySelector('h3').firstChild.textContent='Recent events ';
+    const briefing=el('briefing-panel');briefing.classList.remove('ocean');
+    briefing.querySelector('h3').hidden=true;
+    briefing.setAttribute('aria-label','Intelligence briefing');
+    const copy=document.createElement('div');copy.className='tactical-briefing-copy';
+    copy.append(el('briefing-topic'),el('briefing-text'));briefing.prepend(copy);
+    feed.append(briefing);
     main.prepend(makeColumn('tactical-left',[status,coverage,cards]),makeColumn('tactical-center',[map,rankings]),makeColumn('tactical-right',[watch,feed]));
     document.querySelectorAll('.wall-side,.ops-trend,.ops-spectrum').forEach(n=>n.hidden=true);
     coverage.querySelector('h3').textContent='Receiver coverage';
     const gauge=el('ops-coverage-gauge');gauge.setAttribute('viewBox','0 0 120 70');
     const NS='http://www.w3.org/2000/svg',needle=document.createElementNS(NS,'path');
+    // Fixed, calibrated scale: the needle (not the colour bands) reports
+    // observed coverage. The scale remains visible if observations are absent.
+    for(const [start,end,shade] of [[0,20,'low'],[20,80,'mid'],[80,100,'high']]){
+      const band=document.createElementNS(NS,'path');
+      band.setAttribute('d',gaugeBand(start,end));band.setAttribute('class','tactical-gauge-band '+shade);
+      band.setAttribute('aria-hidden','true');gauge.append(band);
+    }
     needle.id='tactical-needle';needle.setAttribute('d','M60 58L13 58');needle.setAttribute('class','tactical-needle');needle.setAttribute('visibility','hidden');
     const ticks=document.createElementNS(NS,'path');ticks.setAttribute('class','tactical-gauge-ticks');
     let tickPaths='';
@@ -567,7 +597,7 @@
   }
   function displayBriefing(topic,text,scope,headsUp=false){
     hideHeadsup();write('briefing-topic',topic);writeBriefingText('briefing-text',topic,text);write('briefing-scope',scope);
-    if(!headsUp||!window.IntersectionObserver||!canPulse()||el('map-panel').classList.contains('zoomed')||document.fullscreenElement)return;
+    if(tactical||!headsUp||!window.IntersectionObserver||!canPulse()||el('map-panel').classList.contains('zoomed')||document.fullscreenElement)return;
     write('headsup-topic',topic);writeBriefingText('headsup-text',topic,text);write('headsup-scope',scope);
     const popup=el('briefing-headsup');popup.classList.add('briefing-measuring');popup.hidden=false;
     headsupTimer=setTimeout(hideHeadsup,1000); // bounded even if observation is suppressed
@@ -628,8 +658,9 @@
       const shift=next&&end!==undefined&&next.end-end===300000&&canPulse()&&!document.fullscreenElement&&!document.documentElement.classList.contains('snapshot-stale')&&!(source==='demo'&&latest?.demo?.paused);
       const nodes=[];
       for(const [i,{family,points}] of series.entries())for(const [j,p] of points.entries()){
-        const state=p.count===null?'missing':!p.full?'partial':p.count===0?'zero':'active';
-        const path=svgNode('path',{d:watchSector(104-i*19,j),class:`watch-cell source-${family} ${state}`+(j===0&&shift&&p.count>0?' watch-new':''),'stroke-opacity':(state==='active'||state==='partial') ? .25+.75*p.intensity:1});
+        const state=p.count===null?'missing':p.count===0?'zero':'active';
+        const partial=p.count!==null&&!p.full;
+        const path=svgNode('path',{d:watchSector(104-i*19,j),class:`watch-cell source-${family} ${state}`+(partial?' partial':'')+(j===0&&shift&&p.count>0?' watch-new':''),'stroke-opacity':state==='active'?watchOpacity(p.intensity):1});
         const title=svgNode('title',{});title.textContent=`${familyLabels[family]} · ${p.start||'—'} · ${p.count===null?'No observation':fmt(p.count)+' records / '+p.observed/60+' min observed'}`;path.append(title);nodes.push(path);
       }
       svg.replaceChildren(...nodes);
@@ -821,7 +852,11 @@
     if(sentinel&&(reset||wasStale))updateMetricTrends(previousActivity);
     if(tactical)watchMotion(now);
   }
-  function status(s){write('sr-transport',s);const stale=/unreachable|reconnecting|invalid|unavailable|retrying|hidden/i.test(s);document.documentElement.classList.toggle('snapshot-stale',stale);if(stale){if(sentinel)write('sentinel-receiver-age','Last receipt unavailable · stale');clearEffects();baseline=true;observation.clear('Observation unavailable');renderObservation(performance.now());displayBriefing('Observation interrupted','Last snapshot retained','Waiting for transport');}}
+  function status(s){write('sr-transport',s);if(tactical){
+    const lights=tacticalStatusLights(s,Boolean(latest),source==='demo'&&latest?.demo?.paused);
+    setAttr(el('sr-transport'),'data-active',lights.connected);
+    setAttr(el('sr-receiver'),'data-active',lights.receiver);
+  }const stale=/unreachable|reconnecting|invalid|unavailable|retrying|hidden/i.test(s);document.documentElement.classList.toggle('snapshot-stale',stale);if(stale){if(sentinel)write('sentinel-receiver-age','Last receipt unavailable · stale');clearEffects();baseline=true;observation.clear('Observation unavailable');renderObservation(performance.now());displayBriefing('Observation interrupted','Last snapshot retained','Waiting for transport');}}
   const svgNode=(tag,attrs)=>{const n=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);return n;};
   function renderOpsSnapshot(d){
     write('ops-geo',source==='demo'?'Fictional associations':d.geoip.enabled?`${d.geoip.created||'Date unavailable'} · ${d.geoip.verified?'Verified':'Unverified'}`:'Unavailable');

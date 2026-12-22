@@ -1,5 +1,11 @@
 # Changelog
 
+## Patch 019a-fix1 — Refine Tactical layout and instruments (1.13.1-dev)
+
+- Narrow the right column, centre the two header clocks and give the map more room by compacting the country and port rankings. Hide the unused SVG constellation correctly and use thicker, proportionate bars.
+- Improve Watch Ring contrast using a monotonic relative-activity curve without changing its observation windows, sweep, sector progression or meaning. Preserve missing, partial and observed-zero distinctions.
+- Place the existing Intelligence Briefing below recent events, with inline text and scope but no heading or map animation. Indicate actual connected/receiver states and add fixed amber coverage scale bands at 0–20%, 20–80% and 80–100%.
+
 ## Patch 019a — Threat Operations / Tactical (1.13.0-dev)
 
 - Add the fourth Situation Room Feel: dark olive maritime console with Receiver coverage needle, Watch Ring, compact recent event feed, country/port rankings and a focused world map. Keep browser preferences, named profiles, skins and data source independent.

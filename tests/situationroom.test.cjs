@@ -250,3 +250,30 @@ test('Tactical watch has four independent 12-sector series, newest first, with o
  assert.equal(watchRing({...report,buckets:buckets.slice(1)}),null);
  assert.equal(new Set(Array.from({length:12},(_,i)=>watchSector(104,i))).size,12);
 });
+
+test('Tactical watch contrast is monotonic, bounded and stronger than the original linear scale',()=>{
+ const {watchOpacity}=require('../web/situationroom.js');
+ const values=Array.from({length:11},(_,i)=>watchOpacity(i/10));
+ assert.equal(values[0],.18);assert.equal(values.at(-1),1);
+ assert.ok(values.every((v,i)=>!i||v>values[i-1]));
+ assert.ok(watchOpacity(.5)<.35);assert.ok(watchOpacity(.8)<.7);
+ assert.equal(watchOpacity(-1),.18);assert.equal(watchOpacity(2),1);
+});
+test('Tactical gauge scale covers one semicircle in three contiguous calibrated bands',()=>{
+ const {gaugeBand}=require('../web/situationroom.js');
+ const bands=[[0,20],[20,80],[80,100]].map(([start,end])=>gaugeBand(start,end));
+ assert.match(bands[0],/^M10\.000 58\.000 A50 50 0 0 1 /);
+ assert.match(bands[2],/110\.000 58\.000$/);
+ for(let i=0;i<2;i++)assert.equal(bands[i].split(' A50 50 0 0 1 ')[1],bands[i+1].split(' A50 50 0 0 1 ')[0].slice(1));
+});
+test('Tactical receiver lights require a valid current transport and unpaused Demo',()=>{
+ const {tacticalStatusLights}=require('../web/situationroom.js');
+ assert.deepEqual(tacticalStatusLights('Connected',true),{connected:true,receiver:true});
+ assert.deepEqual(tacticalStatusLights('Connected · Waiting for IPFire logs',true),{connected:true,receiver:true});
+ assert.deepEqual(tacticalStatusLights('Polling fallback',false),{connected:false,receiver:false});
+ assert.deepEqual(tacticalStatusLights('Polling fallback',true),{connected:true,receiver:true});
+ assert.deepEqual(tacticalStatusLights('Connected · Demo paused',true,true),{connected:true,receiver:false});
+ for(const s of ['Connecting…','Reconnecting…','Stream unavailable · Polling fallback','Server unreachable · Retrying','Invalid live snapshot · Waiting for update','Paused while hidden']){
+  assert.deepEqual(tacticalStatusLights(s,true),{connected:false,receiver:false});
+ }
+});
