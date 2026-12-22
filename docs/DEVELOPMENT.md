@@ -928,3 +928,38 @@ original asset terms and attribution, update the
 each exact file in the Dockerfile source selection. The documentation and
 distribution tests verify links, inventory, and bytes. Screenshots are
 packaged as project source, not loaded by the application at runtime.
+
+
+## Threat Operations / Tactical (019a–019a-fix5)
+
+The fourth Feel uses `tactical` in the shared preference and display-profile
+validation. It reuses the established source-local activity, recent lists,
+observation telemetry, map renderer and Skin materials. The coverage
+needle reflects observed receiver time, not protection quality. The
+briefing uses logged signature names when available; the Tactical layout
+renders the rotating factual text below recent events, not over the map.
+
+Only Tactical requests `watch=1` on the existing scoped activity endpoint.
+The optional `watch` object contains `from`, `to`, `as_of` and twelve five-minute
+`buckets`. The server aligns the end to the most recent completed UTC
+five-minute boundary and reuses the activity tracker with the same firewall
+scope (or Demo store). Ordinary period reports and retention are unchanged.
+The client validates alignment and bucket order, reverses the buckets for
+newest-first display and normalizes counts within each family by its peak
+(with a floor of one). Nonzero opacity is 0.16 + 0.84 × intensity^4.5;
+observed zero, missing and partial coverage remain distinct. The normal
+15-second activity refresh can wake just after a boundary; a confirmed
+adjacent bucket update animates a 30° clockwise step. A five-second sweep
+and countdown use the server clock sample. No additional polling loop,
+schema, event queue or server task is introduced.
+
+Map motion reuses a bounded numerical arc-length table. Six short contact
+dashes travel with the head; three bright and three fading. For Tactical
+only, line/circle intersections with five decorative destination rings are
+computed once per active arc, limited to two crossings per ring and to the
+actual head travel cutoff. A radar-green 700 ms flash is created at each
+crossing and is removed with existing animation lifecycle cleanup. The DNS
+local half-loop crosses the inner two rings and retains its local barrier;
+no DNS geography is inferred. Existing animation caps, reduced motion,
+source resets, page visibility and fullscreen controls still apply.
+No new runtime dependencies or external services.

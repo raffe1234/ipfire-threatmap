@@ -46,6 +46,16 @@ A country association does not identify an attacker or their real location.
 Demo country weights and addresses are fictional and do not represent a
 country's real-world threat level.
 
+## What does the Tactical Watch Ring show?
+
+The four rings show firewall, blocklist, IPS and DNS activity in twelve
+completed five-minute UTC buckets, newest at twelve o’clock. Older buckets
+move clockwise. Intensity is relative within each family, not a risk score
+or a comparison of protection quality. Dark means observed zero, dashed
+means missing observation, and dotted means partial coverage. The sweep
+and green map echoes are visual effects, not physical radar measurements.
+See [Situation Room](USER-GUIDE.md#situation-room).
+
 ## Can I use a TV or a different browser?
 
 Choose a source in Settings → General, configure the appearance, and save a

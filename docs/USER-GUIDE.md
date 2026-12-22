@@ -161,9 +161,11 @@ selection and ordinary browser preferences work as for Dashboard.
   o’clock and older clockwise. Colour intensity is relative to each family's
   observed counts, not a threat rating; dark segments represent observed zero,
   dashed gaps missing observation and dotted segments partial coverage.
-  The five-second sweep counts down from 60; the ring advances one sector
-  only when the next completed interval is received. The Watch Ring always
-  covers the last completed hour independently of the selected KPI period.
+  The sweep makes one clockwise revolution every five seconds and the
+  counter counts remaining sweeps from 60 to 0 per five-minute interval.
+  The ring advances by 30° only when the next completed interval is
+  received. The Watch Ring covers the last twelve completed aligned
+  five-minute intervals independently of the selected KPI period.
   Map animations and reduced-motion preferences also control the sweep.
   The higher-contrast ring colours use a nonlinear scale within each family,
   not a severity scale. The coverage gauge has fixed amber scale bands at
@@ -174,13 +176,20 @@ selection and ordinary browser preferences work as for Dashboard.
   with its scope retained and no map animation. Observation telemetry sits
   between Top countries and Top ports beneath the map, showing the existing
   statistics for the selected source. The map shows country estimates, not
-  actual network routes. Short radar-green echoes on the decorative destination
-  rings indicate only where the animated head crosses a ring, including the
-  symbolic local DNS half-loop. They are not distance measurements or
+  actual network routes. Short radar-green echoes on the five decorative destination rings fade
+  over 700 ms where the animated head crosses a ring, including the two
+  inner rings crossed by the symbolic local DNS half-loop. They are not distance measurements or
   additional detections; the DNS effect retains its local barrier and
   does not indicate a geographic endpoint.
 
-[View a real Threat Operations / Tactical Demo capture.](screenshots/tactical-demo.webp)
+<details>
+<summary>Threat Operations / Tactical — real Demo capture</summary>
+
+[![Threat Operations Tactical with its coverage gauge, radar-style map, Watch Ring and recent events.](screenshots/tactical-demo.webp)](screenshots/tactical-demo.webp)
+
+Unskinned wallboard, synthetic Demo activity. [See the other Feels and Skins](#skin-gallery).
+
+</details>
 
 **Skins**
 
@@ -211,8 +220,10 @@ pauses when hidden or in map-only fullscreen.
 Every Skin works with every Feel. The images below are real application
 captures of **synthetic Demo activity**; they do not represent real traffic,
 country threat rankings or live sky and weather conditions. All examples
-in the following three groups use the Extreme style and showcase the three original Feels. Click an image to
-open the full-size 1920 × 1080 capture.
+in the following three groups use the Extreme style and showcase the three
+original Feels. Tactical is shown separately above; its unskinned capture
+is also available in the [README gallery](../README.md#see-it-in-action).
+Click a Skin image to open its full-size 1920 × 1080 capture.
 
 <details>
 <summary>Aurora — three original Feels</summary>

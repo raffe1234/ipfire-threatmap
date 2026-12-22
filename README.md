@@ -40,6 +40,10 @@ before installing.
 
 [![Animated Sentinel Situation Room showing a satellite-style globe, simulated event paths, counters and activity charts.](docs/screenshots/sentinel-demo-preview.gif)](docs/screenshots/sentinel-demo.webp)
 
+*New in [1.13.5](https://github.com/raffe1234/ipfire-threatmap/releases/tag/v1.13.5) — Threat Operations / Tactical.* A maritime-inspired console with a five-minute activity-sector Watch Ring, a receiver coverage needle and short radar-style map echoes.
+
+[![Threat Operations Tactical Situation Room showing the receiver coverage needle, dark maritime map with simulated event echoes, Watch Ring, rankings and observation telemetry.](docs/screenshots/tactical-demo.webp)](docs/screenshots/tactical-demo.webp)
+
 All captures show synthetic Demo activity, not real firewall data or country threat rankings.
 
 ### Make it yours
@@ -57,11 +61,7 @@ Save your favourite combination as a [Display Profile](docs/USER-GUIDE.md#displa
 and open its link directly on a TV.
 
 <details>
-<summary>See Threat Operations / Tactical, Command Center, Security Operations and Dashboard</summary>
-
-### Threat Operations / Tactical
-
-[![Threat Operations Tactical Situation Room showing the receiver coverage needle, dark maritime map with simulated event echoes, Watch Ring, rankings and observation telemetry.](docs/screenshots/tactical-demo.webp)](docs/screenshots/tactical-demo.webp)
+<summary>See Command Center, Security Operations and Dashboard</summary>
 
 ### Command Center
 
@@ -94,7 +94,7 @@ continue down the same Demo page.
 
 </details>
 
-Screenshots and the animated preview are real application captures, resized or cropped for documentation.
+Screenshots and the animated preview are real application captures; some are resized or cropped for documentation.
 See [map and flag credits](docs/LICENSES.md#third-party-components), [Sentinel imagery credits](docs/LICENSES.md#sentinel-satellite-imagery-fix21) and [Skin artwork credits](docs/LICENSES.md#immersive-skin-artwork-016e).
 
 ## Try Demo

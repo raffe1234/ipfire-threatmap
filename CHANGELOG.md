@@ -1,41 +1,45 @@
 # Changelog
 
-## Patch 019a-fix5 — Complete Tactical DNS echoes and showcase the Feel (1.13.5-dev)
+## Documentation after 1.13.5 (019a-docs)
+
+- Mark Threat Operations / Tactical complete and highlight the real Demo screenshot and Watch Ring in the public overview. Clarify the ring’s data and motion semantics in the guide, FAQ and developer notes. Documentation only; the published 1.13.5 image and tag stay unchanged.
+
+## Patch 019a-fix5 — Complete Tactical DNS echoes and showcase the Feel (1.13.5)
 
 - Give the symbolic local DNS half-loop the same radar-green 700 ms ring echoes as geographic arcs, only where its moving head crosses the displayed rings. Preserve the barrier and local-only semantics.
-- Add the maintainer’s real Tactical Demo capture to the README gallery and source archive. Align the versioned installation examples and Compose defaults with the intended 1.13.5 release.
+- Add the maintainer’s real Tactical Demo capture to the README gallery and source archive. Align the versioned installation examples and Compose defaults with the 1.13.5 release.
 
-## Patch 019a-fix4 — Sharpen Tactical radar echoes and Watch Ring contrast (1.13.4-dev)
+## Patch 019a-fix4 — Sharpen Tactical radar echoes and Watch Ring contrast (1.13.4)
 
 - Use a bright radar-green ring echo for every geographical arc, with a sharper stroke and the same 700 ms fade. Family trail colours and intersection timing remain unchanged.
 - Increase the nonlinear Watch Ring contrast while preserving the original per-family normalization, observed-zero, missing and partial states.
 
-## Patch 019a-fix3 — Refine Tactical echoes and briefing names (1.13.3-dev)
+## Patch 019a-fix3 — Refine Tactical echoes and briefing names (1.13.3)
 
 - Reserve two lines beneath the receiver’s last-observation label so a clock-skew message does not shift adjacent instruments. Use the actual logged IPS signature name in the shared Intelligence Briefing scope when available.
 - Apply the Tactical fading dash trail to the symbolic local DNS effect without changing its barrier or meaning. Briefly illuminate the exact crossed section of a destination ring as a geographic arc passes it; reuse the existing motion and cleanup, respect motion settings and keep the reticle decorative.
 
-## Patch 019a-fix2 — Balance Tactical columns and show observation telemetry (1.13.2-dev)
+## Patch 019a-fix2 — Balance Tactical columns and show observation telemetry (1.13.2)
 
 - Narrow the receiver and KPI column and widen the Watch Ring and recent-events column while retaining the map’s share of the wallboard width.
 - Move the existing Observation telemetry panel from Map details into the central rankings row, between Top countries and Top ports. Reuse its existing source-local statistics and update cycle; stack the panels on smaller screens.
 
-## Patch 019a-fix1 — Refine Tactical layout and instruments (1.13.1-dev)
+## Patch 019a-fix1 — Refine Tactical layout and instruments (1.13.1)
 
 - Narrow the right column, centre the two header clocks and give the map more room by compacting the country and port rankings. Hide the unused SVG constellation correctly and use thicker, proportionate bars.
 - Improve Watch Ring contrast using a monotonic relative-activity curve without changing its observation windows, sweep, sector progression or meaning. Preserve missing, partial and observed-zero distinctions.
 - Place the existing Intelligence Briefing below recent events, with inline text and scope but no heading or map animation. Indicate actual connected/receiver states and add fixed amber coverage scale bands at 0–20%, 20–80% and 80–100%.
 
-## Patch 019a — Threat Operations / Tactical (1.13.0-dev)
+## Patch 019a — Threat Operations / Tactical (1.13.0)
 
 - Add the fourth Situation Room Feel: dark olive maritime console with Receiver coverage needle, Watch Ring, compact recent event feed, country/port rankings and a focused world map. Keep browser preferences, named profiles, skins and data source independent.
 - Watch Ring shows four families across twelve completed fixed five-minute UTC buckets. Add opt-in watch data to the existing scoped activity response; preserve the rolling KPI windows, coverage and source isolation. The five-second radar sweep counts down from 60; a confirmed new bucket rotates the ring clockwise by one sector. Respect missing/partial/zero data and reduced motion.
 - Use six short moving contact dashes (three bright, three fading), distinct family symbols, destination rings and a bounded factual contact identification. Keep local DNS and outbound blocking semantics; no new dependencies, storage format or external services.
 - Extend regression tests for fixed watch intervals, per-firewall and Demo separation, preferences, profiles and bounded map trails. Retain the previous published image and screenshot gallery until practical acceptance.
 
-## Unreleased — documentation (018c)
+## Patch 018c — Direct Docker quick start (documentation; included in 1.13.0)
 
-- Add a direct Docker quick start for Live syslog reception to the README, with links to the existing platform, access and configuration guides. Keep the published 1.12.0 image unchanged; no new release is required.
+- Add a direct Docker quick start for Live syslog reception to the README, with links to the existing platform, access and configuration guides. No standalone image release was needed; the documentation was included in 1.13.0.
 
 ## Patch 018b — Screenshot gallery and visual documentation (1.12.0)
 
