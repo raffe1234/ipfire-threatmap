@@ -19,7 +19,7 @@ component. See [GitHub Releases](https://github.com/raffe1234/ipfire-threatmap/r
 for published versioned images, checksums and corresponding source collections.
 Published images support Linux AMD64 and ARM64. Start with a published version if available; building from source is optional.
 
-[Try Demo](#try-demo) · [Install](#quick-start-docker-compose) · [First use](#quick-start-usage) · [Direct links](#direct-links) · [User guide](docs/USER-GUIDE.md) · [Installation guide](docs/INSTALL.md) · [FAQ](docs/FAQ.md) · [Support](#support-and-contributing)
+[Try Demo](#try-demo) · [Install (Docker run)](#quick-start-docker-run-with-real-data) · [Install (Compose)](#quick-start-docker-compose) · [First use](#quick-start-usage) · [Direct links](#direct-links) · [User guide](docs/USER-GUIDE.md) · [Installation guide](docs/INSTALL.md) · [FAQ](docs/FAQ.md) · [Support](#support-and-contributing)
 
 ## What it does
 
@@ -120,6 +120,71 @@ docker run --rm --name threatmap-demo --read-only --cap-drop ALL \
 ```
 
 Open [Demo Dashboard](http://127.0.0.1:8099/?view=dashboard&source=demo) or [Situation Room Demo](http://127.0.0.1:8099/?view=situationroom&source=demo) on the Docker host. Synthetic events start automatically. No UDP listener opens. Leave the terminal running and press Ctrl+C to stop. Keep Live settings and volumes separate.
+
+## Quick start (Docker run with real data)
+
+For a single IPFire firewall and a Linux Docker host on a trusted LAN.
+No Git clone, Docker Compose or local build required. Choose **either**
+this method or the Compose installation below, not both.
+
+1. Install [Docker](docs/INSTALL.md#prepare-the-host) if you do not already
+   have a working engine. Reserve a LAN address for the host and ensure
+   UDP 514 and TCP 8098 are free.
+
+2. In IPFire, open **Logs → Log Settings**, enable remote logging and set
+   the syslog server to your Docker host's LAN address (UDP 514). Save
+   the settings and enable logging for the firewall drops you want to see.
+   Nothing needs to be installed on IPFire itself. If you already use a
+   syslog server, see [forwarding](#optional-syslog-forwarding) first.
+
+3. Pull the published image (Linux AMD64 or ARM64). Wait for the pull to
+   succeed before continuing. Use `sudo` for Docker commands if required.
+
+   ```sh
+   docker pull ghcr.io/raffe1234/ipfire-threatmap:1.12.0
+   ```
+
+4. Start ThreatMap. Replace all three occurrences of `192.168.1.10` with
+   your Docker host's LAN address, and `192.168.1.1` with your IPFire
+   sender address. This example enables automatic signed GeoIP updates;
+   history is off and the optional Demo starts paused.
+
+   **Trusted LAN only:** without an Admin password, anyone who can reach
+   the app can change Settings and control Demo. Viewer access is
+   anonymous. HTTP is unencrypted. For restricted administration,
+   see [access options](docs/INSTALL.md#access) before starting.
+
+   ```sh
+   docker run -d --name ipfire-threatmap \
+     --restart unless-stopped --stop-timeout 30 \
+     --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+     -p 192.168.1.10:514:1514/udp \
+     -p 192.168.1.10:8098:8098/tcp \
+     -e THREATMAP_IP=192.168.1.10 \
+     -e IPFIRE_IP=192.168.1.1 \
+     -e GEOIP_AUTO_UPDATE=true \
+     -v threatmap-data:/data \
+     -v threatmap-history:/history \
+     -v threatmap-demo-history:/demo-history \
+     ghcr.io/raffe1234/ipfire-threatmap:1.12.0
+   ```
+
+   Allow a few seconds for startup, then check:
+
+   ```sh
+   docker logs --tail=30 ipfire-threatmap
+   docker exec ipfire-threatmap /threatmap --check-config
+   ```
+
+   Open `http://192.168.1.10:8098` (using your host address) and check
+   **Settings → System Status → Last accepted syslog** and GeoIP signature
+   verification. The first database download may take a little longer.
+   The receiving network must preserve the configured syslog sender IP.
+
+5. See [Quick start (usage)](#quick-start-usage) for Dashboard and
+   Situation Room, or the [Docker options](docs/INSTALL.md#docker-options)
+   and [configuration reference](docs/INSTALL.md#configuration-reference)
+   for history, multiple firewalls, QNAP networking and other settings.
 
 ## Quick start (Docker Compose)
 

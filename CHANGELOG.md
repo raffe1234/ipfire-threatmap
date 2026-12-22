@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — documentation (018c)
+
+- Add a direct Docker quick start for Live syslog reception to the README, with links to the existing platform, access and configuration guides. Keep the published 1.12.0 image unchanged; no new release is required.
+
 ## Patch 018b — Screenshot gallery and visual documentation (1.12.0)
 
 - Showcase three combinations of Feel and Skin on the README and add an expandable User Guide gallery of all nine Extreme combinations, plus a Christmas style comparison and the Display Profiles selector.

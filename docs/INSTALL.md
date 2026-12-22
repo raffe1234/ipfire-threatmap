@@ -1,6 +1,6 @@
 # Install and operate IPFire ThreatMap
 
-[Quick start](../README.md#quick-start-docker-compose) · [User guide](USER-GUIDE.md) · [Platform status](#platform-status) · [Without Compose](#run-without-compose) · [Variables](#configuration-reference) · [Troubleshooting](#troubleshooting) · [FAQ](FAQ.md)
+[Quick start (Docker run)](../README.md#quick-start-docker-run-with-real-data) · [Quick start (Compose)](../README.md#quick-start-docker-compose) · [User guide](USER-GUIDE.md) · [Platform status](#platform-status) · [Without Compose](#run-without-compose) · [Variables](#configuration-reference) · [Troubleshooting](#troubleshooting) · [FAQ](FAQ.md)
 
 Prefer a verified published image from GitHub Releases; building from source is optional. Choose one installation method. Use a trusted LAN address with a stable lease. In the examples, `192.168.1.10` is the Docker host and `192.168.1.1` is the firewall. Replace both before starting. Never use your public WAN address as the Docker bind address.
 
