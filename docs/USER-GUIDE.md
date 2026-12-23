@@ -589,7 +589,11 @@ snapshot. This page is read-only and does not request event history.
 - **Live receiver:** An active listener only means the UDP socket is
   open. Confirm recent accepted syslog for every configured firewall.
   Received and matched counts differ because not every log is a
-  supported protection record.
+  supported protection record. If blocklists are counted but inbound
+  firewall drops are not, compare the [logged WAN interface](INSTALL.md#wan-interface-mismatch)
+  with the configured one (for example, `ppp0` instead of `red0`).
+  IPS counts require new supported Reporter alerts; ThreatMap does not
+  import existing IPFire IPS logs.
 - **Receiver diagnostics:** Live session UDP datagrams, accepted syslog,
   unconfigured-sender acceptances, combined-only counts, strict-mode unknown-sender and oversized rejections, latest observation times and transport addresses. These are read-only,
   in-memory Admin diagnostics. No rejected message enters parsing,

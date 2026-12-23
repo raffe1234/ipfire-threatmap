@@ -141,8 +141,12 @@ this method or the Compose installation below, not both.
 2. In IPFire, open **Logs → Log Settings**, enable remote logging and set
    the syslog server to your Docker host's LAN address (UDP 514). Save
    the settings and enable logging for the firewall drops you want to see.
-   Nothing needs to be installed on IPFire itself. If you already use a
-   syslog server, see [forwarding](#optional-syslog-forwarding) first.
+   Nothing needs to be installed on IPFire itself. Check the **Iface**
+   column in **Logs → Firewall Logs** for recent inbound Internet drops.
+   ThreatMap defaults to `red0`; if your WAN interface is instead `ppp0`
+   (for example with PPPoE), add `-e WAN_INTERFACE=ppp0` to the Docker run
+   command below, before the image name. See [WAN interface troubleshooting](docs/INSTALL.md#wan-interface-mismatch).
+   If you already use a syslog server, see [forwarding](#optional-syslog-forwarding) first.
 
 3. Pull the published image (Linux AMD64 or ARM64). Wait for the pull to
    succeed before continuing. Use `sudo` for Docker commands if required.
@@ -197,8 +201,9 @@ If you use Docker Desktop on Windows, start it with Linux containers and
 open PowerShell. The Linux examples above use a backslash for line
 continuation, which PowerShell does not support. Use one continuous
 command line instead. See [Windows setup](docs/INSTALL.md#windows-powershell)
-for details. This is a starting point for Live on Windows; the actual UDP
-sender path must be tested on your network.
+for details. Live syslog reception without a configured sender IP has
+been tested on Windows 11 / Docker Desktop with version 1.17.2.
+Test the actual UDP sender path on your own network.
 
 Complete [IPFire remote logging setup](#quick-start-docker-run-with-real-data).
 Pull the published image and wait for the pull to succeed:
@@ -265,7 +270,19 @@ syslog** and GeoIP signature verification. A reachable web page does
 not prove that UDP arrives or that Docker Desktop preserves the sender
 address. See [receiver troubleshooting](docs/INSTALL.md#receiver-diagnostics).
 
-Use only a trusted LAN. Docker Desktop may rewrite the sender address; default any-sender reception handles this without changes to Windows firewall rules. For strict reception, set `SYSLOG_ACCEPT_ANY_SENDER=false` and specify the actual transport sender. HTTP is unencrypted, and Docker administrators can inspect container environment variables. See
+If received syslog and blocklist counts increase but Firewall remains
+at zero, check the **Iface** column in IPFire's Firewall Logs. For a WAN
+interface named `ppp0` instead of the default `red0`, add
+`-e WAN_INTERFACE=ppp0` before the image name in Option A, or
+`WAN_INTERFACE=ppp0` in the private `.env` in Option B.
+See [WAN interface troubleshooting](docs/INSTALL.md#wan-interface-mismatch).
+
+Use only a trusted LAN. Docker Desktop may rewrite the sender address;
+default any-sender reception handles the rewritten address once UDP reaches
+the application. No Windows firewall changes were needed in the verified test.
+For strict reception, set `SYSLOG_ACCEPT_ANY_SENDER=false` and specify the
+actual transport sender. HTTP is unencrypted, and Docker administrators
+can inspect container environment variables. See
 [access options](docs/INSTALL.md#access) for password files and restrictions.
 
 For an existing container, preserve the current options and volumes and
@@ -338,7 +355,9 @@ For a published-image installation, explicitly select the version in the same pr
 THREATMAP_IMAGE=ghcr.io/raffe1234/ipfire-threatmap:1.17.2
 ```
 
-For multiple firewalls, use [numbered firewall configuration](docs/INSTALL.md#multiple-ipfire-firewalls-optional). Optionally set `ADMIN_PASSWORD` before starting. **Without a password, everyone who can reach the app can use Settings and control Demo.** Viewer access is always anonymous. HTTP is unencrypted. See [access and storage options](docs/INSTALL.md#configuration-reference).
+If IPFire logs inbound Internet drops on a WAN interface other than
+`red0`, set `WAN_INTERFACE` in `.env` to its actual name (for example,
+`WAN_INTERFACE=ppp0`). For multiple firewalls, use [numbered firewall configuration](docs/INSTALL.md#multiple-ipfire-firewalls-optional). Optionally set `ADMIN_PASSWORD` before starting. **Without a password, everyone who can reach the app can use Settings and control Demo.** Viewer access is always anonymous. HTTP is unencrypted. See [access and storage options](docs/INSTALL.md#configuration-reference).
 
 ### 3. Check and start
 
@@ -489,6 +508,12 @@ For audit-critical logging, prefer **IPFire → existing log server → ThreatMa
 ## IPS / Suricata
 
 IPFire Core Update 206 with Suricata 8.0.8 has been verified to export compact `local5.warning` Reporter alerts through the existing remote UDP syslog route. Enable IPS on the desired zones and save the IPS settings in the IPFire web interface; the installed configuration generator enables Reporter syslog unconditionally. RED is not required by that generator. If IPS alerts stop after an update, check for fresh alerts in IPS Logs and save the IPS settings again if appropriate. This was verified on one installation; other versions and GREEN-only export after saving have not been independently tested. Do not edit the autogenerated Reporter configuration or enable RED solely for ThreatMap. No firewall agent or additional port is required.
+
+ThreatMap receives new alert messages only; it does not import historical
+IPS logs from IPFire. If the IPS count is zero, wait for a fresh alert
+after starting the receiver and compare the two views. A WAN interface
+mismatch does not prevent a supported IPS Reporter alert from being counted.
+See [IPS troubleshooting](docs/INSTALL.md#ips-alerts-not-counted).
 
 ThreatMap counts received IPS alerts separately from firewall drops. `[Drop]` represents blocked alert action; an absent marker is unknown, not necessarily allowed. The compact transport does not provide original event time, interface, reliable direction or independent packet verdict. IPS uses receipt time. Optional protected-network configuration enables boundary-relative direction classification and local GeoIP for external peers. Classified inbound and outbound IPS alerts with a known map country animate in their respective symbolic directions, separately from firewall drops. The recent list shows full signatures; details include addresses and supported protocol fields. Optional history stores both endpoint IPs, signatures and available direction/peer/location metadata locally (trusted LAN only). See [IPS history limits and rollback](docs/HISTORY.md#ips-alerts-011).
 

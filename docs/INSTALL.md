@@ -17,7 +17,8 @@ announces it as available, or build from source.
 | QNAP TS-653A, linux/amd64 | Repeated practical Docker runs using Qnet, real IPFire syslog, signed GeoIP and persistent history. |
 | Native linux/arm64 | Native CI builds, application tests and verified multi-platform releases. No independent physical ARM device installation verified yet. |
 | Ubuntu, other Linux distributions, other NAS hosts | Installation starting points; not independently validated on each platform. |
-| Windows 11 / WSL 2, macOS | Windows 11 / Docker Desktop installation and UDP reception verified on 1.17.0; the original address was rewritten. macOS remains a starting point. |
+| Windows 11 / Docker Desktop (Linux containers) | Address rewriting observed with 1.17.0. Direct PowerShell installation of 1.17.2 with default any-sender reception verified using real IPFire syslog relayed from QNAP, without a configured sender IP or Windows firewall changes. |
+| macOS | Installation starting point; not independently validated. |
 | linux/arm/v7, 32-bit or other CPU targets | No supported build target or test coverage established. |
 
 A recent successful run of native CI does not establish compatibility with a
@@ -28,7 +29,7 @@ sender path and saved-volume permissions before relying on Live data.
 
 A terminal runs commands. Git downloads the configuration and source. Docker runs a published image as a container, or builds an image from source. Compose reads `compose.yaml` and your private `.env` to configure the container. Named volumes keep data across container replacements.
 
-For separate firewall views, prefer a network that preserves UDP sender addresses. Any-sender reception is the default for trusted LANs. The project has been exercised on an amd64 QNAP with Qnet and built on Debian. The other platform instructions are starting points. Test reception on your particular network before relying on Live.
+For separate firewall views, prefer a network that preserves UDP sender addresses. Any-sender reception is the default for trusted LANs. The project has been exercised on an amd64 QNAP with Qnet, built on Debian, and tested on Windows 11 with Docker Desktop. See the platform table above for coverage. Test reception on your particular network before relying on Live.
 
 ### Debian 13
 
@@ -78,7 +79,18 @@ and Docker Desktop networking may affect UDP port forwarding and sender
 addresses; confirm actual accepted syslog before relying on Live data.
 See [Receiver diagnostics](#receiver-diagnostics) to check packet delivery
 and sender preservation inside the application without a packet capture.
-Default any-sender reception handles rewritten transport addresses. Windows 11 / Docker Desktop was tested with 1.17.0 and an actual LAN UDP sender; the original sender address was rewritten. No Windows firewall changes were needed in that test.
+Default any-sender reception handles rewritten transport addresses once
+UDP reaches the application. Windows 11 / Docker Desktop rewrote the sender
+address in a 1.17.0 test. Version 1.17.2 was then installed using the direct,
+file-free PowerShell example with real IPFire logs relayed from QNAP; no
+configured sender IP or Windows firewall changes were needed. A different
+installation or network may still require host-side troubleshooting.
+
+If `docker version` shows only the client, start Docker Desktop and confirm
+that its Linux engine responds before creating the container. If reception
+works but ordinary firewall drops do not appear, check the
+[WAN interface setting](#wan-interface-mismatch); reinstalling Docker
+Desktop is not necessary to change that setting.
 
 ### macOS
 
@@ -362,6 +374,8 @@ A restart alone retains old environment values. For direct Docker, record the ol
 | Connection refused | Check logs and allow time for startup. Run `curl -fsS http://192.168.1.10:8098/healthz` with the correct host and scheme. Expect `ok`. |
 | HTTP 401 or 403 | Sign in for protected Settings. Check peer CIDR, Host including port and proxy origin for denials. |
 | UDP active but no messages | Check **Settings → System Status → Receiver diagnostics**. See [diagnostic interpretation](#receiver-diagnostics) before changing any configuration. |
+| Received syslog or blocklists increase, but Firewall is zero | Compare the logged ingress interface with the configured WAN interface. See [WAN interface mismatch](#wan-interface-mismatch). |
+| IPS logs in IPFire but no IPS alerts in ThreatMap | Compare fresh alerts after receiver startup. See [IPS alerts not counted](#ips-alerts-not-counted). |
 | Messages arrive but map is blank | Select a destination, verify GeoIP, check the WAN interface and confirm matching drop logs. Some events have no geographic peer. |
 | Demo is quiet | In Settings → General select Demo, then **Resume demo**. Opening a wallboard leaves the generator paused. |
 | Missing history | Confirm the correct source, period, volume and history switch. Inspect **Data & Storage** before changing permissions or restoring files. |
@@ -379,7 +393,7 @@ snapshot distinguishes transport rejection from absence of UDP reads.
 | Unknown sender counter increases | In strict mode, datagrams reach ThreatMap, but their UDP sender address does not match a configured firewall/relay. Compare the latest unknown sender IP and rejection time with the expected traffic. Docker Desktop or a relay may change that address. |
 | Accepted · unconfigured sender increases | Any-sender mode accepts the datagrams; the transport address does not identify a configured sender. With multiple slots the combined-only counter increases. |
 | Oversized rejection counter increases | A datagram exceeded the 8192-byte receiver limit. The limit still applies before sender filtering or parsing; the message is not truncated and accepted. |
-| Accepted syslog increases, but matched firewall drops do not | Transport works. Check the IPFire log format, WAN interface, protection family and rules. Not every accepted syslog message is a firewall drop. |
+| Accepted syslog increases, but matched firewall drops do not | Transport works. Check the IPFire log format, [WAN interface](#wan-interface-mismatch), protection family and rules. Not every accepted syslog message is a firewall drop. |
 
 These are in-memory session counters, reset on restart. They count
 datagrams handled by the UDP receive path; packets dropped upstream or
@@ -400,3 +414,50 @@ The information is available in Admin Settings only (if no Admin
 password is configured, Settings is open). For support, share the
 receiver diagnostic rows after redacting sensitive addresses if needed,
 not full environment dumps or private logs.
+
+### WAN interface mismatch
+
+Ordinary Firewall events are matched against the configured inbound WAN
+interface, which defaults to `red0`. IPFire installations using PPPoE may
+instead log incoming Internet drops on `ppp0`. Blocklist events can still
+be counted when the interface is wrong, but their direction may be unknown
+and map paths may be missing.
+
+1. In IPFire, open **Logs → Firewall Logs** and inspect the **Iface**
+   column for recent inbound Internet drops (for example, `DROP_INPUT`
+   or `DROP_HOSTILE`). Use the actual external ingress interface, not
+   simply the interface appearing most often in all logs.
+2. In ThreatMap, check **Settings → System Status → Protected networks**
+   for the configured WAN interface.
+3. If the two differ, keep your current Docker options and volumes and
+   change only the interface setting. For example, if it is `ppp0`:
+   - Direct Docker (Linux or PowerShell): add `-e WAN_INTERFACE=ppp0` before
+     the image name. Keep the whole PowerShell run command on one line.
+   - Docker with `--env-file .env` or Compose: set `WAN_INTERFACE=ppp0`
+     in the private `.env`.
+   - Numbered firewall slots: set the corresponding
+     `FIREWALL_n_WAN_INTERFACE` instead of the single-firewall setting.
+4. [Apply changes](#apply-changes) by recreating the container; a simple
+   restart will not apply changed environment settings. Wait for fresh
+   inbound drop messages.
+
+A user confirmed ordinary firewall drops appeared after changing the
+interface from `red0` to `ppp0` on 1.17.2. Match your own logged interface;
+do not change IPFire's network configuration or firewall policies for ThreatMap.
+
+### IPS alerts not counted
+
+The receiver does not retrieve existing IPFire logs. Check for an alert
+generated **after** ThreatMap started and compare it with the IPS count
+in the Live view. Select the correct source and observation period. An
+enabled IPS or historical entries in IPFire's IPS Log Viewer do not prove
+a new Reporter message has been received.
+
+If fresh alerts remain missing, check the installed IPFire Core Update
+and the [IPS / Suricata setup notes](../README.md#ips--suricata). Supported
+Reporter messages are counted independently of the configured WAN interface.
+Protected WAN addresses and networks are optional for direction
+classification; they are not required to count supported IPS alerts.
+Remote export of the expected compact Reporter format was independently
+verified on Core Update 206, not every Core Update. Do not enable extra
+IPS zones or generate test attacks just to populate the display.

@@ -1,5 +1,11 @@
 # Changelog
 
+## Patch 021b-docs — Installation and troubleshooting documentation (main only)
+
+- Record practical Windows 11 / Docker Desktop reception of real IPFire syslog in 1.17.2 with default any-sender mode.
+- Explain how to diagnose and configure a WAN interface mismatch (`ppp0` versus `red0`) and how to check for newly received IPS Reporter alerts rather than historical IPFire log entries.
+- Documentation only; the published 1.17.2 image and tag are unchanged.
+
 ## Patch 021b-fix1 — Release visibility retry (1.17.2)
 
 - Recover from the incomplete 1.17.1 source-only publication with a new version, retaining the existing release/tag and verified 1.17.0 image. Give newly published anonymous release metadata a bounded longer HTTP 404 retry window and request cache revalidation. Keep exact source, digest and anonymous image verification mandatory; no remote writes are retried. ThreatMap receiver functionality is unchanged.

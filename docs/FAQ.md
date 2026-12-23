@@ -45,6 +45,23 @@ from an unconfigured transport address; Docker Desktop or another
 relay may have changed the sender IP. If the total stays zero, check
 the forwarding path to the container. Default any-sender mode handles Docker Desktop source rewriting without changing host firewall rules. Strict mode is available where needed. A shared transport address cannot distinguish multiple firewalls. See [receiver diagnostics](INSTALL.md#receiver-diagnostics).
 
+## Why do I see blocklist events but no ordinary firewall drops?
+
+Check the **Iface** column of recent inbound Internet drops in IPFire
+against the configured WAN interface in ThreatMap's System Status.
+The default is `red0`; a PPPoE installation may use `ppp0`. If so,
+set `WAN_INTERFACE=ppp0` and recreate the container with its existing
+options and volumes. With numbered firewalls, use the relevant
+`FIREWALL_n_WAN_INTERFACE` setting. See [WAN interface troubleshooting](INSTALL.md#wan-interface-mismatch).
+Blocklist counts can increase even if the configured interface is wrong.
+
+## Why are existing IPS alerts not shown in ThreatMap?
+
+ThreatMap receives new syslog messages; it does not import old IPFire
+logs. Wait for a fresh IPS alert after startup and check whether it is
+counted in Live. A WAN interface mismatch does not prevent supported IPS
+Reporter alerts from being counted. See [IPS troubleshooting](INSTALL.md#ips-alerts-not-counted).
+
 ## What do the arcs and origin countries mean?
 
 GeoIP estimates the network's geographic association using a local signed
