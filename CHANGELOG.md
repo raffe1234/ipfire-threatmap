@@ -1,5 +1,9 @@
 # Changelog
 
+## Patch 021b-fix1 — Release visibility retry (1.17.2)
+
+- Recover from the incomplete 1.17.1 source-only publication with a new version, retaining the existing release/tag and verified 1.17.0 image. Give newly published anonymous release metadata a bounded longer HTTP 404 retry window and request cache revalidation. Keep exact source, digest and anonymous image verification mandatory; no remote writes are retried. ThreatMap receiver functionality is unchanged.
+
 ## Patch 021b — Flexible Syslog Receiver (1.17.1)
 
 - Accept any reachable syslog sender by default on trusted LANs, including Docker Desktop transports that rewrite source addresses. Make the single-firewall sender IP optional; explicit strict mode retains configured-sender filtering.

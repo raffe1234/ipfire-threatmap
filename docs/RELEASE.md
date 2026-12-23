@@ -44,7 +44,7 @@ different. Build/test/integrity errors, inability to collect exact runtime
 source and failed transfer/verification also stop it. A green run is not
 a security certification; keep installations updated and on trusted networks.
 
-The prebuilt Compose overlay is pinned to 1.17.1 in this source revision.
+The prebuilt Compose overlay is pinned to 1.17.2 in this source revision.
 For installation use the selected public release and explicitly set
 `THREATMAP_IMAGE` (prefer the `immutable_image` reference in its release.json).
 A tag event is the maintainer’s publication request; there is no separate
@@ -63,7 +63,7 @@ local transfer, not the live public-write permission or publication API.
 ## Failure and retry
 
 Transient private carrier uploads (including GHCR unknown-blob errors) and
-verification reads have bounded retries. Do not force-push release tags or
+verification reads have bounded retries. Newly published anonymous release metadata has a separate HTTP 404 visibility window (seven attempts, 170 seconds of total backoff) and requests cache revalidation. Other read failures keep the existing short retry budget. Do not force-push release tags or
 change existing package versions.
 If the workflow fails before a release or image is created, correct the cause
 and rerun **all jobs**, or choose a new version if retained artifacts from

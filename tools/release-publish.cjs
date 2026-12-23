@@ -145,29 +145,37 @@ function readFailureKind(error) {
     const code = error?.cause?.code || error?.code;
     return name + (typeof code === 'string' && /^(?:UND_ERR_[A-Z_]+|ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|EPIPE)$/.test(code) ? ' (' + code + ')' : '');
 }
-async function retryRead(label, read, wait = ms => new Promise(resolve => setTimeout(resolve, ms))) {
+// Newly published source metadata can remain temporarily invisible to
+// anonymous readers. Allow up to 170 seconds of backoff on HTTP 404 only.
+// Ordinary read failures keep the short four-attempt budget.
+const visibilityDelays = [5000, 10000, 20000, 30000, 45000, 60000];
+async function retryRead(label, read, wait = ms => new Promise(resolve => setTimeout(resolve, ms)), retryVisibility = false) {
     for (let attempt = 1; ; attempt++) {
         try { return await read(); }
         catch (error) {
             if (!(error instanceof TemporaryReadError) && !['TypeError', 'TimeoutError', 'AbortError'].includes(error?.name)) throw error;
-            if (attempt === 4) {
-                console.error(label + ': failed after 4 attempts (' + readFailureKind(error) + ')');
+            const delayedVisibility = retryVisibility && error instanceof TemporaryReadError && error.status === 404;
+            const delays = delayedVisibility ? visibilityDelays : [2000, 4000, 8000];
+            if (attempt > delays.length) {
+                console.error(label + ': failed after ' + attempt + ' attempts (' + readFailureKind(error) + ')');
                 throw error;
             }
             console.error(label + ': attempt ' + attempt + ' failed (' + readFailureKind(error) + '); retrying read');
-            await wait(1000 * 2 ** attempt);
+            await wait(delays[attempt - 1]);
         }
     }
 }
 async function api(url, token, request = fetch, retry = retryRead, retryMissing = false) {
     // All callers supply fixed GitHub API paths. Log no URL or credentials.
-    return retry('GitHub metadata read', async () => {
-        const r = await request(url, { headers: apiHeaders(token), redirect: 'error', signal: AbortSignal.timeout(60000) });
+    return retry(retryMissing ? 'Public release metadata read' : 'GitHub metadata read', async () => {
+        const headers = apiHeaders(token);
+        if (retryMissing) headers['Cache-Control'] = 'no-cache';
+        const r = await request(url, { headers, redirect: 'error', signal: AbortSignal.timeout(60000) });
         await retryableStatus(r, retryMissing);
         assert.equal(r.status, 200, 'GitHub metadata request failed: ' + r.status);
         assert(!r.headers.get('link')?.includes('rel="next"'), 'Unexpected additional metadata pages');
         return r.json();
-    });
+    }, undefined, retryMissing);
 }
 
 async function checkPackage(release, id, mode, bootstrap, token, request = fetch) {

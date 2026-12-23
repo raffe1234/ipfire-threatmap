@@ -271,7 +271,8 @@ test('public source retries interrupted streams and temporary HTTP failures from
             return Response.json({ ref: 'refs/tags/v1.0.0', object: { type: 'commit', sha: release.record.revision } });
         }
         if (url.includes('/releases/tags/')) {
-            if (++metadataReads === 1) return new Response(null, { status: 404 });
+            assert.equal(options.headers['Cache-Control'], 'no-cache');
+            if (++metadataReads <= 4) return new Response(null, { status: 404 });
             return Response.json({ tag_name: 'v1.0.0', draft: false, prerelease: false, assets });
         }
         if (url.startsWith(prefix)) {
@@ -295,12 +296,12 @@ test('public source retries interrupted streams and temporary HTTP failures from
         const data = asset.bytes || fs.readFileSync(path.join(f.dir, 'source-delivery.tar.gz'));
         return new Response(data);
     };
-    await checkSource(release, request, (label, action) => retryRead(label, action, async ms => { waits.push(ms); }));
-    assert.equal(metadataReads, 2);
+    await checkSource(release, request, (label, action, _wait, visible) => retryRead(label, action, async ms => { waits.push(ms); }, visible));
+    assert.equal(metadataReads, 5);
     assert.equal(starts.get(source.name), 3);
     assert.equal(downloads.get(source.name), 3);
     for (const asset of release.assets.slice(1)) assert.equal(starts.get(asset.name), 1);
-    assert.deepEqual(waits, [2000, 2000, 4000]);
+    assert.deepEqual(waits, [5000, 10000, 20000, 30000, 2000, 4000]);
 });
 
 test('registry readback is read-only and refuses a populated destination; auth file is temporary', async t => {

@@ -10,7 +10,7 @@ const { spawnSync } = require('node:child_process');
 const { stableVersion, reportRows, checkPublicPackage, requireUnusedImage, requireUnused, transfer, restore } =
     require('../tools/automated-publish.cjs');
 
-const { retryRead, readFailureKind } = require('../tools/release-publish.cjs');
+const { retryRead, retryableStatus, readFailureKind } = require('../tools/release-publish.cjs');
 const immediateRetry = (label, read) => retryRead(label, read, async () => {});
 
 const release = { record: { version: '1.0.1', git_tag: 'v1.0.1' },
@@ -173,4 +173,29 @@ test('GHCR retries transient read errors, still requires a genuine unused-tag re
     }, immediateRetry);
     assert.equal(tokens, 2);
     assert.equal(manifests, 2);
+});
+
+
+test('public release visibility retries missing metadata for a bounded longer window only', async () => {
+    let calls = 0;
+    const waits = [];
+    await assert.rejects(retryRead('public metadata', async () => {
+        calls++;
+        await retryableStatus(new Response(null, { status: 404 }), true);
+    }, async ms => { waits.push(ms); }, true), /Temporary HTTP 404/);
+    assert.equal(calls, 7);
+    assert.deepEqual(waits, [5000, 10000, 20000, 30000, 45000, 60000]);
+    calls = 0; waits.length = 0;
+    await assert.rejects(retryRead('public metadata unavailable', async () => {
+        calls++;
+        await retryableStatus(new Response(null, { status: 503 }), true);
+    }, async ms => { waits.push(ms); }, true), /Temporary HTTP 503/);
+    assert.equal(calls, 4);
+    assert.deepEqual(waits, [2000, 4000, 8000]);
+    calls = 0;
+    await assert.rejects(retryRead('public metadata mismatch', async () => {
+        calls++;
+        assert.fail('Wrong revision');
+    }, async () => assert.fail('Must not retry'), true), /Wrong revision/);
+    assert.equal(calls, 1);
 });
