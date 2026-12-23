@@ -5,7 +5,7 @@
   // Small, discrete offsets in CSS pixels. Never transform the map or canvas.
   const offsets=[[0,0],[3,0],[3,3],[0,3],[-3,3],[-3,0],[-3,-3],[0,-3],[3,-3]];
   const idleGuard=10000;
-  function startScreenProtection(win,doc,prefs){
+  function startScreenProtection(win,doc,prefs,rotation){
     const shiftInterval=Number(prefs.read('general','pixelShift','0'))*60000;
     const dimInterval=Number(prefs.read('general','idleDimming','0'))*60000;
     if(!shiftInterval&&!dimInterval)return;
@@ -16,6 +16,14 @@
     const now=()=>win.performance.now();
     const held=new Set();
     let timer=null,active=false,pageAway=false,lastActivity=0,nextShift=0,index=0,target=null,overlay=null;
+    let carry=rotation?.protectionHandoff;
+    if(rotation){
+      rotation.captureProtection=()=>({idle:Math.max(0,now()-lastActivity),shiftInterval,shiftDelay:Math.max(0,nextShift-now()),index});
+      rotation.protectionHandoff=null;
+    }
+    function dimmed(value){
+      if(rotation){rotation.isDimmed=value;rotation.onProtectionChange?.(value);}
+    }
     const canShift=()=>shiftInterval>0&&!motion.matches;
     const surface=()=>map&&doc.fullscreenElement===map?map:doc.body;
     function clearShift(){
@@ -42,10 +50,10 @@
         overlay.style.setProperty('--screen-dim-strength',String(strength/100));
         if(blackout)overlay.setAttribute('data-screen-blackout','');
       }
-      surface().append(overlay);
+      surface().append(overlay);dimmed(true);
     }
     function brighten(){
-      if(overlay){overlay.remove();overlay=null;}
+      if(overlay){overlay.remove();overlay=null;dimmed(false);}
     }
     function clearTimer(){if(timer!==null){win.clearTimeout(timer);timer=null;}}
     function schedule(){
@@ -147,7 +155,18 @@
     function resume(){
       if(active||pageAway||doc.hidden)return;
       active=true;lastActivity=now();nextShift=lastActivity+shiftInterval;index=0;
-      renderShift();schedule();
+      // Preserve idle time and the shift phase across automatic display
+      // changes only. A manual open/reload retains ordinary reset semantics.
+      if(carry){
+        if(Number.isFinite(carry.idle)&&carry.idle>=0)lastActivity-=Math.min(carry.idle,3600000);
+        if(carry.shiftInterval===shiftInterval&&Number.isInteger(carry.index)&&carry.index>=0&&carry.index<offsets.length&&Number.isFinite(carry.shiftDelay)&&carry.shiftDelay>=0){
+          index=carry.index;nextShift=now()+Math.min(carry.shiftDelay,shiftInterval);
+        }
+        carry=null;
+      }
+      renderShift();
+      if(dimInterval&&now()-lastActivity>=dimInterval)dim();
+      schedule();
     }
     function motionChanged(){
       index=0;nextShift=now()+shiftInterval;
@@ -175,5 +194,6 @@
     resume();
   }
   if(typeof module!=='undefined'&&module.exports){module.exports={startScreenProtection};return;}
-  startScreenProtection(window,document,window.threatMapPreferences());
+  startScreenProtection(window,document,window.threatMapPreferences(),window.threatMapRotationState);
+  window.threatMapStartRotation?.();
 })();

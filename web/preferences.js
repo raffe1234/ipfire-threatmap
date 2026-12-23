@@ -4,6 +4,60 @@
   'use strict';
   const themes=['dark','light','system'], rows=['1','3','5','10','25','50','100'], periods=['1h','24h','7d','30d'], statisticsIntervals=['15','30','60','300','900','2700','7200','21600','43200','86400'];
   const skinChoices=[['none','None (default)'],['aurora','Aurora'],['winter','Winter'],['christmas','Christmas']], skinIntensities=['20','40','60','80','100'], skinStyles=[['subtle','Subtle (default)'],['medium','Medium'],['extreme','Extreme']];
+  const feelChoices=[['command-center','Command Center (default)'],['security-operations','Security Operations'],['sentinel','Sentinel / Futuristic'],['tactical','Threat Operations / Tactical']];
+  const rotationMinutes=[1,2,5,10,15,20,30,60];
+  const profileID=id=>typeof id==='string'&&id.length<=40&&id===id.trim()&&/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id);
+  const feelID=id=>feelChoices.some(([value])=>id===value);
+  const rotationKey=scope=>{
+    if(!['room-live','room-demo'].includes(scope))throw Error('Invalid rotation scope');
+    return 'ipfire-threatmap.v1.'+scope+'.rotation';
+  };
+  function rotationConfig(value){
+    const config={mode:'off',feel:[],profiles:[]};
+    if(!value||!['off','feel','profiles'].includes(value.mode))return config;
+    config.mode=value.mode;
+    for(const mode of ['feel','profiles']){
+      const rows=value[mode],seen=new Set(),valid=mode==='feel'?feelID:profileID;
+      if(!Array.isArray(rows)||rows.length>32)continue;
+      for(const row of rows){
+        if(!row||!valid(row.id)||seen.has(row.id)||!rotationMinutes.includes(row.minutes))continue;
+        seen.add(row.id);config[mode].push({id:row.id,minutes:row.minutes});
+      }
+    }
+    return config;
+  }
+  function rotationURL(source,config,after){
+    const q=new URLSearchParams({view:'situationroom',source});
+    const rows=config[config.mode];
+    if(!rows||rows.length<2)return '/?'+q;
+    const index=(rows.findIndex(row=>row.id===after)+1)%rows.length;
+    if(config.mode==='feel')q.set('rotation-feel',rows[index].id);
+    else q.set('rotation-profiles',[...rows.slice(index),...rows.slice(0,index)].map(row=>row.id).join(','));
+    return '/?'+q;
+  }
+  function rotationStep(config,dataset,query){
+    const rows=config[config.mode];
+    const state={config,entry:null,profile:false,pending:false,message:''};
+    if(dataset.view!=='situationroom'||(dataset.displayProfile&&!dataset.rotationResult))return state;
+    if(config.mode==='off')return state;
+    if(rows.length<2){state.message='Display rotation needs at least two selected entries. Showing the saved Feel.';return state;}
+    if(config.mode==='feel'){
+      state.entry=rows.find(row=>row.id===query.get('rotation-feel'))||rows[0];
+      return state;
+    }
+    // A profile response belongs to this playlist only if its requested order
+    // is a cyclic permutation of the browser's current selection.
+    const requested=query.get('rotation-profiles')?.split(',')||[];
+    const first=rows.findIndex(row=>row.id===requested[0]);
+    const same=first>=0&&requested.length===rows.length&&requested.every((id,i)=>id===rows[(first+i)%rows.length].id);
+    if(same&&dataset.rotationResult){
+      state.entry=rows.find(row=>row.id===dataset.displayProfile)||null;
+      if(dataset.rotationResult==='ready'&&state.entry){state.profile=true;return state;}
+      state.entry=null;state.message='Display Profiles rotation needs at least two available profiles. Showing the saved Feel.';return state;
+    }
+    state.pending=true;
+    return state;
+  }
   const skinHasSnow=skin=>skin==='winter'||skin==='christmas';
   const validWallboardLabel=value=>typeof value==='string'&&value.length<=10&&value===value.trim()&&/^[\p{L}\p{N}][\p{L}\p{M}\p{N} ._-]*$/u.test(value);
   // Retain the 009/010 keys as the compatibility schema. New keys are versioned.
@@ -52,7 +106,7 @@
       if(field==='skinIntensity')return skinIntensities.includes(value);
       if(field==='skinMotion')return ['still','slow'].includes(value);
       if(field==='skinSnow')return value==='true'||value==='false';
-      if(field==='feel')return ['command-center','security-operations','sentinel','tactical'].includes(value);
+      if(field==='feel')return feelID(value);
       if(field==='dayNight')return ['off','line','shade'].includes(value);
       if(field==='briefingInterval')return ['0','10','20','30','60'].includes(value);
       if(field==='markerDuration')return ['15','30','60','300','900','1800','3600'].includes(value);
@@ -62,13 +116,21 @@
     }
     function read(source,field,fallback){const k=key(source,field);try{const v=storage.getItem(k);return valid(field,v)?v:fallback;}catch{return fallback;}}
     function write(source,field,value){const k=key(source,field);if(!valid(field,value))return false;try{storage.setItem(k,value);return true;}catch{return false;}}
-    function reset(source){if(!owns(defaults,source))throw Error('Invalid preference source');let ok=true;for(const field of Object.keys(defaults[source])){const k=key(source,field);try{storage.removeItem(k);}catch{ok=false;}}return ok;}
+    function readRotation(scope){
+      const k=rotationKey(scope);
+      try{const raw=storage.getItem(k);return rotationConfig(raw&&raw.length<=4096?JSON.parse(raw):null);}catch{return rotationConfig(null);}
+    }
+    function writeRotation(scope,config){
+      const k=rotationKey(scope);
+      try{storage.setItem(k,JSON.stringify(rotationConfig(config)));return true;}catch{return false;}
+    }
+    function reset(source){if(!owns(defaults,source))throw Error('Invalid preference source');let ok=true;for(const field of Object.keys(defaults[source])){const k=key(source,field);try{storage.removeItem(k);}catch{ok=false;}}if(source.startsWith('room-'))try{storage.removeItem(rotationKey(source));}catch{ok=false;}return ok;}
     function snapshot(source,reducedMotion=false){
       if(!['live','demo'].includes(source))throw Error('Invalid profile source');
       const scopes={general:'general',dashboard:source,situationroom:'room-'+source};
       return Object.fromEntries(Object.entries(scopes).map(([target,scope])=>[target,Object.fromEntries(Object.entries(defaults[scope]).map(([field,fallback])=>[field,read(scope,field,field==='animate'?String(!reducedMotion):fallback)]))]));
     }
-    return {read,write,reset,snapshot,validWallboardLabel,skinChoices,skinStyles,skinIntensities,skinHasSnow};
+    return {read,write,reset,snapshot,readRotation,writeRotation,feelChoices,rotationMinutes,validWallboardLabel,skinChoices,skinStyles,skinIntensities,skinHasSnow};
   }
   // The server fixes the scope for the lifetime of the document. Never
   // substitute an aggregate response if a numbered firewall is selected.
@@ -90,10 +152,26 @@
       return doc.cookie.split(';').some(c=>c.trim()===name+'='+value);
     }catch{return false;}
   }
-  if(typeof module!=='undefined'&&module.exports){module.exports={preferences,profileStorage,themes,rows,periods,statisticsIntervals,sourceScope,saveDisplaySource};return;}
+  if(typeof module!=='undefined'&&module.exports){module.exports={preferences,profileStorage,themes,rows,periods,statisticsIntervals,sourceScope,saveDisplaySource,rotationConfig,rotationStep,rotationURL};return;}
   // Theme is loaded before the body, even if storage is denied.
   let storage={getItem:k=>localStorage.getItem(k),setItem:(k,v)=>localStorage.setItem(k,v),removeItem:k=>localStorage.removeItem(k)};
-  if(document.documentElement.dataset.displayProfile){
+  const dataset=document.documentElement.dataset;
+  let rotation;
+  if(dataset.view==='situationroom'){
+    const ordinary=preferences(storage,new Set(typeof threatMapWorld==='undefined'?[]:threatMapWorld.map(c=>c[0]).filter(Boolean)));
+    const scope=sourceScope(dataset),room='room-'+scope.source;
+    rotation=rotationStep(ordinary.readRotation(room),dataset,new URLSearchParams(location.search));
+    const source=scope.source==='demo'?'demo':String(scope.firewallId);
+    rotation.url=after=>rotationURL(source,rotation.config,after);
+    // Feel rotation uses a disposable snapshot, just like a named profile.
+    if(rotation.entry&&rotation.config.mode==='feel'){
+      const snapshot=ordinary.snapshot(scope.source,window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+      snapshot.situationroom.feel=rotation.entry.id;
+      storage=profileStorage(snapshot);
+    }
+    window.threatMapRotationState=rotation;
+  }
+  if(dataset.displayProfile&&(!dataset.rotationResult||rotation?.profile)){
     let profile;
     try{profile=JSON.parse(document.documentElement.dataset.displayPreferences);}catch{}
     storage=profileStorage(profile);

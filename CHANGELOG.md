@@ -1,5 +1,10 @@
 # Changelog
 
+## Patch 020a — Display Rotation (1.14.0)
+
+- Add ordered Feel and Display Profiles rotation to Situation Room Appearance, with independently selected entries and display durations, source-local browser preferences and a static Feel fallback. Profile rotation uses each saved appearance without modifying profiles or the data source.
+- Keep ordinary profile links static. Skip unavailable rotation profiles; stop safely if fewer than two are available. Pause rotation on hidden tabs, element fullscreen and idle dimming; preserve screen protection state during automatic navigation. No extra concurrent data streams or changes to history.
+
 ## Documentation after 1.13.5 (019a-docs)
 
 - Mark Threat Operations / Tactical complete and highlight the real Demo screenshot and Watch Ring in the public overview. Clarify the ring’s data and motion semantics in the guide, FAQ and developer notes. Documentation only; the published 1.13.5 image and tag stay unchanged.

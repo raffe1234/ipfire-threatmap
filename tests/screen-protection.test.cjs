@@ -4,7 +4,7 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const {startScreenProtection}=require('../web/screen-protection.js');
 const {preferences}=require('../web/preferences.js');
 
-function fixture({shift='0',dim='0',strength,reduced=false,hidden=false}={}){
+function fixture({shift='0',dim='0',strength,reduced=false,hidden=false,rotation}={}){
   const data=new Map(),p=preferences({getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)},new Set());
   p.write('general','pixelShift',shift);p.write('general','idleDimming',dim);
   if(strength!==undefined)data.set('ipfire-threatmap.v1.dimmingStrength',strength);
@@ -38,7 +38,7 @@ function fixture({shift='0',dim='0',strength,reduced=false,hidden=false}={}){
   function fullscreen(value){doc.fullscreenElement=value?map:null;doc.fire('fullscreenchange');}
   function visibility(value){doc.hidden=value;doc.fire('visibilitychange');}
   function dimmed(el=body){return el.children.some(c=>c.className==='screen-protection-dim');}
-  startScreenProtection(win,doc,p);
+  startScreenProtection(win,doc,p,rotation);
   return {p,body,map,motion,doc,win,timers,advance,offset,fullscreen,visibility,dimmed,sets:()=>sets};
 }
 
@@ -183,4 +183,15 @@ test('document entry points load the same controller, Settings does not',()=>{
     assert.ok(html.indexOf('/assets/preferences.js')<html.indexOf('/assets/screen-protection.js'));
   }
   assert.doesNotMatch(fs.readFileSync('web/settings.html','utf8'),/src="\/assets\/screen-protection\.js"/);
+});
+
+test('automatic rotation carries idle and shift state and pauses while dimmed',()=>{
+  const flags=[],rotation={protectionHandoff:{idle:45000,shiftInterval:60000,shiftDelay:15000,index:2},onProtectionChange:v=>flags.push(v)};
+  const f=fixture({shift:'1',dim:'1',rotation});
+  assert.deepEqual(f.offset(),['3px','3px']);
+  assert.equal(rotation.protectionHandoff,null);
+  assert.equal(rotation.captureProtection().idle,45000);
+  f.advance(15000);assert.equal(f.dimmed(),true);assert.deepEqual(flags,[true]);
+  f.doc.fire('keydown');assert.equal(f.dimmed(),false);assert.deepEqual(flags,[true,false]);
+  assert.equal(rotation.captureProtection().idle,0);
 });

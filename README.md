@@ -40,7 +40,7 @@ before installing.
 
 [![Animated Sentinel Situation Room showing a satellite-style globe, simulated event paths, counters and activity charts.](docs/screenshots/sentinel-demo-preview.gif)](docs/screenshots/sentinel-demo.webp)
 
-*New in [1.13.5](https://github.com/raffe1234/ipfire-threatmap/releases/tag/v1.13.5) — Threat Operations / Tactical.* A maritime-inspired console with a five-minute activity-sector Watch Ring, a receiver coverage needle and short radar-style map echoes.
+*Introduced in [1.13.5](https://github.com/raffe1234/ipfire-threatmap/releases/tag/v1.13.5) — Threat Operations / Tactical.* A maritime-inspired console with a five-minute activity-sector Watch Ring, a receiver coverage needle and short radar-style map echoes.
 
 [![Threat Operations Tactical Situation Room showing the receiver coverage needle, dark maritime map with simulated event echoes, Watch Ring, rankings and observation telemetry.](docs/screenshots/tactical-demo.webp)](docs/screenshots/tactical-demo.webp)
 
@@ -59,6 +59,8 @@ All three examples use the Extreme style. Prefer a quieter display?
 See the [full Skin gallery and Subtle, Medium and Extreme comparison](docs/USER-GUIDE.md#skin-gallery).
 Save your favourite combination as a [Display Profile](docs/USER-GUIDE.md#display-profiles)
 and open its link directly on a TV.
+
+**Display Rotation (1.14.0):** Automatically cycle through selected Situation Room Feels or saved Display Profiles, with individual display times and a configurable order. See [the User Guide](docs/USER-GUIDE.md#display-rotation).
 
 <details>
 <summary>See Command Center, Security Operations and Dashboard</summary>
@@ -101,13 +103,13 @@ See [map and flag credits](docs/LICENSES.md#third-party-components), [Sentinel i
 
 No IPFire, Compose, GeoIP download or real traffic required. Install [Docker](docs/INSTALL.md#prepare-the-host).
 If [GitHub Releases](https://github.com/raffe1234/ipfire-threatmap/releases) lists
-the 1.13.5 container as publicly available, run:
+the 1.14.0 container as publicly available, run:
 
 ```sh
-docker pull ghcr.io/raffe1234/ipfire-threatmap:1.13.5
+docker pull ghcr.io/raffe1234/ipfire-threatmap:1.14.0
 docker run --rm --name threatmap-demo --read-only --cap-drop ALL \
   --security-opt no-new-privileges:true -e DEMO_MODE=true \
-  -p 127.0.0.1:8099:8098 ghcr.io/raffe1234/ipfire-threatmap:1.13.5
+  -p 127.0.0.1:8099:8098 ghcr.io/raffe1234/ipfire-threatmap:1.14.0
 ```
 
 Otherwise install Git and run the source-build alternative in a Linux or
@@ -145,7 +147,7 @@ this method or the Compose installation below, not both.
    succeed before continuing. Use `sudo` for Docker commands if required.
 
    ```sh
-   docker pull ghcr.io/raffe1234/ipfire-threatmap:1.13.5
+   docker pull ghcr.io/raffe1234/ipfire-threatmap:1.14.0
    ```
 
 4. Start ThreatMap. Replace all three occurrences of `192.168.1.10` with
@@ -170,7 +172,7 @@ this method or the Compose installation below, not both.
      -v threatmap-data:/data \
      -v threatmap-history:/history \
      -v threatmap-demo-history:/demo-history \
-     ghcr.io/raffe1234/ipfire-threatmap:1.13.5
+     ghcr.io/raffe1234/ipfire-threatmap:1.14.0
    ```
 
    Allow a few seconds for startup, then check:
@@ -196,7 +198,7 @@ Use the prebuilt Docker image for a normal installation (no local build).
 Choose a version with verified image availability in
 [GitHub Releases](https://github.com/raffe1234/ipfire-threatmap/releases)
 and use the Compose configuration from its Git tag. The worked example below
-uses 1.13.5; if you choose a different published version, use its tag and
+uses 1.14.0; if you choose a different published version, use its tag and
 matching image reference. If no suitable published image is available, use the
 source-build alternative.
 
@@ -225,7 +227,7 @@ For the published-image example, use the matching Git tag (Compose v2.26 or newe
 recommended):
 
 ```sh
-git clone --branch v1.13.5 --depth 1 https://github.com/raffe1234/ipfire-threatmap.git
+git clone --branch v1.14.0 --depth 1 https://github.com/raffe1234/ipfire-threatmap.git
 cd ipfire-threatmap
 ```
 
@@ -254,7 +256,7 @@ For a published-image installation, explicitly select the version in the same pr
 `.env` file:
 
 ```dotenv
-THREATMAP_IMAGE=ghcr.io/raffe1234/ipfire-threatmap:1.13.5
+THREATMAP_IMAGE=ghcr.io/raffe1234/ipfire-threatmap:1.14.0
 ```
 
 For multiple firewalls, use [numbered firewall configuration](docs/INSTALL.md#multiple-ipfire-firewalls-optional). Optionally set `ADMIN_PASSWORD` before starting. **Without a password, everyone who can reach the app can use Settings and control Demo.** Viewer access is always anonymous. HTTP is unencrypted. See [access and storage options](docs/INSTALL.md#configuration-reference).

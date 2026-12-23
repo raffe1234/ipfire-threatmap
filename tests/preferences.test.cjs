@@ -44,7 +44,7 @@ test('General explicitly explains the reload requirement for screen protection',
 test('Settings renders controls, saves per source and does not open event streams',async()=>{
  const vm=require('node:vm'),fs=require('node:fs');
  const {p}=fixture();const elements=new Map();
- function node(tag){return {tag,children:[],value:'',textContent:'',handlers:{},prepend(child){this.children.unshift(child)},append(...nodes){this.children.push(...nodes)},replaceChildren(){this.children=[]},addEventListener(name,fn){this.handlers[name]=fn}};}
+ function node(tag){return {tag,children:[],value:'',textContent:'',handlers:{},prepend(child){this.children.unshift(child)},append(...nodes){this.children.push(...nodes)},replaceChildren(){this.children=[]},setAttribute(){},addEventListener(name,fn){this.handlers[name]=fn}};}
  const el=id=>{if(!elements.has(id))elements.set(id,node());return elements.get(id);};
  const links=['general','dashboard','situation-room','storage','system','setup','about','credits'].map(key=>({
    hash:'#'+key,textContent:key,setAttribute(){this.current=true},removeAttribute(){this.current=false}
@@ -55,8 +55,9 @@ test('Settings renders controls, saves per source and does not open event stream
  const location={hash:'#system'},listeners={};
  const window={threatMapPreferences:()=>p,threatMapSaveDisplaySource:value=>{if(storageBlocked)return false;savedSource=value;return true},matchMedia:()=>({matches:false}),scrollTo(){},addEventListener(k,v){listeners[k]=v}};
  const requests=[];
- const fetch=async path=>{requests.push(path);return {ok:true,json:async()=>({version:'1.0.0-dev',patch:'012p',source_revision:'unknown',source_sha256:'b'.repeat(64),platform:'linux/amd64',http_port:8098,live:{status:{enabled:true,udp_listening:true,firewalls:[{id:1,name:'Home',received:4,matched:2},{id:3,name:'Remote',received:8,matched:6}]},receiver:{port:1514},firewalls:[{id:1,name:'Home',wan_interface:'red0',protected_networks:{wan_addresses:['8.8.8.8'],networks:['10.1.0.0/16']}},{id:3,name:'Remote',wan_interface:'ppp0',protected_networks:{wan_addresses:['1.0.0.1'],networks:['10.3.0.0/16'],candidate:{address:'1.0.0.1',consecutive:3}}}],geoip:{enabled:false},history:{enabled:false}},demo:{status:{enabled:true,paused:true},generator:{paused:true,speed:'normal'},history:{enabled:false}}})};};
+ const fetch=async path=>{requests.push(path);if(path==='/api/display-profiles')return {ok:true,json:async()=>[{id:'night'},{id:'day'}]};return {ok:true,json:async()=>({version:'1.0.0-dev',patch:'012p',source_revision:'unknown',source_sha256:'b'.repeat(64),platform:'linux/amd64',http_port:8098,live:{status:{enabled:true,udp_listening:true,firewalls:[{id:1,name:'Home',received:4,matched:2},{id:3,name:'Remote',received:8,matched:6}]},receiver:{port:1514},firewalls:[{id:1,name:'Home',wan_interface:'red0',protected_networks:{wan_addresses:['8.8.8.8'],networks:['10.1.0.0/16']}},{id:3,name:'Remote',wan_interface:'ppp0',protected_networks:{wan_addresses:['1.0.0.1'],networks:['10.3.0.0/16'],candidate:{address:'1.0.0.1',consecutive:3}}}],geoip:{enabled:false},history:{enabled:false}},demo:{status:{enabled:true,paused:true},generator:{paused:true,speed:'normal'},history:{enabled:false}}})};};
  vm.runInNewContext(fs.readFileSync('web/demo-controls.js','utf8'),{window,document,fetch,AbortController,setTimeout,clearTimeout});
+ vm.runInNewContext(fs.readFileSync('web/display-rotation.js','utf8'),{window,document,fetch,AbortController,setTimeout,clearTimeout});
  vm.runInNewContext(fs.readFileSync('web/settings.js','utf8'),{window,document,location,threatMapWorld:[['SE','Sweden'],['DE','Germany']],fetch,AbortController,setTimeout,clearTimeout,Date});
  await new Promise(resolve=>setImmediate(resolve));
  assert.deepEqual(requests,['/api/settings']);assert.match(el('status-message').textContent,/Snapshot received/);
@@ -101,7 +102,7 @@ test('Settings renders controls, saves per source and does not open event stream
  assert.deepEqual(el('room-live-preferences').children.map(group=>[group.tag,group.children[0].tag,group.children[0].textContent]),[['fieldset','legend','Appearance'],['fieldset','legend','Map & animation'],['fieldset','legend','Statistics & information']]);
  for(const source of ['room-live','room-demo']){
    const groups=el(source+'-preferences').children;
-   assert.deepEqual(groups.map(group=>group.children.slice(1).map(field=>field.children[0])),[
+   assert.deepEqual(groups.map(group=>group.children.slice(1).filter(field=>field.className!=='rotation-editor').map(field=>field.children[0])),[
      ['Feel','Skin','Skin style','Skin intensity','Skin motion','Snowfall'],
      ['Destination country','Map animations','Thermal memory duration','Origin marker fade duration','Day & Night Earth'],
      ['Activity period','Activity rate display','Intelligence briefing interval']
@@ -112,7 +113,7 @@ test('Settings renders controls, saves per source and does not open event stream
  const marker=map.children[4];assert.equal(marker.children[0],'Origin marker fade duration');assert.equal(marker.children[1].value,'15');marker.children[1].value='30';marker.children[1].handlers.change();assert.equal(p.read('room-live','markerDuration','15'),'30');assert.equal(p.read('room-demo','markerDuration','15'),'15');
  const solar=map.children[5];assert.equal(solar.children[0],'Day & Night Earth');assert.equal(solar.children[1].value,'shade');assert.equal(solar.children[1].children.length,3);solar.children[1].value='line';solar.children[1].handlers.change();assert.equal(p.read('room-live','dayNight','shade'),'line');assert.equal(p.read('room-demo','dayNight','shade'),'shade');
  const feel=appearance.children[1];assert.equal(feel.children[0],'Feel');assert.equal(feel.children[1].value,'command-center');feel.children[1].value='security-operations';feel.children[1].handlers.change();assert.equal(p.read('room-live','feel','command-center'),'security-operations');assert.equal(p.read('room-demo','feel','command-center'),'command-center');
- const skin=appearance.children[2],style=appearance.children[3],intensity=appearance.children[4],skinMotion=appearance.children[5],snow=appearance.children[6];
+ const rotationPanel=appearance.children[2];assert.equal(rotationPanel.hidden,true);const skin=appearance.children[3],style=appearance.children[4],intensity=appearance.children[5],skinMotion=appearance.children[6],snow=appearance.children[7];
  assert.equal(style.children[0],'Skin style');assert.equal(style.children[1].value,'subtle');assert.equal(style.children[1].disabled,true);
  assert.equal(skin.children[0],'Skin');assert.equal(skin.children[1].value,'none');assert.equal(intensity.children[1].disabled,true);assert.equal(skinMotion.children[1].disabled,true);assert.equal(snow.children[0],'Snowfall');assert.equal(snow.hidden,true);assert.equal(snow.children[1].disabled,true);
  skin.children[1].value='aurora';skin.children[1].handlers.change();assert.equal(style.children[1].disabled,false);style.children[1].value='extreme';style.children[1].handlers.change();assert.equal(p.read('room-live','skinStyle','subtle'),'extreme');assert.equal(p.read('room-demo','skinStyle','subtle'),'subtle');assert.equal(intensity.children[1].disabled,false);assert.equal(skinMotion.children[1].disabled,false);assert.equal(snow.hidden,true);
@@ -127,7 +128,18 @@ test('Settings renders controls, saves per source and does not open event stream
  snow.children[1].value='false';snow.children[1].handlers.change();assert.equal(p.read('room-live','skinSnow','true'),'false');assert.equal(p.read('room-demo','skinSnow','true'),'true');assert.equal(skinMotion.children[1].disabled,true);
  skin.children[1].value='aurora';skin.children[1].handlers.change();assert.equal(snow.hidden,true);assert.equal(skinMotion.children[1].disabled,false);
  skin.children[1].value='winter';skin.children[1].handlers.change();assert.equal(snow.hidden,false);assert.equal(snow.children[1].value,'false');assert.equal(skinMotion.children[1].disabled,true);
- assert.equal(el('room-live-preferences').children.length,3);assert.equal(style.children[1].value,'extreme');el('reset-room-live').handlers.click();assert.equal(style.children[1].value,'subtle');assert.equal(style.children[1].disabled,true);assert.equal(skin.children[1].value,'none');assert.equal(intensity.children[1].value,'60');assert.equal(intensity.children[1].disabled,true);assert.equal(skinMotion.children[1].value,'slow');assert.equal(snow.hidden,true);assert.equal(snow.children[1].value,'true');assert.equal(thermal.children[1].value,'300');assert.equal(marker.children[1].value,'15');assert.equal(solar.children[1].value,'shade');assert.equal(feel.children[1].value,'command-center');
+ assert.equal(el('room-live-preferences').children.length,3);
+ feel.children[1].value='rotation-feel';feel.children[1].handlers.change();
+ assert.equal(rotationPanel.hidden,false);assert.equal(p.readRotation('room-live').mode,'feel');assert.equal(p.read('room-live','feel','command-center'),'security-operations');assert.equal(skin.children[1].disabled,false);
+ feel.children[1].value='rotation-profiles';feel.children[1].handlers.change();
+ await new Promise(setImmediate);assert.equal(requests.at(-1),'/api/display-profiles');
+ assert.equal(p.readRotation('room-live').mode,'profiles');
+ assert.equal(skin.children[1].disabled,true);assert.equal(style.children[1].disabled,true);
+ assert.equal(thermal.children[1].disabled,true);assert.equal(statistics.children[1].children[1].disabled,true);
+ assert.equal(p.read('room-live','skin','none'),'winter');
+ // Return to a static Feel without disturbing the other appearance settings.
+ feel.children[1].value='security-operations';feel.children[1].handlers.change();assert.equal(rotationPanel.hidden,true);assert.equal(skin.children[1].disabled,false);assert.equal(thermal.children[1].disabled,false);
+ assert.equal(style.children[1].value,'extreme');el('reset-room-live').handlers.click();assert.equal(style.children[1].value,'subtle');assert.equal(style.children[1].disabled,true);assert.equal(skin.children[1].value,'none');assert.equal(intensity.children[1].value,'60');assert.equal(intensity.children[1].disabled,true);assert.equal(skinMotion.children[1].value,'slow');assert.equal(snow.hidden,true);assert.equal(snow.children[1].value,'true');assert.equal(thermal.children[1].value,'300');assert.equal(marker.children[1].value,'15');assert.equal(solar.children[1].value,'shade');assert.equal(feel.children[1].value,'command-center');
  const shift=el('pixel-shift'),dim=el('idle-dimming'),strength=el('dimming-strength');assert.equal(shift.value,'0');assert.equal(dim.value,'0');assert.equal(strength.value,'30');
  shift.value='5';shift.handlers.change();dim.value='15';dim.handlers.change();strength.value='100';strength.handlers.change();
  assert.equal(p.read('general','pixelShift','0'),'5');assert.equal(p.read('general','idleDimming','0'),'15');assert.equal(p.read('general','dimmingStrength','30'),'100');

@@ -80,6 +80,9 @@ var ScreenProtectionScript []byte
 //go:embed display-profiles.js
 var DisplayProfilesScript []byte
 
+//go:embed display-rotation.js
+var DisplayRotationScript []byte
+
 //go:embed settings.js
 var SettingsScript []byte
 

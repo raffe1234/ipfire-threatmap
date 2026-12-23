@@ -141,7 +141,7 @@ selection and ordinary browser preferences work as for Dashboard.
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| Feel | Command Center | Choose the wallboard layout and visual presentation. |
+| Feel | Command Center | Choose a static wallboard layout or automatic display rotation. |
 | Skin | None | Optional decorative theme, independent of Feel. |
 | Skin style | Subtle | Select how much of the wallboard is decorated. |
 | Skin intensity | 60% | Relative strength of the chosen style: 20%, 40%, 60%, 80% or 100%. |
@@ -214,6 +214,53 @@ Subtle. Protection-family colours remain data-driven. Skins are local
 artwork, not network events or live weather. Decorations are disabled
 in forced-colour mode; motion respects reduced-motion settings and
 pauses when hidden or in map-only fullscreen.
+
+### Display rotation
+
+In **Settings → Situation Room → Appearance → Feel**, choose one of the
+following instead of a fixed Feel:
+
+- **Display Feel rotation:** select at least two Feels. The same ordinary
+  settings (Skin, destination, map animation, period and other preferences)
+  apply to every step.
+- **Display Profiles rotation:** select at least two existing
+  [Display Profiles](#display-profiles). Each uses its own saved General and
+  Situation Room preferences. The overridden Situation Room fields are
+  disabled while this mode is selected, but their saved values are retained.
+  If there are not enough profiles, create them in Display Profiles and
+  return to the rotation settings. Refresh list if names have changed.
+
+Check each entry to include it; use the up and down buttons to set its
+position and choose a duration of 1, 2, 5, 10, 15, 20, 30 or 60 minutes
+(default 5). The sequence repeats after the last entry. Live and Demo
+have separate playlists; Live shares its playlist across all firewall
+slots. Rotation is off by default. Choose a fixed Feel to stop it;
+the previous playlists remain available until reset.
+
+Open or reload the ordinary Situation Room to start from the first entry.
+An explicit `settings=profile-name` link always displays that static profile,
+even when rotation is enabled in the browser. Saving a profile captures the
+underlying ordinary settings and static Feel, not the playlist itself.
+Dashboard is unaffected. Rotation never changes the selected source or
+starts the Demo generator.
+
+Each automatic change reloads the wallboard using its existing source and
+the next appearance. In-view adjustments are temporary, and map zoom and
+transient animations restart. A hidden tab, element fullscreen (including
+map-only fullscreen) or an idle-dimmed display pauses the remaining time;
+after becoming visible, leaving fullscreen or waking the display, the
+remaining time resumes without catching up on skipped steps. Browser
+window fullscreen (for example F11 or kiosk mode) is not element fullscreen.
+Screen protection idle time and pixel-shift phase are carried through automatic
+changes where applicable. If that protected state cannot be saved in the tab's
+session storage, rotation stops rather than repeatedly resetting protection.
+Protection settings may themselves differ between named profiles.
+
+If a selected profile has been deleted, the next change skips it. If fewer
+than two selected entries remain available, or profile storage is unavailable,
+the ordinary saved Feel is shown with a status message in the footer.
+Fix the playlist and reload to try again. No history or profile data is
+modified by rotation.
 
 ### Skin gallery
 
@@ -377,7 +424,7 @@ Using the example server `http://192.168.1.10:8098`:
 
 The same profile has the same appearance for any chosen data source.
 Dashboard and Situation Room have their own settings within the profile.
-Profiles do not choose a source or a view; the URL does that. They do
+Profiles do not choose a source, a view or a rotation; the URL chooses the source and view. They do
 not start Demo, change server configuration, save credentials or contain
 history. Anyone who can reach the server can open a valid profile link,
 without an Admin session. The receiving browser's ordinary preferences

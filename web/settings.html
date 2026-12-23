@@ -25,6 +25,16 @@ p,small,dt{color:var(--muted)}
 .preference-group{min-width:0;margin:1.4rem 0 0;padding:0;border:0}
 .preference-group legend{padding:0 0 .25rem;font-size:1.08rem;font-weight:650;color:var(--text)}
 .preference-group .field:last-child{border-bottom:0}
+.rotation-editor{border:1px solid var(--line);border-radius:.4rem;padding:.75rem;margin:.5rem 0;background:var(--bg)}
+.rotation-editor h3{margin:.25rem 0}
+.rotation-row{display:grid;grid-template-columns:minmax(0,1fr) 6.5rem auto;gap:.45rem;align-items:center;padding:.3rem 0}
+.rotation-row label{display:flex;align-items:center;gap:.45rem;overflow-wrap:anywhere}
+.rotation-row input{flex:none}
+.rotation-row select{min-width:0;width:100%}
+.rotation-order{display:flex;gap:.2rem}
+.rotation-order button{padding:.35rem .65rem}
+.preference-group select:disabled,.rotation-order button:disabled,.rotation-editor button:disabled{opacity:.55;cursor:default}
+@media(max-width:400px){.rotation-row{grid-template-columns:minmax(0,1fr) auto}.rotation-row label{grid-column:1/-1}}
 .field select,.field input{width:100%;min-width:0;background:var(--bg)}
 .field input{box-sizing:border-box;font:inherit;color:var(--text);border:1px solid var(--line);border-radius:.35rem;padding:.35rem .65rem}
 .settings-card button[id^="reset-"]{margin-top:1rem}
@@ -90,7 +100,7 @@ h3{font-size:1.05rem}
 <section class="settings-card" id="display-profiles"><h2>Display Profiles <a class="help-link" href="https://github.com/raffe1234/ipfire-threatmap/blob/main/docs/USER-GUIDE.md#display-profiles" target="_blank" rel="noopener noreferrer" aria-label="Display Profiles help (opens in a new tab)" title="Display Profiles help (opens in a new tab)">?</a></h2>
 <p>Save this browser’s display preferences for TVs, kiosks or other browsers. A profile captures General appearance, screen protection, and Dashboard and Situation Room settings for the source selected in General. Its appearance is then independent of the data source in the link.</p>
 <h3>Save or update a profile</h3>
-<p id="profile-save-source"></p>
+<p id="profile-save-source"></p><p>If rotation is selected, profiles capture the underlying saved Feel and ordinary settings, not the playlist.</p>
 <label class="field">Profile name <input id="profile-name" type="text" maxlength="40" value="saved" autocomplete="off" spellcheck="false" aria-describedby="profile-name-help profile-name-state"></label>
 <p id="profile-name-help">Use lowercase letters, numbers and single hyphens, for example <code>christmas-tv</code>. Up to 32 profiles can be stored.</p>
 <p id="profile-name-state"></p>
@@ -115,5 +125,5 @@ h3{font-size:1.05rem}
 </div></div>
 </main>
 <noscript><p>JavaScript is required for browser preferences and status. The information pages are available without it.</p></noscript>
-<script src="/assets/world-data.js"></script><script src="/assets/demo-controls.js"></script><script src="/assets/display-profiles.js"></script><script src="/assets/settings.js"></script>
+<script src="/assets/world-data.js"></script><script src="/assets/demo-controls.js"></script><script src="/assets/display-profiles.js"></script><script src="/assets/display-rotation.js"></script><script src="/assets/settings.js"></script>
 </body></html>

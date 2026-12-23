@@ -5,7 +5,7 @@
   const el=id=>document.getElementById(id), prefs=window.threatMapPreferences();
   const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
   const countries=threatMapWorld.filter(c=>c[0]).map(c=>[c[0],c[1]]).sort((a,b)=>a[1].localeCompare(b[1]));
-  const fields=[['destination','Destination country',[['','Choose country'],...countries],()=> ''],['animate','Map animations',[['true','On'],['false','Off']],()=>String(!motion.matches)],['rows','Recent event rows',['1','3','5','10','25','50','100'].map(v=>[v,v]),()=> '10'],['period','Default history period',[['1h','Last hour'],['24h','Last 24 hours'],['7d','Last 7 days'],['30d','Last 30 days']],()=> '24h'],['activityPeriod','Activity period',[['1h','Last hour'],['24h','Last 24 hours'],['7d','Last 7 days']],()=> '1h'],['rateUnit','Activity rate display',[['auto','Automatic'],['sec','Per second'],['min','Per minute'],['hour','Per hour'],['day','Per day']],()=> 'auto'],['thermalDuration','Thermal memory duration',[['0','Off'],['60','1 minute'],['300','5 minutes (default)'],['900','15 minutes'],['1800','30 minutes'],['3600','1 hour']],()=> '300'],['markerDuration','Origin marker fade duration',[['15','15 seconds (default)'],['30','30 seconds'],['60','1 minute'],['300','5 minutes'],['900','15 minutes'],['1800','30 minutes'],['3600','1 hour']],()=> '15'],['briefingInterval','Intelligence briefing interval',[['0','Off'],['10','10 seconds (default)'],['20','20 seconds'],['30','30 seconds'],['60','1 minute']],()=> '10'],['dayNight','Day & Night Earth',[['off','Off'],['line','Terminator only'],['shade','Subtle shading (default)']],()=> 'shade'],['feel','Feel',[['command-center','Command Center (default)'],['security-operations','Security Operations'],['sentinel','Sentinel / Futuristic'],['tactical','Threat Operations / Tactical']],()=> 'command-center'],['statisticsInterval','Period statistics refresh',[['15','15 seconds'],['30','30 seconds'],['60','1 minute'],['300','5 minutes (default)'],['900','15 minutes'],['2700','45 minutes'],['7200','2 hours'],['21600','6 hours'],['43200','12 hours'],['86400','24 hours']],()=> '300']];
+  const fields=[['destination','Destination country',[['','Choose country'],...countries],()=> ''],['animate','Map animations',[['true','On'],['false','Off']],()=>String(!motion.matches)],['rows','Recent event rows',['1','3','5','10','25','50','100'].map(v=>[v,v]),()=> '10'],['period','Default history period',[['1h','Last hour'],['24h','Last 24 hours'],['7d','Last 7 days'],['30d','Last 30 days']],()=> '24h'],['activityPeriod','Activity period',[['1h','Last hour'],['24h','Last 24 hours'],['7d','Last 7 days']],()=> '1h'],['rateUnit','Activity rate display',[['auto','Automatic'],['sec','Per second'],['min','Per minute'],['hour','Per hour'],['day','Per day']],()=> 'auto'],['thermalDuration','Thermal memory duration',[['0','Off'],['60','1 minute'],['300','5 minutes (default)'],['900','15 minutes'],['1800','30 minutes'],['3600','1 hour']],()=> '300'],['markerDuration','Origin marker fade duration',[['15','15 seconds (default)'],['30','30 seconds'],['60','1 minute'],['300','5 minutes'],['900','15 minutes'],['1800','30 minutes'],['3600','1 hour']],()=> '15'],['briefingInterval','Intelligence briefing interval',[['0','Off'],['10','10 seconds (default)'],['20','20 seconds'],['30','30 seconds'],['60','1 minute']],()=> '10'],['dayNight','Day & Night Earth',[['off','Off'],['line','Terminator only'],['shade','Subtle shading (default)']],()=> 'shade'],['feel','Feel',prefs.feelChoices,()=> 'command-center'],['statisticsInterval','Period statistics refresh',[['15','15 seconds'],['30','30 seconds'],['60','1 minute'],['300','5 minutes (default)'],['900','15 minutes'],['2700','45 minutes'],['7200','2 hours'],['21600','6 hours'],['43200','12 hours'],['86400','24 hours']],()=> '300']];
   const skinFields=[['skin','Skin',prefs.skinChoices,()=> 'none'],['skinStyle','Skin style',prefs.skinStyles,()=> 'subtle'],['skinIntensity','Skin intensity',prefs.skinIntensities.map(v=>[v,v+'%'+(v==='60'?' (default)':'')]),()=> '60'],['skinMotion','Skin motion',[['still','Static'],['slow','Slow drift (default)']],()=> 'slow'],['skinSnow','Snowfall',[['true','On (default)'],['false','Off']],()=> 'true']];
   function message(ok){el('preference-message').textContent=ok?'Browser preferences saved. Reload other open views to apply changes.':'Could not save all preferences. Browser storage may be blocked or full.';}
   function theme(){el('theme').value=prefs.read('general','theme','dark');document.documentElement.dataset.theme=el('theme').value;}
@@ -28,8 +28,10 @@
     return load;
   });
   el('reset-general').addEventListener('click',()=>{const ok=prefs.reset('general');chooseSource(sourcePicker.options[0]?.value||selectedSource,ok);theme();loadLabel();protectionControls.forEach(load=>load());});
+  const rotationEditors=new Map();
   for(const source of ['live','demo','room-live','room-demo']){
-    const controls=[],skinControls=new Map();
+    const controls=[],skinControls=new Map(),roomControls=new Map();
+    let rotationEditor;
     const room=source.startsWith('room-'), group=el(source+'-preferences');
     // Group actual controls, not just headings inserted into a flat list.
     const definitions=room?[
@@ -49,24 +51,45 @@
     }
     const syncSkin=()=>{
       if(!room)return;
-      const skin=prefs.read(source,'skin','none'),enabled=skin!=='none';
+      const profileMode=prefs.readRotation(source).mode==='profiles';
+      for(const [field,control] of roomControls)if(field!=='feel')control.disabled=profileMode;
+      const skin=prefs.read(source,'skin','none'),enabled=skin!=='none'&&!profileMode;
       const snowy=prefs.skinHasSnow(skin),snowOn=prefs.read(source,'skinSnow','true')==='true';
       skinControls.get('skinIntensity').select.disabled=!enabled;
       skinControls.get('skinStyle').select.disabled=!enabled;
       skinControls.get('skinMotion').select.disabled=!enabled||(snowy&&!snowOn);
-      const snow=skinControls.get('skinSnow');snow.wrapper.hidden=!snowy;snow.select.disabled=!snowy;
+      const snow=skinControls.get('skinSnow');snow.wrapper.hidden=!snowy;snow.select.disabled=!snowy||profileMode;
     };
     for(const [field,label,options,fallback] of applicable){
       const wrapper=document.createElement('label'), select=document.createElement('select');wrapper.className='field';wrapper.append(document.createTextNode(label));
-      for(const [value,name] of options){const option=document.createElement('option');option.value=value;option.textContent=name;select.append(option);}
+      const choices=room&&field==='feel'?[...options,['rotation-feel','Display Feel rotation'],['rotation-profiles','Display Profiles rotation']]:options;
+      for(const [value,name] of choices){const option=document.createElement('option');option.value=value;option.textContent=name;select.append(option);}
       wrapper.append(select);
       groups.get(field).append(wrapper);
       if(['skinStyle','skinIntensity','skinMotion','skinSnow'].includes(field))skinControls.set(field,{select,wrapper});
-      const load=()=>{select.value=prefs.read(source,field,fallback());};load();controls.push(load);
-      select.addEventListener('change',()=>{message(prefs.write(source,field,select.value));load();syncSkin();});
+      if(room)roomControls.set(field,select);
+      const load=()=>{
+        const mode=room&&field==='feel'?prefs.readRotation(source).mode:'off';
+        select.value=mode!=='off'?'rotation-'+mode:prefs.read(source,field,fallback());
+      };load();controls.push(load);
+      if(room&&field==='feel'){
+        const panel=document.createElement('div');panel.className='rotation-editor';groups.get(field).append(panel);
+        rotationEditor=window.threatMapRotationEditor({doc:document,prefs,scope:source,panel,onSave:ok=>{message(ok);load();syncSkin();},fetchProfiles:options=>fetch('/api/display-profiles',options)});
+        rotationEditors.set(source,rotationEditor);
+      }
+      select.addEventListener('change',()=>{
+        if(room&&field==='feel'){
+          if(select.value.startsWith('rotation-'))rotationEditor.mode(select.value.slice(9));
+          else {
+            const ok=prefs.write(source,field,select.value);
+            rotationEditor.mode('off');if(!ok)message(false);
+          }
+        }else message(prefs.write(source,field,select.value));
+        load();syncSkin();
+      });
     }
     syncSkin();
-    el('reset-'+source).addEventListener('click',()=>{message(prefs.reset(source));controls.forEach(load=>load());syncSkin();});
+    el('reset-'+source).addEventListener('click',()=>{message(prefs.reset(source));controls.forEach(load=>load());rotationEditor?.sync();syncSkin();});
   }
   function list(id,rows){const dl=el(id);dl.replaceChildren();for(const [label,value] of rows){const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;dd.textContent=value;dl.append(dt,dd);}}
   const date=v=>v?new Date(v).toLocaleString():'Not reported';
@@ -162,6 +185,7 @@
     const description=demo?'Demo display preferences.':'Live display preferences are shared by all firewalls.';
     el('dashboard-preference-scope').textContent=description;
     el('room-preference-scope').textContent=description;
+    for(const [scope,editor] of rotationEditors)editor.activate(currentPage()==='situation-room'&&scope===(demo?'room-demo':'room-live'));
     panel.hidden=!(currentPage()==='general'&&demo);
     el('snapshot').hidden=!(currentPage()==='storage'||currentPage()==='system'||!panel.hidden);
   }
@@ -204,7 +228,7 @@
   }
   el('refresh-status').addEventListener('click',refresh);
   window.addEventListener('hashchange',showPage);
-  window.addEventListener('pagehide',()=>{stopped=true;controller?.abort();generator.stop();});
+  window.addEventListener('pagehide',()=>{stopped=true;controller?.abort();generator.stop();rotationEditors.forEach(editor=>editor.stop());});
   window.addEventListener('pageshow',e=>{if(e.persisted)location.reload();});
   showPage();
 })();

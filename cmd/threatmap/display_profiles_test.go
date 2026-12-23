@@ -149,6 +149,68 @@ func TestDisplayProfilesLifecycle(t *testing.T) {
 	}
 }
 
+func TestDisplayProfileRotation(t *testing.T) {
+	profiles := newDisplayProfiles(filepath.Join(t.TempDir(), "display-profiles.json"))
+	profiles.data["night"] = displayPreferences{"situationroom": {"feel": "tactical"}}
+	profiles.data["day"] = displayPreferences{"situationroom": {"feel": "sentinel"}}
+	a, _ := testAdmin(t)
+	live := &store{firewalls: []firewallConfig{{id: 1, name: "Home"}, {id: 2, name: "Backup"}}}
+	live.initFirewallViews()
+	demo := newDemoStore()
+	demo.demo.Paused = true
+	mux := http.NewServeMux()
+	applicationRoutes(mux, live, demo, nil, nil, a, profiles)
+	for _, tc := range []struct {
+		query, source, id, result string
+	}{
+		{"rotation-profiles=missing,night,day", "2", "night", "ready"},
+		{"rotation-profiles=day,missing,night", "demo", "day", "ready"},
+		{"rotation-profiles=night,missing", "2", "", "unavailable"},
+		{"rotation-profiles=night,night,day", "2", "", "unavailable"},
+		{"rotation-profiles=../bad,night,day", "2", "", "unavailable"},
+		{"rotation-profiles=night,day&rotation-profiles=day,night", "2", "", "unavailable"},
+		{"rotation-profiles=night,day&settings=day", "2", "day", ""},
+	} {
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequest("GET", "http://example.test/?view=situationroom&source="+tc.source+"&"+tc.query, nil))
+		page := w.Body.String()
+		if w.Code != 200 || w.Header().Get("Set-Cookie") != "" {
+			t.Fatalf("rotation response %q: %d", tc.query, w.Code)
+		}
+		if tc.result != "" && !strings.Contains(page, `data-rotation-result="`+tc.result+`"`) || tc.result == "" && strings.Contains(page, "data-rotation-result=") {
+			t.Fatalf("rotation result %q", tc.query)
+		}
+		if tc.id != "" && !strings.Contains(page, `data-display-profile="`+tc.id+`"`) || tc.id == "" && strings.Contains(page, "data-display-profile=") {
+			t.Fatalf("rotation profile %q", tc.query)
+		}
+		kind, id := "live", tc.source
+		if tc.source == "demo" {
+			kind, id = "demo", "0"
+			if !strings.Contains(page, "DEMO · Simulated traffic") {
+				t.Fatal("demo marking lost")
+			}
+		}
+		if !strings.Contains(page, `data-source="`+kind+`" data-firewall-id="`+id+`"`) {
+			t.Fatal("source changed")
+		}
+	}
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, httptest.NewRequest("GET", "http://example.test/?view=dashboard&source=2&rotation-profiles=night,day", nil))
+	if strings.Contains(w.Body.String(), "data-display-profile=") || strings.Contains(w.Body.String(), "data-rotation-result=") {
+		t.Fatal("dashboard opted into rotation")
+	}
+	if !demo.snapshot().Demo.Paused {
+		t.Fatal("rotation changed Demo generator")
+	}
+	delete(profiles.data, "night")
+	if id, _ := profiles.rotationProfile("night,day"); id != "" {
+		t.Fatal("rotation continued with only one available profile")
+	}
+	if id, _ := profiles.rotationProfile(strings.Repeat("x,", 33)); id != "" {
+		t.Fatal("unbounded candidate list")
+	}
+}
+
 func TestDisplayProfileStorageFailure(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "display-profiles.json")
 	if err := os.WriteFile(path, []byte("corrupt"), 0600); err != nil {

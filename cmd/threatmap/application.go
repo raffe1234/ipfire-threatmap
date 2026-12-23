@@ -378,6 +378,15 @@ func applicationRoutes(mux *http.ServeMux, live, demo *store, liveHub, demoHub *
 			}
 			if profileID != "" {
 				page = profileMarkup(page, profileID, profile)
+			} else if q.Has("rotation-profiles") {
+				result := "unavailable"
+				if len(q["rotation-profiles"]) == 1 {
+					if id, prefs := profiles.rotationProfile(q.Get("rotation-profiles")); id != "" {
+						page = profileMarkup(page, id, prefs)
+						result = "ready"
+					}
+				}
+				page = strings.Replace(page, `<html lang="en"`, `<html lang="en" data-rotation-result="`+result+`"`, 1)
 			}
 			fmt.Fprint(w, page)
 			return
