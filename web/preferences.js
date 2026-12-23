@@ -12,11 +12,18 @@
     if(!['room-live','room-demo'].includes(scope))throw Error('Invalid rotation scope');
     return 'ipfire-threatmap.v1.'+scope+'.rotation';
   };
+  const transitions=['direct','fade','crossfade','dramatic'];
+  function rotationOptions(config,mode=config.mode){
+    const value=config[mode+'Options'];
+    return {shuffle:value?.shuffle===true,transition:transitions.includes(value?.transition)?value.transition:'direct'};
+  }
   function rotationConfig(value){
     const config={mode:'off',feel:[],profiles:[]};
     if(!value||!['off','feel','profiles'].includes(value.mode))return config;
     config.mode=value.mode;
     for(const mode of ['feel','profiles']){
+      const options=rotationOptions(value,mode);
+      if(options.shuffle||options.transition!=='direct')config[mode+'Options']=options;
       const rows=value[mode],seen=new Set(),valid=mode==='feel'?feelID:profileID;
       if(!Array.isArray(rows)||rows.length>32)continue;
       for(const row of rows){
@@ -26,33 +33,70 @@
     }
     return config;
   }
-  function rotationURL(source,config,after){
+  function sameSelection(order,ids){
+    return order.length===ids.length&&new Set(order).size===ids.length&&order.every(id=>ids.includes(id));
+  }
+  // Fisher–Yates per round. Avoid repeating the last displayed item at the
+  // next round boundary, including when a selected profile is unavailable.
+  function shuffled(ids,after,available=ids,random=Math.random){
+    const order=[...ids];
+    for(let i=order.length-1;i>0;i--){
+      const j=Math.floor(random()*(i+1));[order[i],order[j]]=[order[j],order[i]];
+    }
+    const first=order.findIndex(id=>available.includes(id));
+    if(first>=0&&order[first]===after){
+      const other=order.findIndex(id=>id!==after&&available.includes(id));
+      if(other>=0)[order[first],order[other]]=[order[other],order[first]];
+    }
+    return order;
+  }
+  function rotationURL(source,config,after,round,available,random=Math.random){
     const q=new URLSearchParams({view:'situationroom',source});
     const rows=config[config.mode];
     if(!rows||rows.length<2)return '/?'+q;
-    const index=(rows.findIndex(row=>row.id===after)+1)%rows.length;
-    if(config.mode==='feel')q.set('rotation-feel',rows[index].id);
-    else q.set('rotation-profiles',[...rows.slice(index),...rows.slice(0,index)].map(row=>row.id).join(','));
+    const ids=rows.map(row=>row.id),options=rotationOptions(config);
+    let order=ids,index;
+    if(options.shuffle){
+      order=round&&sameSelection(round,ids)?round:shuffled(ids,after,available||ids,random);
+      const eligible=available?.length>=2?available:ids;
+      index=order.findIndex((id,i)=>i>order.indexOf(after)&&eligible.includes(id));
+      if(index<0){order=shuffled(ids,after,eligible,random);index=order.findIndex(id=>eligible.includes(id));}
+      q.set('rotation-order',order.join(','));
+    }else index=(ids.indexOf(after)+1)%ids.length;
+    if(config.mode==='feel')q.set('rotation-feel',order[index]);
+    else q.set('rotation-profiles',[...order.slice(index),...order.slice(0,index)].join(','));
     return '/?'+q;
   }
-  function rotationStep(config,dataset,query){
+  function rotationStep(config,dataset,query,random=Math.random){
     const rows=config[config.mode];
     const state={config,entry:null,profile:false,pending:false,message:''};
     if(dataset.view!=='situationroom'||(dataset.displayProfile&&!dataset.rotationResult))return state;
     if(config.mode==='off')return state;
     if(rows.length<2){state.message='Display rotation needs at least two selected entries. Showing the saved Feel.';return state;}
+    const ids=rows.map(row=>row.id),options=rotationOptions(config);
+    state.transition=options.transition;
+    const requestedOrder=query.get('rotation-order')?.split(',')||[];
+    const validOrder=options.shuffle&&sameSelection(requestedOrder,ids);
+    const order=options.shuffle?(validOrder?requestedOrder:shuffled(ids,undefined,ids,random)):ids;
+    if(options.shuffle)state.order=order;
     if(config.mode==='feel'){
-      state.entry=rows.find(row=>row.id===query.get('rotation-feel'))||rows[0];
+      const id=!options.shuffle||validOrder?query.get('rotation-feel'):null;
+      state.entry=rows.find(row=>row.id===id)||rows.find(row=>row.id===order[0]);
       return state;
     }
     // A profile response belongs to this playlist only if its requested order
-    // is a cyclic permutation of the browser's current selection.
+    // is a cyclic permutation of the current (possibly shuffled) round.
     const requested=query.get('rotation-profiles')?.split(',')||[];
-    const first=rows.findIndex(row=>row.id===requested[0]);
-    const same=first>=0&&requested.length===rows.length&&requested.every((id,i)=>id===rows[(first+i)%rows.length].id);
+    const first=order.indexOf(requested[0]);
+    const same=(!options.shuffle||validOrder)&&first>=0&&requested.length===order.length&&requested.every((id,i)=>id===order[(first+i)%order.length]);
     if(same&&dataset.rotationResult){
       state.entry=rows.find(row=>row.id===dataset.displayProfile)||null;
-      if(dataset.rotationResult==='ready'&&state.entry){state.profile=true;return state;}
+      if(dataset.rotationResult==='ready'&&state.entry){
+        state.profile=true;
+        const available=(dataset.rotationAvailable||'').split(',').filter(id=>ids.includes(id));
+        if(available.length>=2&&available.includes(state.entry.id))state.available=[...new Set(available)];
+        return state;
+      }
       state.entry=null;state.message='Display Profiles rotation needs at least two available profiles. Showing the saved Feel.';return state;
     }
     state.pending=true;
@@ -130,7 +174,7 @@
       const scopes={general:'general',dashboard:source,situationroom:'room-'+source};
       return Object.fromEntries(Object.entries(scopes).map(([target,scope])=>[target,Object.fromEntries(Object.entries(defaults[scope]).map(([field,fallback])=>[field,read(scope,field,field==='animate'?String(!reducedMotion):fallback)]))]));
     }
-    return {read,write,reset,snapshot,readRotation,writeRotation,feelChoices,rotationMinutes,validWallboardLabel,skinChoices,skinStyles,skinIntensities,skinHasSnow};
+    return {read,write,reset,snapshot,readRotation,writeRotation,feelChoices,rotationMinutes,rotationOptions,validWallboardLabel,skinChoices,skinStyles,skinIntensities,skinHasSnow};
   }
   // The server fixes the scope for the lifetime of the document. Never
   // substitute an aggregate response if a numbered firewall is selected.
@@ -152,7 +196,7 @@
       return doc.cookie.split(';').some(c=>c.trim()===name+'='+value);
     }catch{return false;}
   }
-  if(typeof module!=='undefined'&&module.exports){module.exports={preferences,profileStorage,themes,rows,periods,statisticsIntervals,sourceScope,saveDisplaySource,rotationConfig,rotationStep,rotationURL};return;}
+  if(typeof module!=='undefined'&&module.exports){module.exports={preferences,profileStorage,themes,rows,periods,statisticsIntervals,sourceScope,saveDisplaySource,rotationConfig,rotationStep,rotationURL,rotationOptions,shuffled};return;}
   // Theme is loaded before the body, even if storage is denied.
   let storage={getItem:k=>localStorage.getItem(k),setItem:(k,v)=>localStorage.setItem(k,v),removeItem:k=>localStorage.removeItem(k)};
   const dataset=document.documentElement.dataset;
@@ -162,7 +206,7 @@
     const scope=sourceScope(dataset),room='room-'+scope.source;
     rotation=rotationStep(ordinary.readRotation(room),dataset,new URLSearchParams(location.search));
     const source=scope.source==='demo'?'demo':String(scope.firewallId);
-    rotation.url=after=>rotationURL(source,rotation.config,after);
+    rotation.url=after=>rotationURL(source,rotation.config,after,rotation.order,rotation.available);
     // Feel rotation uses a disposable snapshot, just like a named profile.
     if(rotation.entry&&rotation.config.mode==='feel'){
       const snapshot=ordinary.snapshot(scope.source,window.matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -170,6 +214,7 @@
       storage=profileStorage(snapshot);
     }
     window.threatMapRotationState=rotation;
+    window.threatMapPrepareRotation?.();
   }
   if(dataset.displayProfile&&(!dataset.rotationResult||rotation?.profile)){
     let profile;

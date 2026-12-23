@@ -28,10 +28,23 @@
         else if(error)panel.append(node('p','Could not load the profile list. Refresh to retry.'));
         else if(available&&available.length<2)panel.append(node('p','Create at least two Display Profiles before using profile rotation.'));
       }
+      const options=prefs.rotationOptions(config);
+      const optionRow=node('div');optionRow.className='rotation-options';
+      const shuffleLabel=node('label'),shuffle=node('input');shuffle.type='checkbox';shuffle.checked=options.shuffle;
+      shuffleLabel.append(shuffle,doc.createTextNode('Shuffle (random order each round)'));
+      const transitionLabel=node('label','Transition'),transition=node('select');
+      for(const [id,label] of [['direct','Direct switch (default)'],['fade','Fade through black'],['crossfade','Crossfade'],['dramatic','Dramatic – Situation Room Rotating']]){
+        const option=node('option',label);option.value=id;transition.append(option);
+      }
+      transition.value=options.transition;transitionLabel.append(transition);
+      const saveOptions=kind=>save({...config,[mode+'Options']:{shuffle:shuffle.checked,transition:transition.value}},{kind});
+      shuffle.addEventListener('change',()=>saveOptions('shuffle'));transition.addEventListener('change',()=>saveOptions('transition'));
+      optionRow.append(shuffleLabel,transitionLabel);panel.append(optionRow);
+      if(options.shuffle)panel.append(node('p','Every selected entry appears once per round, in random order.'));
       const choices=mode==='feel'?prefs.feelChoices:(available||[]).map(id=>[id,id]);
       const labels=new Map(choices);
       const ids=[...rows.map(row=>row.id),...choices.map(([id])=>id).filter(id=>!rows.some(row=>row.id===id))];
-      let toFocus,fallbackFocus;
+      let toFocus=focus?.kind==='shuffle'?shuffle:focus?.kind==='transition'?transition:null,fallbackFocus;
       function remember(control,id,kind){if(focus?.id===id){if(focus.kind===kind)toFocus=control;if(kind==='check')fallbackFocus=control;}}
       for(const id of ids){
         const index=rows.findIndex(row=>row.id===id),selected=index>=0;
@@ -53,7 +66,7 @@
         remember(duration,id,'duration');
         const buttons=node('div');buttons.className='rotation-order';
         for(const [delta,caption,direction] of [[-1,'↑','up'],[1,'↓','down']]){
-          const button=node('button',caption);button.type='button';button.disabled=!selected||index+delta<0||index+delta>=rows.length;
+          const button=node('button',caption);button.type='button';button.disabled=options.shuffle||!selected||index+delta<0||index+delta>=rows.length;
           button.setAttribute('aria-label','Move '+label+' '+direction);
           button.addEventListener('click',()=>{
             if(button.disabled)return;
@@ -105,16 +118,16 @@
 
   // One deadline per visible document. No catch-up, background rotation or
   // navigation out of map-only fullscreen / a dimmed display.
-  function scheduler({win,doc,delay,advance}){
+  function scheduler({win,doc,delay,advance,onPause,onResume,restartOnPause=false}){
     let remaining=delay,deadline=0,timer=null,away=false,done=false,protectedDisplay=false;
     const now=()=>win.performance.now();
     function pause(){
-      if(timer!==null){win.clearTimeout(timer);timer=null;remaining=Math.max(0,deadline-now());}
+      if(timer!==null){win.clearTimeout(timer);timer=null;remaining=restartOnPause?delay:Math.max(0,deadline-now());onPause?.();}
     }
     function sync(){
       if(done||away||doc.hidden||doc.fullscreenElement||protectedDisplay){pause();return;}
       if(timer!==null)return;
-      deadline=now()+remaining;
+      onResume?.();deadline=now()+remaining;
       timer=win.setTimeout(()=>{
         timer=null;remaining=0;
         if(done||away||doc.hidden||doc.fullscreenElement||protectedDisplay)return;
@@ -139,38 +152,77 @@
     }catch{}
     return null;
   }
-  function start(win,doc,state){
+  function transitionMode(win,requested){
+    if(win.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return 'direct';
+    if(requested==='crossfade'&&!('onpageswap' in win&&'onpagereveal' in win&&win.CSS?.supports?.('view-transition-name','root')))return 'fade';
+    return ['direct','fade','crossfade','dramatic'].includes(requested)?requested:'direct';
+  }
+  function prepareTransitions(win,doc){
+    const dataset=doc.documentElement.dataset,query=new URLSearchParams(win.location.search);
+    const incoming=query.has('settings')||!(query.has('rotation-feel')||query.has('rotation-profiles'))?'direct':transitionMode(win,query.get('rotation-transition'));
+    let crossfade=false;
+    const phase=value=>{if(value)dataset.rotationPhase=value;else delete dataset.rotationPhase;};
+    if(incoming==='fade'||incoming==='dramatic')phase('arrival');
+    win.addEventListener('pageswap',event=>{if(!crossfade||transitionMode(win,'crossfade')!=='crossfade')event.viewTransition?.skipTransition();});
+    win.addEventListener('pagereveal',event=>{if(incoming!=='crossfade'||transitionMode(win,'crossfade')!=='crossfade')event.viewTransition?.skipTransition();});
+    return {
+      phase, incoming,
+      reveal(){if(incoming==='fade'||incoming==='dramatic')phase('reveal');},
+      beforeNavigation(mode){crossfade=mode==='crossfade';}
+    };
+  }
+  function start(win,doc,state,visual){
     if(!state)return;
     const status=doc.getElementById('rotation-status');
     function report(message){status.textContent=message;status.hidden=!message;}
     report(state.message);
-    // Keep the address bookmarkable as an ordinary view. A manual reload
-    // starts from the first entry; explicit settings= links stay untouched.
+    // Keep the address bookmarkable as an ordinary view.
     const url=new URL(win.location.href);
-    if(url.searchParams.has('rotation-feel')||url.searchParams.has('rotation-profiles')){
-      url.searchParams.delete('rotation-feel');url.searchParams.delete('rotation-profiles');
+    const internal=['rotation-feel','rotation-profiles','rotation-order','rotation-transition'];
+    if(internal.some(key=>url.searchParams.has(key))){
+      for(const key of internal)url.searchParams.delete(key);
       try{win.history.replaceState(null,'',url.pathname+url.search+url.hash);}catch{}
     }
+    visual?.reveal();
     if(!state.entry&&!state.pending)return;
-    function advance(){
-      const path=state.url(state.entry?.id);
+    function navigate(mode){
+      let path=state.url(state.entry?.id);
+      if(mode!=='direct'){
+        const target=new URL(path,win.location.href);
+        target.searchParams.set('rotation-transition',mode);path=target.pathname+target.search;
+      }
       if(state.captureProtection){
         try{
           win.sessionStorage.setItem(handoffKey,JSON.stringify({path,at:Date.now(),state:state.captureProtection()}));
-        }catch{report('Rotation stopped: screen protection state could not be preserved.');return;}
+        }catch{visual?.phase('');report('Rotation stopped: screen protection state could not be preserved.');return;}
       }
+      visual?.beforeNavigation(mode);
       win.location.replace(path);
+    }
+    function advance(){
+      const mode=state.pending||!visual?'direct':transitionMode(win,state.transition);
+      if(mode==='direct'||mode==='crossfade'){navigate(mode);return;}
+      // Cancel the curtain immediately when display protection, fullscreen
+      // or visibility interrupts it; restart its short animation on resume.
+      const transition=scheduler({win,doc,delay:mode==='dramatic'?1000:720,
+        advance:()=>navigate(transitionMode(win,mode)),
+        onPause:()=>visual.phase(''),onResume:()=>visual.phase(mode),restartOnPause:true});
+      state.onProtectionChange=transition.protection;
+      if(state.isDimmed)transition.protection(true);
     }
     const timer=scheduler({win,doc,delay:state.pending?0:state.entry.minutes*60000,advance});
     state.onProtectionChange=timer.protection;
     if(state.isDimmed)timer.protection(true);
   }
-  if(typeof module!=='undefined'&&module.exports){module.exports={editor,scheduler,takeHandoff,start};return;}
+  if(typeof module!=='undefined'&&module.exports){module.exports={editor,scheduler,takeHandoff,start,transitionMode,prepareTransitions};return;}
   window.threatMapRotationEditor=editor;
-  if(window.threatMapRotationState){
-    const state=window.threatMapRotationState;
-    const handoff=takeHandoff(window);
-    state.protectionHandoff=(state.entry||state.pending)?handoff:null;
-    window.threatMapStartRotation=()=>start(window,document,state);
+  if(document.documentElement.dataset.view==='situationroom'){
+    const visual=prepareTransitions(window,document);
+    window.threatMapPrepareRotation=()=>{
+      const state=window.threatMapRotationState;
+      const handoff=takeHandoff(window);
+      state.protectionHandoff=(state.entry||state.pending)?handoff:null;
+      window.threatMapStartRotation=()=>start(window,document,state,visual);
+    };
   }
 })();

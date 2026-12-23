@@ -177,6 +177,9 @@ func TestDisplayProfileRotation(t *testing.T) {
 		if w.Code != 200 || w.Header().Get("Set-Cookie") != "" {
 			t.Fatalf("rotation response %q: %d", tc.query, w.Code)
 		}
+		if tc.result == "ready" && !strings.Contains(page, `data-rotation-available="`+tc.id+",") {
+			t.Fatalf("available rotation names missing for %q", tc.query)
+		}
 		if tc.result != "" && !strings.Contains(page, `data-rotation-result="`+tc.result+`"`) || tc.result == "" && strings.Contains(page, "data-rotation-result=") {
 			t.Fatalf("rotation result %q", tc.query)
 		}
@@ -203,10 +206,10 @@ func TestDisplayProfileRotation(t *testing.T) {
 		t.Fatal("rotation changed Demo generator")
 	}
 	delete(profiles.data, "night")
-	if id, _ := profiles.rotationProfile("night,day"); id != "" {
+	if id, _, _ := profiles.rotationProfile("night,day"); id != "" {
 		t.Fatal("rotation continued with only one available profile")
 	}
-	if id, _ := profiles.rotationProfile(strings.Repeat("x,", 33)); id != "" {
+	if id, _, _ := profiles.rotationProfile(strings.Repeat("x,", 33)); id != "" {
 		t.Fatal("unbounded candidate list")
 	}
 }

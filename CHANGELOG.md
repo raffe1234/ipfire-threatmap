@@ -1,5 +1,11 @@
 # Changelog
 
+## Patch 020b — Shuffle and smooth display transitions (1.15.0)
+
+- Shuffle selected Feels or Display Profiles once per round without immediate repeats when the selection is unchanged. Preserve individual durations and the manual order.
+- Add four optional rotation transitions: direct (default), fade through black, browser-native crossfade with fade fallback, and dramatic title-card fade. Respect reduced motion and suspend pending changes during screen protection or fullscreen.
+- Reserve two lines each for the Tactical Intelligence Briefing summary and scope to prevent layout movement.
+
 ## Patch 020a — Display Rotation (1.14.0)
 
 - Add ordered Feel and Display Profiles rotation to Situation Room Appearance, with independently selected entries and display durations, source-local browser preferences and a static Feel fallback. Profile rotation uses each saved appearance without modifying profiles or the data source.

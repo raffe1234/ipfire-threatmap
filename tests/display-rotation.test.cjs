@@ -141,3 +141,73 @@ test('editor handles checkboxes, individual durations, order and profile availab
   check(rows()[0],true);check(rows()[1],true);assert.equal(p.readRotation('room-live').profiles.length,2);
   edit.mode('feel');assert.equal(p.readRotation('room-live').feel.length,2);edit.mode('off');assert.equal(panel.hidden,true);
 });
+
+test('shuffle retains manual order and uses complete non-repeating rounds',()=>{
+  const {p}=fixture(),cfg={...config('feel'),feelOptions:{shuffle:true,transition:'dramatic'}};
+  cfg.feel=[...feel,{id:'command-center',minutes:2},{id:'security-operations',minutes:5}];
+  p.writeRotation('room-live',cfg);assert.deepEqual(p.readRotation('room-live'),cfg);
+  assert.deepEqual(p.rotationOptions(cfg),{shuffle:true,transition:'dramatic'});
+  const random=()=>0.5;
+  let state=rotationStep(cfg,dataset,new URLSearchParams(),random),seen=[];
+  for(let i=0;i<12;i++){
+    seen.push(state.entry.id);
+    const query=params(rotationURL('2',cfg,state.entry.id,state.order,state.available,random));
+    state=rotationStep(cfg,dataset,query,random);
+  }
+  for(let i=0;i<12;i+=4)assert.equal(new Set(seen.slice(i,i+4)).size,4);
+  for(let i=1;i<seen.length;i++)assert.notEqual(seen[i],seen[i-1]);
+  assert.deepEqual(cfg.feel.map(row=>row.id),['tactical','sentinel','command-center','security-operations']);
+  assert.deepEqual(p.rotationOptions({...cfg,feelOptions:{shuffle:'yes',transition:'invalid'}}),{shuffle:false,transition:'direct'});
+});
+test('shuffle skips unavailable profiles, checks round membership and preserves exact source',()=>{
+  const cfg={...config('profiles'),profilesOptions:{shuffle:true,transition:'crossfade'}};
+  const order=['night','day','wall'],available=['night','wall'];
+  const query=params(rotationURL('demo',cfg,'night',order,available,()=>0));
+  assert.equal(query.get('rotation-profiles'),'wall,night,day');assert.equal(query.get('source'),'demo');
+  const state=rotationStep(cfg,{...dataset,rotationResult:'ready',displayProfile:'wall',rotationAvailable:'wall,night'},query);
+  assert.equal(state.entry.id,'wall');assert.deepEqual(state.available,['wall','night']);
+  const next=params(rotationURL('demo',cfg,state.entry.id,state.order,state.available,()=>0));
+  assert.equal(next.get('rotation-profiles').split(',')[0],'night');
+  assert.equal(rotationStep(cfg,{...dataset,rotationResult:'ready',displayProfile:'wall'},params('/?rotation-order=wall,wall,day&rotation-profiles=wall,night,day')).pending,true);
+});
+test('transitions respect reduced motion and detect native crossfade fallback',()=>{
+  const {transitionMode}=require('../web/display-rotation.js');
+  const win={matchMedia:()=>({matches:false})};
+  assert.equal(transitionMode(win,'crossfade'),'fade');
+  Object.assign(win,{onpageswap:null,onpagereveal:null,CSS:{supports:()=>true}});
+  assert.equal(transitionMode(win,'crossfade'),'crossfade');
+  assert.equal(transitionMode(win,'dramatic'),'dramatic');
+  win.matchMedia=()=>({matches:true});assert.equal(transitionMode(win,'fade'),'direct');
+});
+test('dramatic curtain waits, cancels and restarts when hidden; retains source and cleans marker',()=>{
+  const {win,doc,tick}=clock(),status={},phases=[],replaced=[],clean=[];
+  const path='/?view=situationroom&source=2&rotation-feel=tactical&rotation-order=tactical,sentinel&rotation-transition=dramatic',url=new URL(path,'http://lan');
+  Object.assign(win,{location:{href:url.href,pathname:url.pathname,search:url.search,replace:path=>replaced.push(path)},history:{replaceState:(state,title,path)=>clean.push(path)},matchMedia:()=>({matches:false})});
+  doc.getElementById=()=>status;
+  const state={entry:feel[0],transition:'dramatic',url:after=>rotationURL('2',config('feel'),after)};
+  const visual={phase:v=>phases.push(v),reveal(){},beforeNavigation(){}};
+  start(win,doc,state,visual);assert.deepEqual(clean,['/?view=situationroom&source=2']);
+  tick(60000);assert.deepEqual(phases,['dramatic']);tick(200);
+  doc.hidden=true;doc.fire('visibilitychange');assert.equal(phases.at(-1),'');tick(2000);assert.equal(replaced.length,0);
+  doc.hidden=false;doc.fire('visibilitychange');assert.equal(phases.at(-1),'dramatic');
+  tick(999);assert.equal(replaced.length,0);tick(1);assert.equal(replaced.length,1);
+  assert.equal(params(replaced[0]).get('rotation-transition'),'dramatic');assert.equal(params(replaced[0]).get('source'),'2');
+});
+test('Tactical reserves two bounded lines for both briefing texts',()=>{
+  const css=fs.readFileSync('web/situationroom.css','utf8');
+  assert.match(css,/\[data-feel=tactical\] \.tactical-briefing-copy\{[^}]*height:2\.5em[^}]*-webkit-line-clamp:2/);
+  assert.match(css,/\[data-feel=tactical\] \.ops-feed \.briefing-scope\{[^}]*height:2\.5em[^}]*-webkit-line-clamp:2/);
+});
+
+test('incoming curtain is initialized before reveal and native animation is restricted to automatic transitions',()=>{
+  const {prepareTransitions}=require('../web/display-rotation.js');
+  const handlers={},doc={documentElement:{dataset:{}}},win={location:{search:'?rotation-feel=tactical&rotation-transition=fade'},matchMedia:()=>({matches:false}),addEventListener:(name,fn)=>handlers[name]=fn};
+  let skips=0;const event={viewTransition:{skipTransition(){skips++;}}};
+  const visual=prepareTransitions(win,doc);
+  assert.equal(doc.documentElement.dataset.rotationPhase,'arrival');visual.reveal();assert.equal(doc.documentElement.dataset.rotationPhase,'reveal');
+  handlers.pagereveal(event);handlers.pageswap(event);assert.equal(skips,2);
+  Object.assign(win,{onpageswap:null,onpagereveal:null,CSS:{supports:()=>true}});
+  win.location.search='?rotation-feel=tactical&rotation-transition=crossfade';const cross=prepareTransitions(win,doc);
+  handlers.pagereveal(event);assert.equal(skips,2);cross.beforeNavigation('crossfade');handlers.pageswap(event);assert.equal(skips,2);
+  win.location.search='?settings=night&rotation-profiles=night,day&rotation-transition=crossfade';prepareTransitions(win,doc);handlers.pagereveal(event);assert.equal(skips,3);
+});

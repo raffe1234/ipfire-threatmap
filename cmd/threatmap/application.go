@@ -381,8 +381,9 @@ func applicationRoutes(mux *http.ServeMux, live, demo *store, liveHub, demoHub *
 			} else if q.Has("rotation-profiles") {
 				result := "unavailable"
 				if len(q["rotation-profiles"]) == 1 {
-					if id, prefs := profiles.rotationProfile(q.Get("rotation-profiles")); id != "" {
+					if id, prefs, available := profiles.rotationProfile(q.Get("rotation-profiles")); id != "" {
 						page = profileMarkup(page, id, prefs)
+						page = strings.Replace(page, `<html lang="en"`, `<html lang="en" data-rotation-available="`+strings.Join(available, ",")+`"`, 1)
 						result = "ready"
 					}
 				}

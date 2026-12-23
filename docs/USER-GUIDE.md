@@ -232,7 +232,11 @@ following instead of a fixed Feel:
 
 Check each entry to include it; use the up and down buttons to set its
 position and choose a duration of 1, 2, 5, 10, 15, 20, 30 or 60 minutes
-(default 5). The sequence repeats after the last entry. Live and Demo
+(default 5). The sequence repeats after the last entry. Enable **Shuffle** to show every
+selected entry once per round in a fresh random order, without repeating the
+last entry at a round boundary when the available selection is unchanged.
+The manual order is retained and its arrows are disabled during shuffle.
+Live and Demo
 have separate playlists; Live shares its playlist across all firewall
 slots. Rotation is off by default. Choose a fixed Feel to stop it;
 the previous playlists remain available until reset.
@@ -243,6 +247,20 @@ even when rotation is enabled in the browser. Saving a profile captures the
 underlying ordinary settings and static Feel, not the playlist itself.
 Dashboard is unaffected. Rotation never changes the selected source or
 starts the Demo generator.
+
+Choose **Transition** independently for each rotation mode:
+
+- **Direct switch (default):** reload without a visual effect.
+- **Fade through black:** fade out over 650 ms, then reveal the new view.
+- **Crossfade:** use the browser's same-origin cross-document View Transition
+  API to dissolve the old snapshot into the new view over 800 ms. Browsers
+  without the required API use Fade through black; a browser may also skip
+  a native transition (for example during a slow navigation).
+- **Dramatic – Situation Room Rotating:** quickly fade out, briefly show the
+  title, then fade in the new view.
+
+Reduced motion uses a direct switch. The effects apply only to automatic
+changes, not ordinary links. No second live map or data stream is created.
 
 Each automatic change reloads the wallboard using its existing source and
 the next appearance. In-view adjustments are temporary, and map zoom and

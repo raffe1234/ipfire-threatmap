@@ -273,40 +273,40 @@ func (p *displayProfiles) lookup(id string) (displayPreferences, int) {
 // A rotation request supplies only already selected names in playback order.
 // Look up a bounded, unique list under the same lock as profile changes. No
 // enumeration or management privileges are exposed to the display viewer.
-func (p *displayProfiles) rotationProfile(raw string) (string, displayPreferences) {
+func (p *displayProfiles) rotationProfile(raw string) (string, displayPreferences, []string) {
 	if p == nil || len(raw) > maxDisplayProfiles*41 {
-		return "", nil
+		return "", nil, nil
 	}
 	ids := strings.Split(raw, ",")
 	if len(ids) < 2 || len(ids) > maxDisplayProfiles {
-		return "", nil
+		return "", nil, nil
 	}
 	seen := make(map[string]bool, len(ids))
 	for _, id := range ids {
 		if !validProfileID(id) || seen[id] {
-			return "", nil
+			return "", nil, nil
 		}
 		seen[id] = true
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.loadErr != nil {
-		return "", nil
+		return "", nil, nil
 	}
 	first := ""
-	count := 0
+	available := make([]string, 0, len(ids))
 	for _, id := range ids {
 		if _, ok := p.data[id]; ok {
-			count++
+			available = append(available, id)
 			if first == "" {
 				first = id
 			}
 		}
 	}
-	if count < 2 {
-		return "", nil
+	if len(available) < 2 {
+		return "", nil, nil
 	}
-	return first, p.data[first]
+	return first, p.data[first], available
 }
 
 func (p *displayProfiles) list(w http.ResponseWriter, r *http.Request) {

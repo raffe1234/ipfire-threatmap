@@ -597,8 +597,9 @@
     count.className='briefing-signature-count';count.textContent=match[2];
     node.replaceChildren(name,count);
   }
+  function writeBriefingScope(scope){write('briefing-scope',scope);if(tactical)el('briefing-scope').title=scope;}
   function displayBriefing(topic,text,scope,headsUp=false){
-    hideHeadsup();write('briefing-topic',topic);writeBriefingText('briefing-text',topic,text);write('briefing-scope',scope);
+    hideHeadsup();write('briefing-topic',topic);writeBriefingText('briefing-text',topic,text);writeBriefingScope(scope);
     if(tactical||!headsUp||!window.IntersectionObserver||!canPulse()||el('map-panel').classList.contains('zoomed')||document.fullscreenElement)return;
     write('headsup-topic',topic);writeBriefingText('headsup-text',topic,text);write('headsup-scope',scope);
     const popup=el('briefing-headsup');popup.classList.add('briefing-measuring');popup.hidden=false;
@@ -626,7 +627,7 @@
     if(!facts.length){displayBriefing('Monitoring','No noteworthy patterns in current sample','Selected source · local observations');return;}
     if(!fact){
       const current=facts.find(f=>f.topic===el('briefing-topic').textContent&&f.text===el('briefing-text').textContent);
-      if(current)write('briefing-scope',current.scope);
+      if(current)writeBriefingScope(current.scope);
       else displayBriefing('Monitoring','No new noteworthy pattern','Selected source · local observations');
       return;
     }
