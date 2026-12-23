@@ -144,6 +144,7 @@ type store struct {
 	firewallRuntime [maxFirewalls]firewallRuntime // protected by mu
 	relay           *syslogRelay                  // immutable, live only
 	receiver        receiverSettings              // immutable after startup; live only
+	rejectedUDP     receiverRejections            // Live transport rejections, protected by mu
 	geo             geoDatabase
 	history         *history
 	activity        *activityTracker

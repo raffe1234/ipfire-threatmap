@@ -24,7 +24,7 @@ type storageSettings struct {
 	WriteError    bool   `json:"write_error"`
 }
 
-// No history queries, event copies, paths, sender addresses or environment dumps. Protected address settings and a WAN observation are explicitly allowlisted separately.
+// No history queries, event copies, paths or environment dumps. Explicit Admin-only diagnostic and protected-address snapshots are defined separately.
 func (h *history) settingsStatus() storageSettings {
 	if h == nil {
 		return storageSettings{}
@@ -110,18 +110,19 @@ func (s *store) firewallSettings() []firewallSettings {
 }
 
 type settingsSource struct {
-	Firewalls  []firewallSettings      `json:"firewalls,omitempty"`
-	Generator  *demoState              `json:"generator,omitempty"`
-	DNS        *dnsSettings            `json:"dns,omitempty"`
-	Blocklists *securitySourceSettings `json:"blocklists,omitempty"`
-	Protected  *protectedStatus        `json:"protected_networks,omitempty"`
-	IPS        *securitySourceSettings `json:"ips,omitempty"`
-	Status     sourceStatus            `json:"status"`
-	Activity   *activityHealth         `json:"activity,omitempty"`
-	History    *storageSettings        `json:"history,omitempty"`
-	Receiver   *receiverSettings       `json:"receiver,omitempty"`
-	Relay      *relayStatus            `json:"relay,omitempty"`
-	GeoIP      *geoStatus              `json:"geoip,omitempty"`
+	Firewalls           []firewallSettings      `json:"firewalls,omitempty"`
+	Generator           *demoState              `json:"generator,omitempty"`
+	DNS                 *dnsSettings            `json:"dns,omitempty"`
+	Blocklists          *securitySourceSettings `json:"blocklists,omitempty"`
+	Protected           *protectedStatus        `json:"protected_networks,omitempty"`
+	IPS                 *securitySourceSettings `json:"ips,omitempty"`
+	Status              sourceStatus            `json:"status"`
+	Activity            *activityHealth         `json:"activity,omitempty"`
+	History             *storageSettings        `json:"history,omitempty"`
+	Receiver            *receiverSettings       `json:"receiver,omitempty"`
+	ReceiverDiagnostics *receiverDiagnostics    `json:"receiver_diagnostics,omitempty"`
+	Relay               *relayStatus            `json:"relay,omitempty"`
+	GeoIP               *geoStatus              `json:"geoip,omitempty"`
 }
 
 func sourceSettings(s *store, live bool) settingsSource {
@@ -145,6 +146,8 @@ func sourceSettings(s *store, live bool) settingsSource {
 			result.Protected = &p
 		}
 		result.Receiver = &s.receiver
+		diagnostics := s.receiverDiagnosticSnapshot()
+		result.ReceiverDiagnostics = &diagnostics
 		result.Relay = s.relay.status()
 		geo := geoStatus{}
 		if s.geo != nil {

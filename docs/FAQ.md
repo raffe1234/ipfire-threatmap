@@ -38,6 +38,15 @@ and the [supported protection sources](../README.md#scope-and-safety).
 Location Block counters have no verified native syslog export and are not
 supported as a separate feed.
 
+## Docker receives UDP but ThreatMap shows zero accepted messages. Why?
+
+Open **Settings → System Status → Receiver diagnostics** and refresh.
+If unknown-sender rejections increase, the application received UDP
+from an unconfigured transport address; Docker Desktop or another
+relay may have changed the sender IP. If the total stays zero, check
+the forwarding path to the container. Do not disable sender validation
+or blindly trust a rewritten IP. See [receiver diagnostics](INSTALL.md#receiver-diagnostics).
+
 ## What do the arcs and origin countries mean?
 
 GeoIP estimates the network's geographic association using a local signed

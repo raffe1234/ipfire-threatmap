@@ -590,6 +590,12 @@ snapshot. This page is read-only and does not request event history.
   open. Confirm recent accepted syslog for every configured firewall.
   Received and matched counts differ because not every log is a
   supported protection record.
+- **Receiver diagnostics:** Live session UDP datagrams, accepted syslog,
+  unknown-sender and oversized rejections, latest observation times and
+  the most recent unknown transport address. These are read-only,
+  in-memory Admin diagnostics. No rejected message enters parsing,
+  history or relay. The latest unknown sender is not automatically
+  trusted. See [how to interpret the counters](INSTALL.md#receiver-diagnostics).
 - **Protected networks:** Check the configured WAN interface, WAN
   addresses and internal networks per slot. The observed WAN
   destination is a suggestion, not automatically trusted or used to
@@ -604,7 +610,7 @@ snapshot. This page is read-only and does not request event history.
   Change its controls under General with Demo selected.
 
 If HTTP works but Live is quiet, check the last accepted syslog timestamp,
-sender filtering, IPFire's log settings and UDP network path before
+Receiver diagnostics, sender filtering, IPFire's log settings and UDP network path before
 diagnosing map or history settings. See [Troubleshooting](INSTALL.md#troubleshooting).
 
 ## Installation and further reading

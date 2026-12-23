@@ -19,7 +19,7 @@ component. See [GitHub Releases](https://github.com/raffe1234/ipfire-threatmap/r
 for published versioned images, checksums and corresponding source collections.
 Published images support Linux AMD64 and ARM64. Start with a published version if available; building from source is optional.
 
-[Try Demo](#try-demo) · [Install (Docker run)](#quick-start-docker-run-with-real-data) · [Install (Compose)](#quick-start-docker-compose) · [First use](#quick-start-usage) · [Direct links](#direct-links) · [User guide](docs/USER-GUIDE.md) · [Installation guide](docs/INSTALL.md) · [FAQ](docs/FAQ.md) · [Support](#support-and-contributing)
+[Try Demo](#try-demo) · [Install (Docker run)](#quick-start-docker-run-with-real-data) · [Windows PowerShell](#quick-start-windows-powershell) · [Install (Compose)](#quick-start-docker-compose) · [First use](#quick-start-usage) · [Direct links](#direct-links) · [User guide](docs/USER-GUIDE.md) · [Installation guide](docs/INSTALL.md) · [FAQ](docs/FAQ.md) · [Support](#support-and-contributing)
 
 ## What it does
 
@@ -103,13 +103,13 @@ See [map and flag credits](docs/LICENSES.md#third-party-components), [Sentinel i
 
 No IPFire, Compose, GeoIP download or real traffic required. Install [Docker](docs/INSTALL.md#prepare-the-host).
 If [GitHub Releases](https://github.com/raffe1234/ipfire-threatmap/releases) lists
-the 1.16.0 container as publicly available, run:
+the 1.17.0 container as publicly available, run:
 
 ```sh
-docker pull ghcr.io/raffe1234/ipfire-threatmap:1.16.0
+docker pull ghcr.io/raffe1234/ipfire-threatmap:1.17.0
 docker run --rm --name threatmap-demo --read-only --cap-drop ALL \
   --security-opt no-new-privileges:true -e DEMO_MODE=true \
-  -p 127.0.0.1:8099:8098 ghcr.io/raffe1234/ipfire-threatmap:1.16.0
+  -p 127.0.0.1:8099:8098 ghcr.io/raffe1234/ipfire-threatmap:1.17.0
 ```
 
 Otherwise install Git and run the source-build alternative in a Linux or
@@ -148,7 +148,7 @@ this method or the Compose installation below, not both.
    succeed before continuing. Use `sudo` for Docker commands if required.
 
    ```sh
-   docker pull ghcr.io/raffe1234/ipfire-threatmap:1.16.0
+   docker pull ghcr.io/raffe1234/ipfire-threatmap:1.17.0
    ```
 
 4. Start ThreatMap. Replace all three occurrences of `192.168.1.10` with
@@ -173,7 +173,7 @@ this method or the Compose installation below, not both.
      -v threatmap-data:/data \
      -v threatmap-history:/history \
      -v threatmap-demo-history:/demo-history \
-     ghcr.io/raffe1234/ipfire-threatmap:1.16.0
+     ghcr.io/raffe1234/ipfire-threatmap:1.17.0
    ```
 
    Allow a few seconds for startup, then check:
@@ -202,49 +202,85 @@ command line instead. See [Windows setup](docs/INSTALL.md#windows-powershell)
 for details. This is a starting point for Live on Windows; the actual UDP
 sender path must be tested on your network.
 
-1. Complete [IPFire remote logging setup](#quick-start-docker-run-with-real-data).
-   In PowerShell, create a private working folder and open a new configuration file:
+Complete [IPFire remote logging setup](#quick-start-docker-run-with-real-data).
+Pull the published image and wait for the pull to succeed:
 
-   ```powershell
-   New-Item -ItemType Directory -Path "$HOME/ipfire-threatmap" -Force
-   Set-Location "$HOME/ipfire-threatmap"
-   notepad .env
-   ```
+```powershell
+docker pull ghcr.io/raffe1234/ipfire-threatmap:1.17.0
+```
 
-2. Save the following plain text as `.env` (not `.env.txt`). Replace the
-   example IPs and choose a strong, unique Admin password. The file contains
-   credentials; keep it private and do not commit it to Git.
+Choose **one** of the two equivalent Docker run methods below. Both use the
+same named volumes, ports and security options. They assume a new installation.
 
-   ```dotenv
-   THREATMAP_IP=192.168.1.10
-   IPFIRE_IP=192.168.1.1
-   ADMIN_PASSWORD=REPLACE_WITH_A_STRONG_PASSWORD
-   GEOIP_AUTO_UPDATE=true
-   ```
+### Option A — without an .env file
 
-3. Pull the published image, then start the container. Replace both host
-   addresses in the port mappings with your actual Docker host LAN address.
-   Run the entire `docker run` command as one line.
+Replace all three occurrences of `192.168.1.10` with the Windows Docker
+host's LAN address, and `192.168.1.1` with IPFire's sender address.
+Enter a strong, non-empty Admin password at the masked prompt, then run
+the entire Docker command on one line. The password is passed from the
+PowerShell environment, not written directly in the command history.
 
-   ```powershell
-   docker pull ghcr.io/raffe1234/ipfire-threatmap:1.16.0
-   docker run -d --name ipfire-threatmap --restart unless-stopped --stop-timeout 30 --read-only --cap-drop ALL --security-opt no-new-privileges:true -p 192.168.1.10:514:1514/udp -p 192.168.1.10:8098:8098/tcp --env-file .env -v threatmap-data:/data -v threatmap-history:/history -v threatmap-demo-history:/demo-history ghcr.io/raffe1234/ipfire-threatmap:1.16.0
-   ```
+```powershell
+$env:ADMIN_PASSWORD = ([System.Net.NetworkCredential]::new('', (Read-Host 'Choose an Admin password' -AsSecureString))).Password
+docker run -d --name ipfire-threatmap --restart unless-stopped --stop-timeout 30 --read-only --cap-drop ALL --security-opt no-new-privileges:true -p 192.168.1.10:514:1514/udp -p 192.168.1.10:8098:8098/tcp -e THREATMAP_IP=192.168.1.10 -e IPFIRE_IP=192.168.1.1 -e ADMIN_PASSWORD -e GEOIP_AUTO_UPDATE=true -v threatmap-data:/data -v threatmap-history:/history -v threatmap-demo-history:/demo-history ghcr.io/raffe1234/ipfire-threatmap:1.17.0
+Remove-Item Env:ADMIN_PASSWORD
+```
 
-4. Verify startup, open the host URL and sign in to Settings:
+The last command removes the temporary password variable from this shell;
+it does not change the running container's password.
 
-   ```powershell
-   docker logs --tail=30 ipfire-threatmap
-   docker exec ipfire-threatmap /threatmap --check-config
-   ```
+### Option B — with an .env file
 
-   Visit `http://192.168.1.10:8098` using your actual host IP. Check
-   **Settings → System Status → Last accepted syslog** with real IPFire
-   traffic. A reachable web page does not prove that the configured UDP
-   sender address survives Docker Desktop networking. Restrict Windows
-   firewall access to your trusted LAN; do not disable sender validation.
-   HTTP is unencrypted and Docker administrators can inspect container
-   environment variables. See [access options](docs/INSTALL.md#access).
+In PowerShell, create a private working folder and open a configuration file:
+
+```powershell
+New-Item -ItemType Directory -Path "$HOME/ipfire-threatmap" -Force
+Set-Location "$HOME/ipfire-threatmap"
+notepad .env
+```
+
+Save the following plain text as `.env` (not `.env.txt`). Replace the
+example IPs and choose a strong, unique Admin password. The file contains
+credentials; keep it private and do not commit it to Git.
+
+```dotenv
+THREATMAP_IP=192.168.1.10
+IPFIRE_IP=192.168.1.1
+ADMIN_PASSWORD=REPLACE_WITH_A_STRONG_PASSWORD
+GEOIP_AUTO_UPDATE=true
+```
+
+Replace both host addresses in the port mappings with your actual Docker
+host LAN address. Run the entire `docker run` command as one line from
+the folder containing the file.
+
+```powershell
+docker run -d --name ipfire-threatmap --restart unless-stopped --stop-timeout 30 --read-only --cap-drop ALL --security-opt no-new-privileges:true -p 192.168.1.10:514:1514/udp -p 192.168.1.10:8098:8098/tcp --env-file .env -v threatmap-data:/data -v threatmap-history:/history -v threatmap-demo-history:/demo-history ghcr.io/raffe1234/ipfire-threatmap:1.17.0
+```
+
+### Verify startup (both options)
+
+```powershell
+docker logs --tail=30 ipfire-threatmap
+docker exec ipfire-threatmap /threatmap --check-config
+```
+
+Visit `http://192.168.1.10:8098` using your actual host IP. Sign in to
+**Settings → System Status → Receiver diagnostics**, refresh the status
+after IPFire sends logs, and compare UDP datagrams processed, accepted
+syslog messages and unknown-sender rejections. Check **Last accepted
+syslog** and GeoIP signature verification. A reachable web page does
+not prove that UDP arrives or that Docker Desktop preserves the sender
+address. See [receiver troubleshooting](docs/INSTALL.md#receiver-diagnostics).
+
+Restrict Windows firewall access to your trusted LAN; do not disable
+sender validation. HTTP is unencrypted, and Docker administrators can
+inspect container environment variables with either method. See
+[access options](docs/INSTALL.md#access) for password files and restrictions.
+
+For an existing container, preserve the current options and volumes and
+follow [Apply changes](docs/INSTALL.md#apply-changes) instead of starting
+a second container with the same name.
 
 ## Quick start (Docker Compose)
 
@@ -252,7 +288,7 @@ Use the prebuilt Docker image for a normal installation (no local build).
 Choose a version with verified image availability in
 [GitHub Releases](https://github.com/raffe1234/ipfire-threatmap/releases)
 and use the Compose configuration from its Git tag. The worked example below
-uses 1.16.0; if you choose a different published version, use its tag and
+uses 1.17.0; if you choose a different published version, use its tag and
 matching image reference. If no suitable published image is available, use the
 source-build alternative.
 
@@ -281,7 +317,7 @@ For the published-image example, use the matching Git tag (Compose v2.26 or newe
 recommended):
 
 ```sh
-git clone --branch v1.16.0 --depth 1 https://github.com/raffe1234/ipfire-threatmap.git
+git clone --branch v1.17.0 --depth 1 https://github.com/raffe1234/ipfire-threatmap.git
 cd ipfire-threatmap
 ```
 
@@ -310,7 +346,7 @@ For a published-image installation, explicitly select the version in the same pr
 `.env` file:
 
 ```dotenv
-THREATMAP_IMAGE=ghcr.io/raffe1234/ipfire-threatmap:1.16.0
+THREATMAP_IMAGE=ghcr.io/raffe1234/ipfire-threatmap:1.17.0
 ```
 
 For multiple firewalls, use [numbered firewall configuration](docs/INSTALL.md#multiple-ipfire-firewalls-optional). Optionally set `ADMIN_PASSWORD` before starting. **Without a password, everyone who can reach the app can use Settings and control Demo.** Viewer access is always anonymous. HTTP is unencrypted. See [access and storage options](docs/INSTALL.md#configuration-reference).
@@ -362,7 +398,7 @@ Look for UDP **1514** and HTTP **8098** inside the container. Docker forwards ho
 
 ## Quick start (usage)
 
-1. **Verify reception.** Open `http://192.168.1.10:8098` with your host address. In **Settings → System Status**, check **Last accepted syslog** and GeoIP signature verification. An active listener alone cannot confirm delivery.
+1. **Verify reception.** Open `http://192.168.1.10:8098` with your host address. In **Settings → System Status**, check **Last accepted syslog** and GeoIP signature verification. An active listener alone cannot confirm delivery. If no syslog is accepted, check [Receiver diagnostics](docs/INSTALL.md#receiver-diagnostics).
 2. **Watch Live.** In **Settings → General**, select All firewalls or a configured firewall, then set the destination country under Dashboard or its map control.
 3. **Explore Demo.** Choose Demo in General and select **Resume demo** in the Shared Demo generator. Sign in if prompted. Changes affect all Demo viewers. The Live feed continues independently.
 4. **Set up a TV.** Configure Situation Room (Feel, optional Skin, map and statistics). Save a named Display Profile and copy a direct link, or configure the TV browser itself.

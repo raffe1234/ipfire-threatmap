@@ -295,7 +295,12 @@ func (r *syslogRelay) status() *relayStatus {
 
 // Keep transport policy and raw forwarding before parsing in one testable path.
 func acceptSyslog(s *store, firewalls []firewallConfig, sender netip.Addr, data []byte) {
-	if s == nil || s.demo != nil || len(data) > maxSyslogBytes {
+	if s == nil || s.demo != nil {
+		return
+	}
+	// Size rejection retains the existing precedence over sender validation.
+	if len(data) > maxSyslogBytes {
+		s.recordUDPRejection(sender, true)
 		return
 	}
 	sender = sender.Unmap()
@@ -306,4 +311,5 @@ func acceptSyslog(s *store, firewalls []firewallConfig, sender netip.Addr, data 
 			return
 		}
 	}
+	s.recordUDPRejection(sender, false)
 }

@@ -1,5 +1,10 @@
 # Changelog
 
+## Patch 021a — Receiver Diagnostics & Troubleshooting (1.17.0)
+
+- Add read-only Live receiver diagnostics to Admin System Status: total processed UDP datagrams, accepted messages, unknown sender and oversized rejections, and latest observation times and unknown transport address. Session-only fixed-size metadata; preserve the existing sender and size checks, public API, relay, activity and history semantics.
+- Provide Windows PowerShell direct Docker run examples both with and without an environment file, with masked Admin password input for the file-free example, and explain how to diagnose UDP forwarding and sender preservation.
+
 ## Patch 020c — Saved rotation links and PowerShell quick start (1.16.0)
 
 - Separate playback order and transition controls for both Feel and Display Profiles rotation.

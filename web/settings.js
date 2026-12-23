@@ -105,6 +105,20 @@
       receiverRows.push([prefix+'Received / matched',f.received+' / '+f.matched],[prefix+'Last accepted syslog',date(f.last_received)]);
     }
     list('live-status',l.enabled?receiverRows:[['Source','Disabled']]);
+    const rx=d.live.receiver_diagnostics;
+    list('receiver-diagnostics',rx?[
+      ['UDP datagrams processed',rx.datagrams],
+      ['Accepted syslog messages',rx.accepted],
+      ['Rejected · unknown sender',rx.rejected_unknown_sender],
+      ['Rejected · oversized datagram',rx.rejected_oversized],
+      ['Maximum datagram size',rx.max_datagram_bytes+' bytes'],
+      ['Last UDP datagram',date(rx.last_datagram)],
+      ['Last accepted syslog',date(rx.last_accepted)],
+      ['Last unknown sender IP',rx.last_unknown_sender||'Not observed'],
+      ['Last unknown sender rejection',date(rx.last_unknown_at)],
+      ['Last oversized rejection',date(rx.last_oversized_at)]
+    ]:[['Receiver',l.enabled?'Diagnostics unavailable':'Live disabled']]);
+    el('receiver-diagnostics-hint').textContent=!rx?'':!rx.datagrams?'No UDP datagrams have reached the application since startup. Check remote logging, host firewall and UDP port forwarding.':!rx.accepted?'UDP datagrams reach ThreatMap, but none have passed the transport checks. Review the rejection counters.':rx.rejected_unknown_sender?'Syslog is being accepted, but some datagrams were rejected from unconfigured sender addresses.':rx.rejected_oversized?'Syslog is being accepted, but some datagrams exceeded the size limit.':'Syslog is being accepted. Check per-firewall matched counts for inbound firewall drops.';
     const protectedRows=[];
     const appendProtected=(prefix,p,wan)=>{
       const c=p?.candidate;
@@ -168,7 +182,8 @@
       el('status-message').textContent='Snapshot received '+new Date().toLocaleString();
     }catch{
       if(stopped||controller!==c)return;
-      for(const id of ['build-status','live-status','protected-status','relay-status','demo-status','geo-status','live-storage','demo-storage'])list(id,[['Status','Unavailable']]);
+      for(const id of ['build-status','live-status','receiver-diagnostics','protected-status','relay-status','demo-status','geo-status','live-storage','demo-storage'])list(id,[['Status','Unavailable']]);
+      el('receiver-diagnostics-hint').textContent='';
       updateGenerator(null,'Demo controls unavailable.');
       el('status-message').textContent='Status unavailable. Use Refresh status to retry.';
     }finally{

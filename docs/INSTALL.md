@@ -67,8 +67,9 @@ On a fresh host, install Git with `sudo apt update` and `sudo apt install git`. 
 With Docker Desktop running in Linux-container mode, you can also use
 PowerShell directly (without a WSL terminal or Git clone). Follow the
 [complete Windows quick start](../README.md#quick-start-windows-powershell)
-to create a private `.env` file with the host address, IPFire sender,
-Admin password and GeoIP setting and run Docker on one line. Unlike
+and choose direct `-e` options (no file) or a private `.env` file. Both
+configure the host address, IPFire sender, Admin password and GeoIP
+setting and run Docker on one line. Unlike
 Bash, PowerShell uses the backtick for line continuation; a trailing space
 after a backtick breaks continuation. A single line avoids this issue.
 See [PowerShell parsing](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_parsing).
@@ -76,6 +77,8 @@ See [PowerShell parsing](https://learn.microsoft.com/en-us/powershell/module/mic
 The published containers run Linux, not Windows. Windows firewall rules
 and Docker Desktop networking may affect UDP port forwarding and sender
 addresses; confirm actual accepted syslog before relying on Live data.
+See [Receiver diagnostics](#receiver-diagnostics) to check packet delivery
+and sender preservation inside the application without a packet capture.
 Keep sender validation enabled. Windows execution and UDP delivery have
 not yet been independently verified by this project.
 
@@ -88,7 +91,7 @@ Docker Desktop includes Compose. Its virtual network and host firewall can affec
 ### QNAP and other NAS devices
 
 Use Container Station or a compatible Docker engine. Check the CPU architecture and available ports.
-Choose a verified published version; for example, pull `ghcr.io/raffe1234/ipfire-threatmap:1.16.0` directly for a supported architecture and skip the local build. For source builds,
+Choose a verified published version; for example, pull `ghcr.io/raffe1234/ipfire-threatmap:1.17.0` directly for a supported architecture and skip the local build. For source builds,
 save NAS resources by building on another Linux machine matching the NAS architecture. For an amd64 NAS, run these commands from the cloned project on the build host:
 
 ```sh
@@ -118,7 +121,7 @@ available on GHCR for linux/amd64 and linux/arm64 only after both are verified.
 Follow the published-image steps in [Quick start](../README.md#3-check-and-start).
 `compose.release.yaml` uses Compose's `!reset` merge tag to clear the
 local build; use Compose v2.26 or newer, or direct Docker if your engine
-does not support the merge. The example overlay defaults to 1.16.0, never `latest`. Explicitly set `THREATMAP_IMAGE` to the selected release's versioned or immutable image in your private `.env`; use that release's matching configuration. The pull step is explicit and startup uses the
+does not support the merge. The example overlay defaults to 1.17.0, never `latest`. Explicitly set `THREATMAP_IMAGE` to the selected release's versioned or immutable image in your private `.env`; use that release's matching configuration. The pull step is explicit and startup uses the
 already pulled image. For reproducible deployments, set
 `THREATMAP_IMAGE` in `.env` to the exact `immutable_image` value in the
 release's `release.json` (an index digest). Inspect the selected native
@@ -141,7 +144,7 @@ This example starts Live and a paused Demo on a Linux bridge network. It assumes
 For the published-image example (no Git clone or local build required):
 
 ```sh
-docker pull ghcr.io/raffe1234/ipfire-threatmap:1.16.0
+docker pull ghcr.io/raffe1234/ipfire-threatmap:1.17.0
 ```
 
 Use the selected published version or its immutable release digest. Wait for
@@ -173,7 +176,7 @@ docker run -d --name ipfire-threatmap \
   -v threatmap-data:/data \
   -v threatmap-history:/history \
   -v threatmap-demo-history:/demo-history \
-  ghcr.io/raffe1234/ipfire-threatmap:1.16.0
+  ghcr.io/raffe1234/ipfire-threatmap:1.17.0
 docker logs --tail=30 ipfire-threatmap
 docker exec ipfire-threatmap /threatmap --check-config
 ```
@@ -360,7 +363,40 @@ A restart alone retains old environment values. For direct Docker, record the ol
 | Port already allocated | Check host UDP 514 and TCP 8098. An existing syslog server may need to relay a copy. |
 | Connection refused | Check logs and allow time for startup. Run `curl -fsS http://192.168.1.10:8098/healthz` with the correct host and scheme. Expect `ok`. |
 | HTTP 401 or 403 | Sign in for protected Settings. Check peer CIDR, Host including port and proxy origin for denials. |
-| UDP active but no messages | Check the IPFire remote logging destination, actual sender IP, transport, port mapping and LAN firewall. Look for an updated **Last accepted syslog**. |
+| UDP active but no messages | Check **Settings → System Status → Receiver diagnostics**. See [diagnostic interpretation](#receiver-diagnostics) before changing any configuration. |
 | Messages arrive but map is blank | Select a destination, verify GeoIP, check the WAN interface and confirm matching drop logs. Some events have no geographic peer. |
 | Demo is quiet | In Settings → General select Demo, then **Resume demo**. Opening a wallboard leaves the generator paused. |
 | Missing history | Confirm the correct source, period, volume and history switch. Inspect **Data & Storage** before changing permissions or restoring files. |
+
+### Receiver diagnostics
+
+In **Settings → System Status**, select **Refresh status** and inspect
+**Receiver diagnostics (Live only)**. Refresh again after expected
+IPFire traffic. Unlike the public status API, this Admin settings
+snapshot distinguishes transport rejection from absence of UDP reads.
+
+| Observation | Next check |
+| --- | --- |
+| UDP datagrams processed stays at zero | Traffic has not been processed by the application. Check the IPFire logging destination, Windows/Linux host firewall, UDP publishing (normally host 514 to container 1514), and Docker networking. A listening host port is not proof of container delivery. |
+| Unknown sender counter increases | Datagrams reach ThreatMap, but their UDP sender address does not match a configured firewall/relay. Compare the latest unknown sender IP and rejection time with the expected traffic. Docker Desktop or a relay may change that address. |
+| Oversized rejection counter increases | A datagram exceeded the 8192-byte receiver limit. The limit still applies before sender filtering or parsing; the message is not truncated and accepted. |
+| Accepted syslog increases, but matched firewall drops do not | Transport works. Check the IPFire log format, WAN interface, protection family and rules. Not every accepted syslog message is a firewall drop. |
+
+These are in-memory session counters, reset on restart. They count
+datagrams handled by the UDP receive path; packets dropped upstream or
+in the OS socket queue cannot be measured here. Accepted plus both
+rejection categories equals total datagrams processed in a snapshot.
+The latest unknown sender is a transport address, not authenticated
+identity, and is not automatically trusted. Do not blindly allow a NAT
+or proxy address: several original senders may be collapsed into one
+and sender attribution can be lost. Prefer a network that preserves
+the source address or a deliberately configured, isolated trusted relay.
+
+Rejected packets do not enter event parsing, relay, history, coverage
+or the normal accepted counts. Only a fixed set of counters, timestamps
+and the latest unknown sender address are retained. No rejected message
+contents, individual sender history or automatic per-packet logging.
+The information is available in Admin Settings only (if no Admin
+password is configured, Settings is open). For support, share the
+receiver diagnostic rows after redacting sensitive addresses if needed,
+not full environment dumps or private logs.
