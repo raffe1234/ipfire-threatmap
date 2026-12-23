@@ -26,6 +26,7 @@ type receiverConfig struct {
 	firewalls []firewallConfig
 	port      int
 	targets   []netip.AddrPort
+	acceptAny bool
 }
 
 func receiverAddress(raw, name string) (netip.Addr, error) {
@@ -37,7 +38,7 @@ func receiverAddress(raw, name string) (netip.Addr, error) {
 	return ip, nil
 }
 
-func readFirewallConfig(get func(string) string) ([]firewallConfig, error) {
+func readFirewallConfig(get func(string) string, acceptAny bool) ([]firewallConfig, error) {
 	// Any numbered option selects numbered mode. Reject mixed configurations
 	// instead of silently assigning a legacy network boundary to another site.
 	fields := []string{"IP", "NAME", "WAN_INTERFACE", "PROTECTED_WAN_IPS", "PROTECTED_NETWORKS"}
@@ -77,9 +78,13 @@ func readFirewallConfig(get func(string) string) ([]firewallConfig, error) {
 			prefix = fmt.Sprintf("FIREWALL_%d_", id)
 			ipKey = prefix + "IP"
 		}
-		sender, err := receiverAddress(get(ipKey), ipKey)
-		if err != nil {
-			return nil, err
+		var sender netip.Addr
+		var err error
+		if get(ipKey) != "" || numbered || !acceptAny {
+			sender, err = receiverAddress(get(ipKey), ipKey)
+			if err != nil {
+				return nil, err
+			}
 		}
 		if slices.ContainsFunc(firewalls, func(f firewallConfig) bool { return f.sender == sender }) {
 			return nil, fmt.Errorf("%s duplicates another configured transport sender", ipKey)
@@ -111,7 +116,14 @@ func readFirewallConfig(get func(string) string) ([]firewallConfig, error) {
 func readReceiverConfig(get func(string) string) (receiverConfig, error) {
 	var c receiverConfig
 	var err error
-	c.firewalls, err = readFirewallConfig(get)
+	c.acceptAny = true
+	if raw := get("SYSLOG_ACCEPT_ANY_SENDER"); raw != "" {
+		c.acceptAny, err = demoConfig(raw)
+		if err != nil {
+			return c, fmt.Errorf("SYSLOG_ACCEPT_ANY_SENDER must be true or false")
+		}
+	}
+	c.firewalls, err = readFirewallConfig(get, c.acceptAny)
 	if err != nil {
 		return c, err
 	}
@@ -126,6 +138,9 @@ func readReceiverConfig(get func(string) string) (receiverConfig, error) {
 	}
 	var local []netip.Addr
 	if enabled, _ := demoConfig(get("SYSLOG_RELAY_ENABLED")); enabled {
+		if !c.firewalls[0].sender.IsValid() {
+			return c, fmt.Errorf("IPFIRE_IP is required when SYSLOG_RELAY_ENABLED=true (only configured senders are forwarded)")
+		}
 		local, err = localRelayAddresses()
 		if err != nil {
 			return c, fmt.Errorf("inspect relay interfaces: %w", err)

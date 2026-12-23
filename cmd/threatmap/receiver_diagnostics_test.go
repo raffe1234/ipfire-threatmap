@@ -93,6 +93,12 @@ func TestReceiverDiagnosticsActualUDP(t *testing.T) {
 		got.LastUnknownSender != allowed.String() || live.snapshot().Total != 1 {
 		t.Fatal(got)
 	}
+	live.receiver.AcceptAny = true
+	read(other, testDrop)
+	got = live.receiverDiagnosticSnapshot()
+	if got.Datagrams != 4 || got.Accepted != 2 || got.AcceptedUnconfigured != 1 || got.RejectedUnknownSender != 1 || live.snapshot().Total != 2 {
+		t.Fatal(got)
+	}
 }
 
 func TestReceiverDiagnosticsAdminOnly(t *testing.T) {
@@ -158,5 +164,52 @@ func TestReceiverDiagnosticSnapshotConcurrent(t *testing.T) {
 	d := live.receiverDiagnosticSnapshot()
 	if d.Datagrams != 200 || d.Accepted != 100 || d.RejectedUnknownSender != 100 {
 		t.Fatal(d)
+	}
+}
+
+func TestAnySenderAttribution(t *testing.T) {
+	known, other, unknown := netip.MustParseAddr("192.0.2.1"), netip.MustParseAddr("192.0.2.2"), netip.MustParseAddr("172.17.0.1")
+	for _, multi := range []bool{false, true} {
+		fws := []firewallConfig{{id: 1, sender: known, wan: "red0"}}
+		if multi {
+			fws = append(fws, firewallConfig{id: 3, sender: other, wan: "ppp0"})
+		}
+		s := &store{firewalls: fws, receiver: receiverSettings{AcceptAny: true}}
+		s.initFirewallViews()
+		acceptSyslog(s, fws, known, []byte(testDrop))
+		acceptSyslog(s, fws, unknown, []byte(testDrop))
+		acceptSyslog(s, fws, unknown, []byte(strings.Repeat("x", maxSyslogBytes+1)))
+		snap, d := s.snapshot(), s.receiverDiagnosticSnapshot()
+		if snap.Received != 2 || snap.Total != 2 || d.Datagrams != 3 || d.Accepted != 2 || d.AcceptedUnconfigured != 1 || d.RejectedOversized != 1 || d.RejectedUnknownSender != 0 || d.LastUnconfiguredSender != unknown.String() || d.LastUnconfiguredAt == "" {
+			t.Fatal(multi, snap, d)
+		}
+		if multi {
+			if d.Unattributed != 1 || snap.Events[0].FirewallID != 0 || s.individual[0].snapshot().Received != 1 || s.individual[2].snapshot().Received != 0 {
+				t.Fatal(snap, d)
+			}
+			for _, msg := range []string{sampleIPS, sampleBlocklist, sampleDNS} {
+				acceptSyslog(s, fws, unknown, []byte(msg))
+			}
+			combined := s.snapshot()
+			if combined.IPS.Total != 1 || combined.IPS.Events[0].FirewallID != 0 || combined.IPS.Events[0].Direction != "unknown" || combined.Blocklists.Total != 1 || combined.Blocklists.Events[0].FirewallID != 0 || combined.Blocklists.Events[0].Direction != "unknown" || combined.DNS.Total != 1 || s.individual[0].snapshot().Received != 1 || s.individual[2].snapshot().Received != 0 {
+				t.Fatal(combined)
+			}
+		} else if d.Unattributed != 0 || snap.Events[0].FirewallID != 1 || s.individual[0].snapshot().Received != 2 {
+			t.Fatal(snap, d)
+		}
+	}
+}
+
+func TestAnySenderDoesNotRelayUnconfigured(t *testing.T) {
+	c := relayListener(t)
+	r := startRelay([]netip.AddrPort{c.LocalAddr().(*net.UDPAddr).AddrPort()})
+	known := netip.MustParseAddr("192.0.2.1")
+	fws := []firewallConfig{{id: 1, sender: known, wan: "red0"}}
+	s := &store{relay: r, receiver: receiverSettings{AcceptAny: true}}
+	acceptSyslog(s, fws, netip.MustParseAddr("172.17.0.1"), []byte(testDrop))
+	acceptSyslog(s, fws, known, []byte(testDrop))
+	r.close()
+	if s.snapshot().Received != 2 || r.status().Targets[0].Enqueued != 1 || r.status().Targets[0].Sent != 1 {
+		t.Fatal(s.snapshot(), r.status())
 	}
 }

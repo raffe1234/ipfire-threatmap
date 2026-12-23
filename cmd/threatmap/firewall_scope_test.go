@@ -124,6 +124,7 @@ func TestFirewallScopedActivityCoverage(t *testing.T) {
 		a.clock = func() time.Time { return now }
 		a.recordFirewallProtection(1, 2, 1, 1, 0, 0)
 		a.recordFirewallProtection(3, 3, 1, 0, 1, 1)
+		a.recordFirewallProtection(0, 1, 1, 0, 0, 0)
 	}
 	end := start.Add(90 * time.Second)
 	p := historyPeriods["1h"]
@@ -132,7 +133,7 @@ func TestFirewallScopedActivityCoverage(t *testing.T) {
 	one := a.report(end, p)
 	p.firewallID = 3
 	three := a.report(end, p)
-	if all.Received != 399 || all.Matched != 170 || all.ObservedSeconds != 120 ||
+	if all.Received != 459 || all.Matched != 230 || all.ObservedSeconds != 120 ||
 		one.Received != 120 || one.Matched != 60 || one.DNS != 60 || one.IPS != 0 || one.ObservedSeconds != 60 ||
 		three.Received != 180 || three.Matched != 60 || three.DNS != 0 || three.IPS != 60 || three.Blocklists != 60 || three.ObservedSeconds != 60 {
 		t.Fatal(all, one, three)

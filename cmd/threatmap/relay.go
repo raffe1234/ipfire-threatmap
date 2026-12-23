@@ -305,11 +305,31 @@ func acceptSyslog(s *store, firewalls []firewallConfig, sender netip.Addr, data 
 	}
 	sender = sender.Unmap()
 	for _, fw := range firewalls {
-		if sender == fw.sender {
+		if fw.sender.IsValid() && sender == fw.sender {
 			s.relay.offer(data)
 			s.add(string(data), fw)
 			return
 		}
+	}
+	if s.receiver.AcceptAny && sender.IsValid() {
+		// Never forward unconfigured traffic: permissive reception must not
+		// bypass existing relay loop-protection and sender selection.
+		if len(firewalls) == 1 {
+			s.addReceived(string(data), firewalls[0], sender)
+		} else {
+			fw := firewallConfig{}
+			if len(firewalls) > 0 {
+				fw.wan = firewalls[0].wan
+				for _, cfg := range firewalls[1:] {
+					if cfg.wan != fw.wan {
+						fw.wan = ""
+						break
+					}
+				}
+			}
+			s.addReceived(string(data), fw, sender)
+		}
+		return
 	}
 	s.recordUDPRejection(sender, false)
 }

@@ -9,9 +9,11 @@ import (
 )
 
 type receiverSettings struct {
-	Port        int    `json:"port"`
-	WAN         string `json:"wan_interface,omitempty"`
-	GeoInterval string `json:"geoip_update_interval,omitempty"`
+	Port              int    `json:"port"`
+	AcceptAny         bool   `json:"accept_any_sender"`
+	ConfiguredSenders int    `json:"configured_senders"`
+	WAN               string `json:"wan_interface,omitempty"`
+	GeoInterval       string `json:"geoip_update_interval,omitempty"`
 }
 
 type storageSettings struct {

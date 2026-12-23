@@ -1,5 +1,11 @@
 # Changelog
 
+## Patch 021b — Flexible Syslog Receiver (1.17.1)
+
+- Accept any reachable syslog sender by default on trusted LANs, including Docker Desktop transports that rewrite source addresses. Make the single-firewall sender IP optional; explicit strict mode retains configured-sender filtering.
+- Retain configured multi-firewall attribution; unconfigured traffic in multi-firewall installations appears only in combined Live observations. No dynamic sender slots or site-specific inference. Only configured senders can be relayed; rejected and oversized traffic remain excluded from forwarding and parsing.
+- Expose the receiver policy and unconfigured/combined-only session counters in Admin diagnostics. Simplify Linux and Windows direct installation examples without mandatory passwords or environment files.
+
 ## Patch 021a — Receiver Diagnostics & Troubleshooting (1.17.0)
 
 - Add read-only Live receiver diagnostics to Admin System Status: total processed UDP datagrams, accepted messages, unknown sender and oversized rejections, and latest observation times and unknown transport address. Session-only fixed-size metadata; preserve the existing sender and size checks, public API, relay, activity and history semantics.

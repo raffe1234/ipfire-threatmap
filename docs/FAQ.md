@@ -30,8 +30,7 @@ different measurements; none proves that an attacker is present.
 Check **Settings → System Status** for a fresh accepted syslog timestamp and
 a signed GeoIP database, then select a destination country in the relevant
 display settings. Only eligible events with geographic data draw map paths.
-Ensure IPFire logs the desired feed, the transport sender matches
-`IPFIRE_IP` or the numbered firewall IP, and its configured WAN interface matches the records.
+Ensure IPFire logs the desired feed, the configured WAN interface matches the records. Individual firewall attribution and strict reception require matching transport sender addresses.
 UDP logging may be incomplete; quiet feeds do not prove protection is disabled
 or that no activity occurred. See [troubleshooting](INSTALL.md#troubleshooting)
 and the [supported protection sources](../README.md#scope-and-safety).
@@ -44,8 +43,7 @@ Open **Settings → System Status → Receiver diagnostics** and refresh.
 If unknown-sender rejections increase, the application received UDP
 from an unconfigured transport address; Docker Desktop or another
 relay may have changed the sender IP. If the total stays zero, check
-the forwarding path to the container. Do not disable sender validation
-or blindly trust a rewritten IP. See [receiver diagnostics](INSTALL.md#receiver-diagnostics).
+the forwarding path to the container. Default any-sender mode handles Docker Desktop source rewriting without changing host firewall rules. Strict mode is available where needed. A shared transport address cannot distinguish multiple firewalls. See [receiver diagnostics](INSTALL.md#receiver-diagnostics).
 
 ## What do the arcs and origin countries mean?
 

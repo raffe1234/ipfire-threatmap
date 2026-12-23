@@ -144,7 +144,7 @@ type store struct {
 	firewallRuntime [maxFirewalls]firewallRuntime // protected by mu
 	relay           *syslogRelay                  // immutable, live only
 	receiver        receiverSettings              // immutable after startup; live only
-	rejectedUDP     receiverRejections            // Live transport rejections, protected by mu
+	udpDiagnostics  receiverSessionDiagnostics    // Live transport diagnostics, protected by mu
 	geo             geoDatabase
 	history         *history
 	activity        *activityTracker
@@ -174,6 +174,12 @@ type snapshot struct {
 }
 
 func (s *store) add(line string, fw firewallConfig) {
+	s.addReceived(line, fw, netip.Addr{})
+}
+
+// A valid unconfigured sender is metadata for the admin-only session counters.
+// Slot zero means combined-only, with no inferred site or protected networks.
+func (s *store) addReceived(line string, fw firewallConfig, unconfigured netip.Addr) {
 	wan := fw.wan
 	if s.demo != nil {
 		return
@@ -186,7 +192,17 @@ func (s *store) add(line string, fw firewallConfig) {
 	var ok bool
 	// A Reporter record must never enter the firewall parser, even when malformed.
 	if !strings.HasPrefix(line, "<28>kresd[") && !strings.HasPrefix(line, "<172>suricata-reporter[") && !strings.Contains(line, "kernel: BLKLST_") {
-		e, ok = parse(line, wan)
+		if wan != "" {
+			e, ok = parse(line, wan)
+		} else if fw.id == 0 {
+			// No single WAN interface is known. Recognize an inbound DROP only
+			// if it matches a configured WAN interface; never infer a site.
+			for _, cfg := range s.firewalls {
+				if e, ok = parse(line, cfg.wan); ok {
+					break
+				}
+			}
+		}
 	}
 	if ipsOK {
 		fw.protected.classify(&a, s.geo)
@@ -203,10 +219,14 @@ func (s *store) add(line string, fw firewallConfig) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	runtime := &s.firewallRuntime[fw.id-1]
-	runtime.received++
-	runtime.lastReceived = now.UTC()
-	runtime.observed.record(candidate, now)
+	if unconfigured.IsValid() {
+		s.udpDiagnostics.acceptedUnconfigured++
+		s.udpDiagnostics.lastUnconfiguredSender = unconfigured.Unmap().WithZone("")
+		s.udpDiagnostics.lastUnconfigured = now.UTC()
+		if fw.id == 0 {
+			s.udpDiagnostics.unattributed++
+		}
+	}
 	e.FirewallID, a.FirewallID, b.FirewallID, d.FirewallID = fw.id, fw.id, fw.id, fw.id
 	count := func(ok bool) uint64 {
 		if ok {
@@ -214,13 +234,21 @@ func (s *store) add(line string, fw firewallConfig) {
 		}
 		return 0
 	}
-	runtime.matched += count(ok)
+	if fw.id != 0 {
+		runtime := &s.firewallRuntime[fw.id-1]
+		runtime.received++
+		runtime.lastReceived = now.UTC()
+		runtime.observed.record(candidate, now)
+		runtime.matched += count(ok)
+	}
 	s.activity.recordFirewallProtection(fw.id, 1, count(ok), count(dnsOK), count(ipsOK), count(blocklistOK))
 	s.recordParsed(now, e, ok, d, dnsOK, a, ipsOK, b, blocklistOK)
-	if view := s.individual[fw.id-1]; view != nil {
-		view.mu.Lock()
-		view.recordParsed(now, e, ok, d, dnsOK, a, ipsOK, b, blocklistOK)
-		view.mu.Unlock()
+	if fw.id != 0 {
+		if view := s.individual[fw.id-1]; view != nil {
+			view.mu.Lock()
+			view.recordParsed(now, e, ok, d, dnsOK, a, ipsOK, b, blocklistOK)
+			view.mu.Unlock()
+		}
 	}
 }
 
@@ -473,7 +501,12 @@ func run() error {
 		s.initFirewallViews()
 		s.relay = startRelay(receiver.targets)
 		defer s.relay.close()
-		s.receiver = receiverSettings{Port: receiver.port}
+		s.receiver = receiverSettings{Port: receiver.port, AcceptAny: receiver.acceptAny}
+		for _, fw := range receiver.firewalls {
+			if fw.sender.IsValid() {
+				s.receiver.ConfiguredSenders++
+			}
+		}
 		if len(receiver.firewalls) == 1 {
 			s.receiver.WAN = receiver.firewalls[0].wan
 		}
@@ -497,7 +530,10 @@ func run() error {
 				acceptSyslog(s, receiver.firewalls, from.Addr(), buf[:n])
 			}
 		}()
-		log.Printf("ThreatMap listening on UDP %d (%d configured transport senders)", receiver.port, len(receiver.firewalls))
+		log.Printf("ThreatMap listening on UDP %d (accept any sender: %t; %d firewall slots)", receiver.port, receiver.acceptAny, len(receiver.firewalls))
+		if receiver.acceptAny {
+			log.Print("WARNING: Syslog accepts any reachable sender; log identity is not verified. Trusted LAN only. Only configured senders are relayed.")
+		}
 	}
 	if demo != nil {
 		demo.activity.begin(time.Now())

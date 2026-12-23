@@ -512,7 +512,7 @@ families. The following counts are not counts of unique attacks:
 
 | Family | What is counted |
 | --- | --- |
-| Received syslog | Accepted syslog datagrams from the configured sender(s), including unmatched messages. |
+| Received syslog | Accepted syslog datagrams, including unmatched messages. By default any reachable sender is accepted; separate firewall views include only traffic assigned to that slot. |
 | Firewall | Logged matched inbound firewall drops. |
 | IP Address Blocklists | Logged matched blocklist drops, with direction when known. |
 | IPS / Suricata | Supported Reporter alerts; an alert is not necessarily a blocking action. |
@@ -591,16 +591,14 @@ snapshot. This page is read-only and does not request event history.
   Received and matched counts differ because not every log is a
   supported protection record.
 - **Receiver diagnostics:** Live session UDP datagrams, accepted syslog,
-  unknown-sender and oversized rejections, latest observation times and
-  the most recent unknown transport address. These are read-only,
+  unconfigured-sender acceptances, combined-only counts, strict-mode unknown-sender and oversized rejections, latest observation times and transport addresses. These are read-only,
   in-memory Admin diagnostics. No rejected message enters parsing,
-  history or relay. The latest unknown sender is not automatically
-  trusted. See [how to interpret the counters](INSTALL.md#receiver-diagnostics).
+  history or relay. Sender addresses are not authenticated; default acceptance is for trusted LANs, not an identity verification. See [how to interpret the counters](INSTALL.md#receiver-diagnostics).
 - **Protected networks:** Check the configured WAN interface, WAN
   addresses and internal networks per slot. The observed WAN
   destination is a suggestion, not automatically trusted or used to
   change configuration. Previously stored alerts are not reclassified.
-- **Syslog forwarding:** When enabled, accepted datagrams are offered
+- **Syslog forwarding:** When enabled, datagrams from explicitly configured transport senders are offered
   to explicitly configured trusted downstream receivers. Sent indicates
   local OS acceptance, not delivery. Demo is never forwarded.
 - **GeoIP:** Check that a database is available with a verified signature,

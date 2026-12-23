@@ -103,13 +103,13 @@ See [map and flag credits](docs/LICENSES.md#third-party-components), [Sentinel i
 
 No IPFire, Compose, GeoIP download or real traffic required. Install [Docker](docs/INSTALL.md#prepare-the-host).
 If [GitHub Releases](https://github.com/raffe1234/ipfire-threatmap/releases) lists
-the 1.17.0 container as publicly available, run:
+the 1.17.1 container as publicly available, run:
 
 ```sh
-docker pull ghcr.io/raffe1234/ipfire-threatmap:1.17.0
+docker pull ghcr.io/raffe1234/ipfire-threatmap:1.17.1
 docker run --rm --name threatmap-demo --read-only --cap-drop ALL \
   --security-opt no-new-privileges:true -e DEMO_MODE=true \
-  -p 127.0.0.1:8099:8098 ghcr.io/raffe1234/ipfire-threatmap:1.17.0
+  -p 127.0.0.1:8099:8098 ghcr.io/raffe1234/ipfire-threatmap:1.17.1
 ```
 
 Otherwise install Git and run the source-build alternative in a Linux or
@@ -148,12 +148,11 @@ this method or the Compose installation below, not both.
    succeed before continuing. Use `sudo` for Docker commands if required.
 
    ```sh
-   docker pull ghcr.io/raffe1234/ipfire-threatmap:1.17.0
+   docker pull ghcr.io/raffe1234/ipfire-threatmap:1.17.1
    ```
 
 4. Start ThreatMap. Replace all three occurrences of `192.168.1.10` with
-   your Docker host's LAN address, and `192.168.1.1` with your IPFire
-   sender address. This example enables automatic signed GeoIP updates;
+   your Docker host's LAN address. This example enables automatic signed GeoIP updates;
    history is off and the optional Demo starts paused.
 
    **Trusted LAN only:** without an Admin password, anyone who can reach
@@ -168,12 +167,11 @@ this method or the Compose installation below, not both.
      -p 192.168.1.10:514:1514/udp \
      -p 192.168.1.10:8098:8098/tcp \
      -e THREATMAP_IP=192.168.1.10 \
-     -e IPFIRE_IP=192.168.1.1 \
      -e GEOIP_AUTO_UPDATE=true \
      -v threatmap-data:/data \
      -v threatmap-history:/history \
      -v threatmap-demo-history:/demo-history \
-     ghcr.io/raffe1234/ipfire-threatmap:1.17.0
+     ghcr.io/raffe1234/ipfire-threatmap:1.17.1
    ```
 
    Allow a few seconds for startup, then check:
@@ -186,7 +184,7 @@ this method or the Compose installation below, not both.
    Open `http://192.168.1.10:8098` (using your host address) and check
    **Settings → System Status → Last accepted syslog** and GeoIP signature
    verification. The first database download may take a little longer.
-   The receiving network must preserve the configured syslog sender IP.
+   By default the receiver accepts any sender reaching UDP 514. Use only a trusted LAN; logs and sender identities are not authenticated.
 
 5. See [Quick start (usage)](#quick-start-usage) for Dashboard and
    Situation Room, or the [Docker options](docs/INSTALL.md#docker-options)
@@ -206,7 +204,7 @@ Complete [IPFire remote logging setup](#quick-start-docker-run-with-real-data).
 Pull the published image and wait for the pull to succeed:
 
 ```powershell
-docker pull ghcr.io/raffe1234/ipfire-threatmap:1.17.0
+docker pull ghcr.io/raffe1234/ipfire-threatmap:1.17.1
 ```
 
 Choose **one** of the two equivalent Docker run methods below. Both use the
@@ -215,19 +213,16 @@ same named volumes, ports and security options. They assume a new installation.
 ### Option A — without an .env file
 
 Replace all three occurrences of `192.168.1.10` with the Windows Docker
-host's LAN address, and `192.168.1.1` with IPFire's sender address.
-Enter a strong, non-empty Admin password at the masked prompt, then run
-the entire Docker command on one line. The password is passed from the
-PowerShell environment, not written directly in the command history.
+host's LAN address. Run the entire Docker command on one line.
+No `.env` file or Admin password is needed for this trusted-LAN example.
 
 ```powershell
-$env:ADMIN_PASSWORD = ([System.Net.NetworkCredential]::new('', (Read-Host 'Choose an Admin password' -AsSecureString))).Password
-docker run -d --name ipfire-threatmap --restart unless-stopped --stop-timeout 30 --read-only --cap-drop ALL --security-opt no-new-privileges:true -p 192.168.1.10:514:1514/udp -p 192.168.1.10:8098:8098/tcp -e THREATMAP_IP=192.168.1.10 -e IPFIRE_IP=192.168.1.1 -e ADMIN_PASSWORD -e GEOIP_AUTO_UPDATE=true -v threatmap-data:/data -v threatmap-history:/history -v threatmap-demo-history:/demo-history ghcr.io/raffe1234/ipfire-threatmap:1.17.0
-Remove-Item Env:ADMIN_PASSWORD
+docker run -d --name ipfire-threatmap --restart unless-stopped --stop-timeout 30 --read-only --cap-drop ALL --security-opt no-new-privileges:true -p 192.168.1.10:514:1514/udp -p 192.168.1.10:8098:8098/tcp -e THREATMAP_IP=192.168.1.10 -e GEOIP_AUTO_UPDATE=true -v threatmap-data:/data -v threatmap-history:/history -v threatmap-demo-history:/demo-history ghcr.io/raffe1234/ipfire-threatmap:1.17.1
 ```
 
-The last command removes the temporary password variable from this shell;
-it does not change the running container's password.
+Without an Admin password, anyone who can reach the app can change Settings
+and control Demo. See [access options](docs/INSTALL.md#access) to restrict
+administration.
 
 ### Option B — with an .env file
 
@@ -240,13 +235,10 @@ notepad .env
 ```
 
 Save the following plain text as `.env` (not `.env.txt`). Replace the
-example IPs and choose a strong, unique Admin password. The file contains
-credentials; keep it private and do not commit it to Git.
+example host IP. An Admin password is optional; if you set one, keep the file private and do not commit it to Git.
 
 ```dotenv
 THREATMAP_IP=192.168.1.10
-IPFIRE_IP=192.168.1.1
-ADMIN_PASSWORD=REPLACE_WITH_A_STRONG_PASSWORD
 GEOIP_AUTO_UPDATE=true
 ```
 
@@ -255,7 +247,7 @@ host LAN address. Run the entire `docker run` command as one line from
 the folder containing the file.
 
 ```powershell
-docker run -d --name ipfire-threatmap --restart unless-stopped --stop-timeout 30 --read-only --cap-drop ALL --security-opt no-new-privileges:true -p 192.168.1.10:514:1514/udp -p 192.168.1.10:8098:8098/tcp --env-file .env -v threatmap-data:/data -v threatmap-history:/history -v threatmap-demo-history:/demo-history ghcr.io/raffe1234/ipfire-threatmap:1.17.0
+docker run -d --name ipfire-threatmap --restart unless-stopped --stop-timeout 30 --read-only --cap-drop ALL --security-opt no-new-privileges:true -p 192.168.1.10:514:1514/udp -p 192.168.1.10:8098:8098/tcp --env-file .env -v threatmap-data:/data -v threatmap-history:/history -v threatmap-demo-history:/demo-history ghcr.io/raffe1234/ipfire-threatmap:1.17.1
 ```
 
 ### Verify startup (both options)
@@ -273,9 +265,7 @@ syslog** and GeoIP signature verification. A reachable web page does
 not prove that UDP arrives or that Docker Desktop preserves the sender
 address. See [receiver troubleshooting](docs/INSTALL.md#receiver-diagnostics).
 
-Restrict Windows firewall access to your trusted LAN; do not disable
-sender validation. HTTP is unencrypted, and Docker administrators can
-inspect container environment variables with either method. See
+Use only a trusted LAN. Docker Desktop may rewrite the sender address; default any-sender reception handles this without changes to Windows firewall rules. For strict reception, set `SYSLOG_ACCEPT_ANY_SENDER=false` and specify the actual transport sender. HTTP is unencrypted, and Docker administrators can inspect container environment variables. See
 [access options](docs/INSTALL.md#access) for password files and restrictions.
 
 For an existing container, preserve the current options and volumes and
@@ -288,7 +278,7 @@ Use the prebuilt Docker image for a normal installation (no local build).
 Choose a version with verified image availability in
 [GitHub Releases](https://github.com/raffe1234/ipfire-threatmap/releases)
 and use the Compose configuration from its Git tag. The worked example below
-uses 1.17.0; if you choose a different published version, use its tag and
+uses 1.17.1; if you choose a different published version, use its tag and
 matching image reference. If no suitable published image is available, use the
 source-build alternative.
 
@@ -317,7 +307,7 @@ For the published-image example, use the matching Git tag (Compose v2.26 or newe
 recommended):
 
 ```sh
-git clone --branch v1.17.0 --depth 1 https://github.com/raffe1234/ipfire-threatmap.git
+git clone --branch v1.17.1 --depth 1 https://github.com/raffe1234/ipfire-threatmap.git
 cd ipfire-threatmap
 ```
 
@@ -335,18 +325,17 @@ cp -n .env.example .env
 chmod 600 .env
 ```
 
-Already cloned the project? For a published image, use the matching Git tag/configuration; for a source build, use your existing directory. Keep your private `.env` and existing Compose project name when updating. Edit **.env** in a text editor. Replace both examples with your own addresses. The public [.env.example](.env.example) ships in the source download and must stay free of private values.
+Already cloned the project? For a published image, use the matching Git tag/configuration; for a source build, use your existing directory. Keep your private `.env` and existing Compose project name when updating. Edit **.env** in a text editor. Replace the host address with your own address. The public [.env.example](.env.example) ships in the source download and must stay free of private values.
 
 ```dotenv
 THREATMAP_IP=192.168.1.10
-IPFIRE_IP=192.168.1.1
 ```
 
 For a published-image installation, explicitly select the version in the same private
 `.env` file:
 
 ```dotenv
-THREATMAP_IMAGE=ghcr.io/raffe1234/ipfire-threatmap:1.17.0
+THREATMAP_IMAGE=ghcr.io/raffe1234/ipfire-threatmap:1.17.1
 ```
 
 For multiple firewalls, use [numbered firewall configuration](docs/INSTALL.md#multiple-ipfire-firewalls-optional). Optionally set `ADMIN_PASSWORD` before starting. **Without a password, everyone who can reach the app can use Settings and control Demo.** Viewer access is always anonymous. HTTP is unencrypted. See [access and storage options](docs/INSTALL.md#configuration-reference).
@@ -477,7 +466,7 @@ read-only.
 
 ## Scope and safety
 
-- **Keep access local.** Use a trusted LAN or management VLAN. Exclude guest networks and restrict UDP to your sender. Do not expose the service to the internet. Anyone with Viewer access can read event data, IP addresses, enabled history and optional DNS details through the UI and APIs.
+- **Keep access local.** Use a trusted LAN or management VLAN. Exclude guest networks; restrict UDP to your sender if strict reception is required. Do not expose the service to the internet. Anyone with Viewer access can read event data, IP addresses, enabled history and optional DNS details through the UI and APIs.
 - **Protect administration.** An optional password restricts Settings and shared Demo controls. HTTP carries credentials and sessions in clear text. You can supply your own certificate or configure a trusted proxy. See [HTTP security](docs/DEVELOPMENT.md#http-security-012b). Use synthetic Demo data for public screenshots and recordings.
 - **Understand the counters.** A packet, an IPS alert and a DNS rule hit measure different things. A drop alone does not establish an attack. Session counters reset at restart. Activity uses completed UTC minutes over 1h, 24h or 7d. Missing observations differ from an observed zero. Recent table filters leave the map and statistics unchanged.
 - **Understand the map.** Locations estimate network geography. Arcs are illustrative. Country, ASN and organization lookups use a local IPFire Location database. ThreatMap sends no per-IP lookup requests.
@@ -485,7 +474,7 @@ read-only.
 
 ## Optional syslog forwarding
 
-By default, ThreatMap does not forward any logs. Enable forwarding only to explicitly trusted receivers. When using the published-image overlay, include both Compose files as above:
+By default, ThreatMap does not forward any logs. Configure the actual transport sender (`IPFIRE_IP` or numbered slots) before enabling forwarding, and use only explicitly trusted receivers. When using the published-image overlay, include both Compose files as above:
 
 ```sh
 export SYSLOG_RELAY_ENABLED=true
@@ -493,9 +482,9 @@ export SYSLOG_RELAY_TARGETS=192.168.1.20:514,192.168.1.21:514
 docker compose up -d
 ```
 
-These are example destinations, not defaults. Configure up to four literal IPv4 `IP:port` or IPv6 `[IP]:port` endpoints. All accepted UDP datagrams (up to 8192 bytes), including logs not matched by ThreatMap, are offered for forwarding unchanged before parsing. Demo never forwards. See **Settings > System status > Syslog forwarding** for per-target counters and last local send. `Sent` does not prove remote delivery or persistence. UDP is unencrypted and best effort; logs may contain sensitive information. Use trusted LAN destinations and network access controls. There is no browser-based configuration or test-send endpoint.
+These are example destinations, not defaults. Configure up to four literal IPv4 `IP:port` or IPv6 `[IP]:port` endpoints. Accepted UDP datagrams from configured transport senders (up to 8192 bytes), including logs not matched by ThreatMap, are offered for forwarding unchanged before parsing. Unconfigured senders are received for observation only. Demo never forwards. See **Settings > System status > Syslog forwarding** for per-target counters and last local send. `Sent` does not prove remote delivery or persistence. UDP is unencrypted and best effort; logs may contain sensitive information. Use trusted LAN destinations and network access controls. There is no browser-based configuration or test-send endpoint.
 
-For audit-critical logging, prefer **IPFire → existing log server → ThreatMap** (a one-way copy). Set `IPFIRE_IP` to the upstream server's transport address instead of the firewall's address and leave ThreatMap forwarding disabled unless an acyclic downstream route is deliberately configured. ThreatMap accepts only the configured transport senders (one by default, up to ten with numbered firewall slots); it does not authenticate them. A shared relay address cannot distinguish different firewalls. Never forward back to an upstream server. See [relay details and limits](docs/DEVELOPMENT.md#syslog-relay-010c). IPFire's [remote logging documentation](https://www.ipfire.org/docs/configuration/logs/logsettings) recommends UDP.
+For audit-critical logging, prefer **IPFire → existing log server → ThreatMap** (a one-way copy). Set `IPFIRE_IP` to the upstream server's transport address instead of the firewall's address and leave ThreatMap forwarding disabled unless an acyclic downstream route is deliberately configured. By default ThreatMap accepts any reachable sender for observation. Only explicitly configured transport senders are eligible for forwarding. For strict reception, set `SYSLOG_ACCEPT_ANY_SENDER=false`. Up to ten configured firewall slots are supported; sender identity is not authenticated. A shared relay address cannot distinguish different firewalls. Never forward back to an upstream server. See [relay details and limits](docs/DEVELOPMENT.md#syslog-relay-010c). IPFire's [remote logging documentation](https://www.ipfire.org/docs/configuration/logs/logsettings) recommends UDP.
 
 ## IPS / Suricata
 

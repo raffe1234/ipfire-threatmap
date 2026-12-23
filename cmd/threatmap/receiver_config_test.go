@@ -27,7 +27,7 @@ func TestReceiverOptions(t *testing.T) {
 		t.Fatalf("overrides: %+v %v", cfg, err)
 	}
 	for key, values := range map[string][]string{
-		"IPFIRE_IP":     {"", "host.invalid", "192.0.2.1:514", "::", "::ffff:0.0.0.0", "ff02::1", "fe80::1%eth0", "192.0.2.0/24"},
+		"IPFIRE_IP":     {"host.invalid", "192.0.2.1:514", "::", "::ffff:0.0.0.0", "ff02::1", "fe80::1%eth0", "192.0.2.0/24"},
 		"THREATMAP_IP":  {"0.0.0.0", "255.255.255.255", "224.0.0.1", "host.invalid"},
 		"WAN_INTERFACE": {"red 0", "red0\n", "IN=red0", "red0/1"},
 		"SYSLOG_PORT":   {"65536", "0"},
@@ -154,5 +154,40 @@ func TestMultiFirewallAttributionAndIsolation(t *testing.T) {
 	acceptSyslog(demo, cfg.firewalls, cfg.firewalls[0].sender, []byte(drop))
 	if demo.snapshot().Received != 0 || len(demo.status().Firewalls) != 0 || len(sourceSettings(demo, false).Firewalls) != 0 {
 		t.Fatal("live attribution leaked into demo")
+	}
+}
+
+func TestAnySenderConfiguration(t *testing.T) {
+	env := map[string]string{}
+	read := func() (receiverConfig, error) { return readReceiverConfig(func(k string) string { return env[k] }) }
+	cfg, err := read()
+	if err != nil || !cfg.acceptAny || len(cfg.firewalls) != 1 || cfg.firewalls[0].sender.IsValid() {
+		t.Fatal(cfg, err)
+	}
+	env["SYSLOG_ACCEPT_ANY_SENDER"] = "false"
+	if _, err = read(); err == nil {
+		t.Fatal("strict mode accepted missing sender")
+	}
+	env["IPFIRE_IP"] = "192.0.2.1"
+	if cfg, err = read(); err != nil || cfg.acceptAny {
+		t.Fatal(cfg, err)
+	}
+	env["SYSLOG_ACCEPT_ANY_SENDER"] = "invalid"
+	if _, err = read(); err == nil || !strings.Contains(err.Error(), "SYSLOG_ACCEPT_ANY_SENDER") {
+		t.Fatal(err)
+	}
+	delete(env, "SYSLOG_ACCEPT_ANY_SENDER")
+	delete(env, "IPFIRE_IP")
+	env["FIREWALL_1_IP"] = "192.0.2.1"
+	env["FIREWALL_2_IP"] = "192.0.2.2"
+	if cfg, err = read(); err != nil || !cfg.acceptAny || len(cfg.firewalls) != 2 {
+		t.Fatal(cfg, err)
+	}
+	delete(env, "FIREWALL_1_IP")
+	delete(env, "FIREWALL_2_IP")
+	env["SYSLOG_RELAY_ENABLED"] = "true"
+	env["SYSLOG_RELAY_TARGETS"] = "192.0.2.20:514"
+	if _, err = read(); err == nil || !strings.Contains(err.Error(), "IPFIRE_IP") {
+		t.Fatal(err)
 	}
 }

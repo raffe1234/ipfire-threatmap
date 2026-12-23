@@ -4,7 +4,7 @@ IPFire ThreatMap is an independent open-source project intended for
 trusted LANs or management networks, not public internet exposure. Stable
 versioned releases are available, but there is no guaranteed security response
 time. Dependency scanner findings and reported fixes are advisory; a release
-is not a security certification. Keep your installation up to date.
+is not a security certification. Keep your installation up to date. UDP syslog is unauthenticated; default any-sender reception is for trusted networks and can accept fabricated records. Set `SYSLOG_ACCEPT_ANY_SENDER=false` with configured transport addresses for strict reception; never expose the syslog port to the internet.
 
 ## Reporting a vulnerability
 

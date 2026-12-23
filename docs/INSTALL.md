@@ -17,7 +17,7 @@ announces it as available, or build from source.
 | QNAP TS-653A, linux/amd64 | Repeated practical Docker runs using Qnet, real IPFire syslog, signed GeoIP and persistent history. |
 | Native linux/arm64 | Native CI builds, application tests and verified multi-platform releases. No independent physical ARM device installation verified yet. |
 | Ubuntu, other Linux distributions, other NAS hosts | Installation starting points; not independently validated on each platform. |
-| Windows 11 / WSL 2, macOS | Docker Desktop starting points; application installation and Live UDP sender preservation not independently verified. |
+| Windows 11 / WSL 2, macOS | Windows 11 / Docker Desktop installation and UDP reception verified on 1.17.0; the original address was rewritten. macOS remains a starting point. |
 | linux/arm/v7, 32-bit or other CPU targets | No supported build target or test coverage established. |
 
 A recent successful run of native CI does not establish compatibility with a
@@ -28,7 +28,7 @@ sender path and saved-volume permissions before relying on Live data.
 
 A terminal runs commands. Git downloads the configuration and source. Docker runs a published image as a container, or builds an image from source. Compose reads `compose.yaml` and your private `.env` to configure the container. Named volumes keep data across container replacements.
 
-For Live, prefer a Linux host or a NAS network that preserves UDP sender addresses. The project has been exercised on an amd64 QNAP with Qnet and built on Debian. The other platform instructions are starting points. Test reception on your particular network before relying on Live.
+For separate firewall views, prefer a network that preserves UDP sender addresses. Any-sender reception is the default for trusted LANs. The project has been exercised on an amd64 QNAP with Qnet and built on Debian. The other platform instructions are starting points. Test reception on your particular network before relying on Live.
 
 ### Debian 13
 
@@ -68,8 +68,7 @@ With Docker Desktop running in Linux-container mode, you can also use
 PowerShell directly (without a WSL terminal or Git clone). Follow the
 [complete Windows quick start](../README.md#quick-start-windows-powershell)
 and choose direct `-e` options (no file) or a private `.env` file. Both
-configure the host address, IPFire sender, Admin password and GeoIP
-setting and run Docker on one line. Unlike
+configure the host address and GeoIP setting (Admin password and single-firewall sender IP are optional) and run Docker on one line. Unlike
 Bash, PowerShell uses the backtick for line continuation; a trailing space
 after a backtick breaks continuation. A single line avoids this issue.
 See [PowerShell parsing](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_parsing).
@@ -79,19 +78,18 @@ and Docker Desktop networking may affect UDP port forwarding and sender
 addresses; confirm actual accepted syslog before relying on Live data.
 See [Receiver diagnostics](#receiver-diagnostics) to check packet delivery
 and sender preservation inside the application without a packet capture.
-Keep sender validation enabled. Windows execution and UDP delivery have
-not yet been independently verified by this project.
+Default any-sender reception handles rewritten transport addresses. Windows 11 / Docker Desktop was tested with 1.17.0 and an actual LAN UDP sender; the original sender address was rewritten. No Windows firewall changes were needed in that test.
 
 ### macOS
 
 Install [Docker Desktop for Mac](https://docs.docker.com/desktop/setup/install/mac-install/) for your processor, launch it and wait for the engine. Open Terminal and run `git --version`. Complete the developer tools installation if prompted. Check `docker version` and `docker compose version`, then try [Demo](../README.md#try-demo).
 
-Docker Desktop includes Compose. Its virtual network and host firewall can affect published ports and the UDP sender address. A working browser page confirms only HTTP. Check **Last accepted syslog** with actual firewall traffic. If the sender address changes, use a network that preserves it or a trusted upstream relay. Keep sender filtering enabled.
+Docker Desktop includes Compose. Its virtual network and host firewall can affect published ports and the UDP sender address. A working browser page confirms only HTTP. Check **Last accepted syslog** with actual firewall traffic. Any-sender reception tolerates a rewritten source. Individual firewall attribution still requires distinct configured transport addresses.
 
 ### QNAP and other NAS devices
 
 Use Container Station or a compatible Docker engine. Check the CPU architecture and available ports.
-Choose a verified published version; for example, pull `ghcr.io/raffe1234/ipfire-threatmap:1.17.0` directly for a supported architecture and skip the local build. For source builds,
+Choose a verified published version; for example, pull `ghcr.io/raffe1234/ipfire-threatmap:1.17.1` directly for a supported architecture and skip the local build. For source builds,
 save NAS resources by building on another Linux machine matching the NAS architecture. For an amd64 NAS, run these commands from the cloned project on the build host:
 
 ```sh
@@ -121,7 +119,7 @@ available on GHCR for linux/amd64 and linux/arm64 only after both are verified.
 Follow the published-image steps in [Quick start](../README.md#3-check-and-start).
 `compose.release.yaml` uses Compose's `!reset` merge tag to clear the
 local build; use Compose v2.26 or newer, or direct Docker if your engine
-does not support the merge. The example overlay defaults to 1.17.0, never `latest`. Explicitly set `THREATMAP_IMAGE` to the selected release's versioned or immutable image in your private `.env`; use that release's matching configuration. The pull step is explicit and startup uses the
+does not support the merge. The example overlay defaults to 1.17.1, never `latest`. Explicitly set `THREATMAP_IMAGE` to the selected release's versioned or immutable image in your private `.env`; use that release's matching configuration. The pull step is explicit and startup uses the
 already pulled image. For reproducible deployments, set
 `THREATMAP_IMAGE` in `.env` to the exact `immutable_image` value in the
 release's `release.json` (an index digest). Inspect the selected native
@@ -144,7 +142,7 @@ This example starts Live and a paused Demo on a Linux bridge network. It assumes
 For the published-image example (no Git clone or local build required):
 
 ```sh
-docker pull ghcr.io/raffe1234/ipfire-threatmap:1.17.0
+docker pull ghcr.io/raffe1234/ipfire-threatmap:1.17.1
 ```
 
 Use the selected published version or its immutable release digest. Wait for
@@ -162,7 +160,7 @@ docker build -t ipfire-threatmap:local .
 Use `ipfire-threatmap:local` as the image name in the following command only
 for that source-build alternative.
 
-Adjust both occurrences of the Docker host address in the port mappings, the host environment value and the sender address. Use the IPFire settings in [step 1](../README.md#1-prepare-ipfire).
+Adjust both occurrences of the Docker host address in the port mappings and the host environment value. Use the IPFire settings in [step 1](../README.md#1-prepare-ipfire).
 
 ```sh
 docker run -d --name ipfire-threatmap \
@@ -171,12 +169,11 @@ docker run -d --name ipfire-threatmap \
   -p 192.168.1.10:514:1514/udp \
   -p 192.168.1.10:8098:8098/tcp \
   -e THREATMAP_IP=192.168.1.10 \
-  -e IPFIRE_IP=192.168.1.1 \
   -e GEOIP_AUTO_UPDATE=true \
   -v threatmap-data:/data \
   -v threatmap-history:/history \
   -v threatmap-demo-history:/demo-history \
-  ghcr.io/raffe1234/ipfire-threatmap:1.17.0
+  ghcr.io/raffe1234/ipfire-threatmap:1.17.1
 docker logs --tail=30 ipfire-threatmap
 docker exec ipfire-threatmap /threatmap --check-config
 ```
@@ -211,11 +208,12 @@ Use the exact names below. Switches take `true` or `false`. Compose forwards the
 | Variable | Default | Example or effect |
 | --- | --- | --- |
 | `THREATMAP_IP` | Required by Compose | `192.168.1.10` binds both published ports. Optional with direct Docker, where `-p` controls binding. Also used for relay loop checks. |
-| `IPFIRE_IP` | Required for legacy single-firewall Live | Single sender IP, e.g. `192.168.1.1` or the trusted relay's address. No port or CIDR. |
+| `SYSLOG_ACCEPT_ANY_SENDER` | true | Accept any reachable UDP sender for observation on trusted networks. Set false for configured-sender-only reception. No sender authentication. |
+| `IPFIRE_IP` | Optional for single-firewall Live | Actual transport sender IP, required for strict reception and forwarding. No port or CIDR. |
 | `WAN_INTERFACE` | `red0` | Match IPFire's logged interface, e.g. `ppp0`. |
 | `PROTECTED_WAN_IPS` | Empty | Up to 32 comma-separated protected WAN addresses for IPS direction, e.g. `192.0.2.10`. |
 | `PROTECTED_NETWORKS` | Empty | Up to 32 protected CIDRs, e.g. `192.168.1.0/24,10.20.0.0/16`. Include relevant VLANs and VPNs. |
-| `SYSLOG_RELAY_ENABLED` | false | Forward accepted raw datagrams before parsing. Never create a forwarding loop. |
+| `SYSLOG_RELAY_ENABLED` | false | Forward raw datagrams from explicitly configured senders before parsing; unconfigured datagrams are never forwarded. Never create a forwarding loop. |
 | `SYSLOG_RELAY_TARGETS` | Empty | Up to four trusted endpoints, e.g. `192.168.1.20:514,[2001:db8::20]:5514`. Required when forwarding. |
 | `DNS_DOMAIN_DETAILS` | false | Expose logged DNS names to Viewers and include them in enabled history. |
 | `DNS_CLIENT_DETAILS` | false | Independently expose client addresses. Leave both off for aggregate-only Live DNS. |
@@ -226,7 +224,7 @@ Use the exact names below. Switches take `true` or `false`. Compose forwards the
 ### Multiple IPFire firewalls (optional)
 
 Use a published image of version 1.1.0 or later (set `THREATMAP_IMAGE` explicitly when using the prebuilt Compose overlay), or build this source.
-A single container can accept syslog from up to ten distinct transport IP
+A single container can attribute syslog to up to ten configured transport IP
 addresses. Existing installations with `IPFIRE_IP`, `WAN_INTERFACE`,
 `PROTECTED_WAN_IPS` and `PROTECTED_NETWORKS` still work unchanged as firewall
 1. For numbered mode, leave all four legacy variables empty and set the
@@ -252,7 +250,7 @@ be unique, including IPv4-mapped IPv6 aliases. Route syslog over trusted
 networks or VPNs; the IP is the actual UDP transport sender seen by the
 container, not the hostname or packet SRC in a message. NAT or an upstream
 relay that collapses multiple senders into one address cannot preserve their
-identity. Configure each firewall to send to the same ThreatMap UDP port.
+identity. Configure each firewall to send to the same ThreatMap UDP port. In default any-sender mode, unconfigured traffic is accepted: in single-firewall mode it belongs to the sole slot by assumption; in multi-firewall mode it appears only in All firewalls, without a site assignment or site-specific protected networks. If WAN interface names differ, inbound firewall drops are recognized using configured WAN names without attributing a site; ambiguous blocklist/IPS direction stays unknown. No dynamic sender slots are created. Set `SYSLOG_ACCEPT_ANY_SENDER=false` to reject unconfigured senders.
 
 Settings → General → Data source lets you select All firewalls, a configured
 slot by name, or Demo for both Dashboard and Situation Room. Use
@@ -378,7 +376,8 @@ snapshot distinguishes transport rejection from absence of UDP reads.
 | Observation | Next check |
 | --- | --- |
 | UDP datagrams processed stays at zero | Traffic has not been processed by the application. Check the IPFire logging destination, Windows/Linux host firewall, UDP publishing (normally host 514 to container 1514), and Docker networking. A listening host port is not proof of container delivery. |
-| Unknown sender counter increases | Datagrams reach ThreatMap, but their UDP sender address does not match a configured firewall/relay. Compare the latest unknown sender IP and rejection time with the expected traffic. Docker Desktop or a relay may change that address. |
+| Unknown sender counter increases | In strict mode, datagrams reach ThreatMap, but their UDP sender address does not match a configured firewall/relay. Compare the latest unknown sender IP and rejection time with the expected traffic. Docker Desktop or a relay may change that address. |
+| Accepted · unconfigured sender increases | Any-sender mode accepts the datagrams; the transport address does not identify a configured sender. With multiple slots the combined-only counter increases. |
 | Oversized rejection counter increases | A datagram exceeded the 8192-byte receiver limit. The limit still applies before sender filtering or parsing; the message is not truncated and accepted. |
 | Accepted syslog increases, but matched firewall drops do not | Transport works. Check the IPFire log format, WAN interface, protection family and rules. Not every accepted syslog message is a firewall drop. |
 
@@ -386,11 +385,12 @@ These are in-memory session counters, reset on restart. They count
 datagrams handled by the UDP receive path; packets dropped upstream or
 in the OS socket queue cannot be measured here. Accepted plus both
 rejection categories equals total datagrams processed in a snapshot.
-The latest unknown sender is a transport address, not authenticated
-identity, and is not automatically trusted. Do not blindly allow a NAT
-or proxy address: several original senders may be collapsed into one
-and sender attribution can be lost. Prefer a network that preserves
-the source address or a deliberately configured, isolated trusted relay.
+Transport addresses are not authenticated identities. Default any-sender
+reception accepts logs on a trusted LAN, including via Docker Desktop NAT.
+Other hosts able to reach the port can inject misleading observations or
+create load. Do not expose UDP 514 to the internet. Use strict mode for
+restricted reception; a shared NAT address cannot distinguish firewalls.
+Only explicitly configured sender addresses are ever eligible for relay.
 
 Rejected packets do not enter event parsing, relay, history, coverage
 or the normal accepted counts. Only a fixed set of counters, timestamps

@@ -99,7 +99,7 @@
     const l=d.live.status,m=d.demo.status,g=d.live.geoip,u=g?.updates,r=d.live.receiver;
     list('build-status',[['Version',d.version],['Development patch',d.patch],['Source revision',d.source_revision],['Source archive SHA-256',d.source_sha256],['Platform',d.platform],['HTTP listener port',d.http_port],['Configuration','Environment-based · read-only']]);
     const firewalls=l.firewalls||[];
-    const receiverRows=[['Source','Enabled'],['UDP listener',l.udp_listening?'Active':'Inactive'],['Container UDP port',r?.port??'Not reported'],['Sender filter',firewalls.length+' configured transport sender(s) (firewall or upstream relay)'],['Last accepted syslog',date(l.last_received)]];
+    const receiverRows=[['Source','Enabled'],['UDP listener',l.udp_listening?'Active':'Inactive'],['Container UDP port',r?.port??'Not reported'],['Sender policy',r?.accept_any_sender?'Any reachable sender · trusted LAN only':'Configured transport senders only'],['Configured transport senders',r?.configured_senders??firewalls.length],['Last accepted syslog',date(l.last_received)]];
     for(const f of firewalls){
       const prefix='#'+f.id+' · '+f.name+' · ';
       receiverRows.push([prefix+'Received / matched',f.received+' / '+f.matched],[prefix+'Last accepted syslog',date(f.last_received)]);
@@ -109,6 +109,10 @@
     list('receiver-diagnostics',rx?[
       ['UDP datagrams processed',rx.datagrams],
       ['Accepted syslog messages',rx.accepted],
+      ['Accepted · unconfigured sender',rx.accepted_unconfigured??0],
+      ['Accepted · combined only',rx.unattributed??0],
+      ['Last accepted unconfigured IP',rx.last_unconfigured_sender||'Not observed'],
+      ['Last accepted unconfigured sender',date(rx.last_unconfigured_at)],
       ['Rejected · unknown sender',rx.rejected_unknown_sender],
       ['Rejected · oversized datagram',rx.rejected_oversized],
       ['Maximum datagram size',rx.max_datagram_bytes+' bytes'],
@@ -118,7 +122,7 @@
       ['Last unknown sender rejection',date(rx.last_unknown_at)],
       ['Last oversized rejection',date(rx.last_oversized_at)]
     ]:[['Receiver',l.enabled?'Diagnostics unavailable':'Live disabled']]);
-    el('receiver-diagnostics-hint').textContent=!rx?'':!rx.datagrams?'No UDP datagrams have reached the application since startup. Check remote logging, host firewall and UDP port forwarding.':!rx.accepted?'UDP datagrams reach ThreatMap, but none have passed the transport checks. Review the rejection counters.':rx.rejected_unknown_sender?'Syslog is being accepted, but some datagrams were rejected from unconfigured sender addresses.':rx.rejected_oversized?'Syslog is being accepted, but some datagrams exceeded the size limit.':'Syslog is being accepted. Check per-firewall matched counts for inbound firewall drops.';
+    el('receiver-diagnostics-hint').textContent=!rx?'':!rx.datagrams?'No UDP datagrams have reached the application since startup. Check remote logging, host firewall and UDP port forwarding.':!rx.accepted?'UDP datagrams reach ThreatMap, but none have passed the transport checks. Review the rejection counters.':rx.rejected_unknown_sender?'Syslog is being accepted, but some datagrams were rejected from unconfigured sender addresses.':rx.rejected_oversized?'Syslog is being accepted, but some datagrams exceeded the size limit.':rx.unattributed?'Unconfigured senders are accepted in All firewalls without a site assignment.':rx.accepted_unconfigured?'Unconfigured senders are accepted; the single-firewall assignment is an assumption, not verified identity.':'Syslog is being accepted. Check per-firewall matched counts for inbound firewall drops.';
     const protectedRows=[];
     const appendProtected=(prefix,p,wan)=>{
       const c=p?.candidate;
@@ -129,7 +133,7 @@
     if(protectedRows.length)protectedRows.push(['External IP lookup','Disabled · no external service']);
     list('protected-status',protectedRows.length?protectedRows:[['Source','Unavailable']]);
     const relay=d.live.relay;
-    const relayRows=[['Forwarding',!relay?'Live source unavailable':relay.enabled?'Enabled · UDP':'Disabled']];
+    const relayRows=[['Forwarding',!relay?'Live source unavailable':relay.enabled?'Enabled · UDP · configured senders only':'Disabled']];
     for(const [i,t] of (relay?.targets||[]).entries()){
       const prefix='Target '+(i+1)+' · ';
       relayRows.push([prefix+'Destination',t.destination],[prefix+'Status',t.send_error?'Send error':t.last_success?'Local send succeeded':'Waiting for traffic'],[prefix+'Enqueued / sent',t.enqueued+' / '+t.sent],[prefix+'Send errors',t.send_errors],[prefix+'Queue / rate drops',t.queue_drops+' / '+t.rate_drops],[prefix+'Queued',t.pending],[prefix+'Last attempt',date(t.last_attempt)],[prefix+'Last local send',date(t.last_success)],[prefix+'Last error',t.last_error||'None reported']);

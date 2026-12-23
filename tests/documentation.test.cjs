@@ -69,13 +69,12 @@ test('PowerShell quick start uses a single-line Docker command with the same por
     for(const arg of ['--restart unless-stopped','--stop-timeout 30','--read-only','--cap-drop ALL','--security-opt no-new-privileges:true','-p 192.168.1.10:514:1514/udp','-p 192.168.1.10:8098:8098/tcp','-v threatmap-data:/data','-v threatmap-history:/history','-v threatmap-demo-history:/demo-history'])assert.ok(run.includes(arg),arg);
     assert.ok(!run.includes('\\'));
   }
-  assert.ok(runs[0].includes('-e THREATMAP_IP=192.168.1.10 -e IPFIRE_IP=192.168.1.1 -e ADMIN_PASSWORD -e GEOIP_AUTO_UPDATE=true'));
+  assert.ok(runs[0].includes('-e THREATMAP_IP=192.168.1.10 -e GEOIP_AUTO_UPDATE=true'));
   assert.ok(!runs[0].includes('--env-file'));
   assert.ok(runs[1].includes('--env-file .env'));
-  assert.ok(section.includes("Read-Host 'Choose an Admin password' -AsSecureString"));
-  assert.ok(section.includes('Remove-Item Env:ADMIN_PASSWORD'));
-  assert.ok(section.includes('ADMIN_PASSWORD=REPLACE_WITH_A_STRONG_PASSWORD'));
-  assert.ok(section.includes('IPFIRE_IP=192.168.1.1'));
+  assert.ok(!runs[0].includes("ADMIN_PASSWORD"));
+  assert.ok(!runs[0].includes("IPFIRE_IP"));
+  assert.ok(section.includes("SYSLOG_ACCEPT_ANY_SENDER=false"));
   assert.ok(section.includes('THREATMAP_IP=192.168.1.10'));
   assert.ok(section.includes('Last accepted'));
   assert.ok(section.includes('Receiver diagnostics'));

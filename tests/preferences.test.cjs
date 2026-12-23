@@ -55,8 +55,9 @@ test('Settings renders controls, saves per source and does not open event stream
  const location={hash:'#system'},listeners={};
  const window={threatMapPreferences:()=>p,threatMapSaveDisplaySource:value=>{if(storageBlocked)return false;savedSource=value;return true},matchMedia:()=>({matches:false}),scrollTo(){},addEventListener(k,v){listeners[k]=v}};
  const requests=[];
+ let anySender=false;
  let diag={datagrams:15,accepted:12,rejected_unknown_sender:2,rejected_oversized:1,max_datagram_bytes:8192,last_unknown_sender:'192.0.2.99',last_unknown_at:'2026-12-23T12:00:00Z'},statusFailed=false;
- const fetch=async path=>{requests.push(path);if(statusFailed)return {ok:false,status:503};if(path==='/api/display-profiles')return {ok:true,json:async()=>[{id:'night'},{id:'day'}]};return {ok:true,json:async()=>({version:'1.0.0-dev',patch:'012p',source_revision:'unknown',source_sha256:'b'.repeat(64),platform:'linux/amd64',http_port:8098,live:{status:{enabled:true,udp_listening:true,firewalls:[{id:1,name:'Home',received:4,matched:2},{id:3,name:'Remote',received:8,matched:6}]},receiver:{port:1514},receiver_diagnostics:diag,firewalls:[{id:1,name:'Home',wan_interface:'red0',protected_networks:{wan_addresses:['8.8.8.8'],networks:['10.1.0.0/16']}},{id:3,name:'Remote',wan_interface:'ppp0',protected_networks:{wan_addresses:['1.0.0.1'],networks:['10.3.0.0/16'],candidate:{address:'1.0.0.1',consecutive:3}}}],geoip:{enabled:false},history:{enabled:false}},demo:{status:{enabled:true,paused:true},generator:{paused:true,speed:'normal'},history:{enabled:false}}})};};
+ const fetch=async path=>{requests.push(path);if(statusFailed)return {ok:false,status:503};if(path==='/api/display-profiles')return {ok:true,json:async()=>[{id:'night'},{id:'day'}]};return {ok:true,json:async()=>({version:'1.0.0-dev',patch:'012p',source_revision:'unknown',source_sha256:'b'.repeat(64),platform:'linux/amd64',http_port:8098,live:{status:{enabled:true,udp_listening:true,firewalls:[{id:1,name:'Home',received:4,matched:2},{id:3,name:'Remote',received:8,matched:6}]},receiver:{port:1514,accept_any_sender:anySender,configured_senders:2},receiver_diagnostics:diag,firewalls:[{id:1,name:'Home',wan_interface:'red0',protected_networks:{wan_addresses:['8.8.8.8'],networks:['10.1.0.0/16']}},{id:3,name:'Remote',wan_interface:'ppp0',protected_networks:{wan_addresses:['1.0.0.1'],networks:['10.3.0.0/16'],candidate:{address:'1.0.0.1',consecutive:3}}}],geoip:{enabled:false},history:{enabled:false}},demo:{status:{enabled:true,paused:true},generator:{paused:true,speed:'normal'},history:{enabled:false}}})};};
  vm.runInNewContext(fs.readFileSync('web/demo-controls.js','utf8'),{window,document,fetch,AbortController,setTimeout,clearTimeout});
  vm.runInNewContext(fs.readFileSync('web/display-rotation.js','utf8'),{window,document,fetch,AbortController,setTimeout,clearTimeout});
  vm.runInNewContext(fs.readFileSync('web/settings.js','utf8'),{window,document,location,threatMapWorld:[['SE','Sweden'],['DE','Germany']],fetch,AbortController,setTimeout,clearTimeout,Date});
@@ -64,7 +65,7 @@ test('Settings renders controls, saves per source and does not open event stream
  assert.deepEqual(requests,['/api/settings']);assert.match(el('status-message').textContent,/Snapshot received/);
  assert.deepEqual(el('build-status').children.slice(0,10).map(n=>n.textContent),['Version','1.0.0-dev','Development patch','012p','Source revision','unknown','Source archive SHA-256','b'.repeat(64),'Platform','linux/amd64']);assert.equal(el('live-preferences').children.length,7);
  const liveStatus=el('live-status').children.map(n=>n.textContent);
- assert.ok(liveStatus.includes('2 configured transport sender(s) (firewall or upstream relay)'));
+ assert.ok(liveStatus.includes('Configured transport senders only'));assert.ok(liveStatus.includes(2));
  assert.ok(liveStatus.includes('#1 · Home · Received / matched'));assert.ok(liveStatus.includes('4 / 2'));
  assert.ok(liveStatus.includes('#3 · Remote · Received / matched'));assert.ok(liveStatus.includes('8 / 6'));
  const diagnosticRows=()=>el('receiver-diagnostics').children.map(n=>String(n.textContent));
@@ -79,6 +80,12 @@ test('Settings renders controls, saves per source and does not open event stream
  await el('refresh-status').handlers.click();
  assert.match(el('receiver-diagnostics-hint').textContent,/none have passed/);
  assert.ok(diagnosticRows().includes('192.0.2.100'));
+ anySender=true; diag={datagrams:2,accepted:2,accepted_unconfigured:1,unattributed:1,rejected_unknown_sender:0,rejected_oversized:0,max_datagram_bytes:8192,last_unconfigured_sender:"172.17.0.1"};
+ await el('refresh-status').handlers.click();
+ assert.ok(diagnosticRows().includes("172.17.0.1"));
+ assert.ok(diagnosticRows().includes("Accepted · combined only"));
+ assert.match(el('receiver-diagnostics-hint').textContent,/All firewalls/);
+ assert.ok(el('live-status').children.some(n=>n.textContent.includes?.("Any reachable sender")));
  statusFailed=true;
  await el('refresh-status').handlers.click();
  assert.deepEqual(diagnosticRows(),['Status','Unavailable']);
