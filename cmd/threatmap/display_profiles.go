@@ -150,14 +150,16 @@ func validDisplayPreferencesFor(p displayPreferences, schema map[string][]string
 }
 
 type displayProfiles struct {
-	mu      sync.Mutex
-	path    string
-	data    map[string]displayPreferences
-	loadErr error
+	rotations *displayRotations
+	mu        sync.Mutex
+	path      string
+	data      map[string]displayPreferences
+	loadErr   error
 }
 
 func newDisplayProfiles(path string) *displayProfiles {
 	p := &displayProfiles{path: path, data: make(map[string]displayPreferences)}
+	p.rotations = newDisplayRotations(filepath.Join(filepath.Dir(path), "display-rotations.json"))
 	p.loadErr = p.load()
 	if p.loadErr != nil {
 		log.Printf("Display profiles unavailable: %v", p.loadErr)
@@ -214,14 +216,18 @@ func (p *displayProfiles) load() error {
 // private temporary file has been flushed and atomically renamed. A bad or
 // inaccessible existing file is not silently discarded or rewritten.
 func (p *displayProfiles) persist(next map[string]displayPreferences) error {
-	raw, err := json.Marshal(displayProfileFile{2, next})
+	return persistDisplayFile(p.path, maxDisplayProfileFile, displayProfileFile{2, next})
+}
+
+func persistDisplayFile(path string, limit int, value any) error {
+	raw, err := json.Marshal(value)
 	if err != nil {
 		return err
 	}
-	if len(raw) > maxDisplayProfileFile {
-		return fmt.Errorf("display profile file too large")
+	if len(raw) > limit {
+		return fmt.Errorf("display file too large")
 	}
-	f, err := os.CreateTemp(filepath.Dir(p.path), ".display-profiles-*")
+	f, err := os.CreateTemp(filepath.Dir(path), ".display-settings-*")
 	if err != nil {
 		return err
 	}
@@ -236,14 +242,14 @@ func (p *displayProfiles) persist(next map[string]displayPreferences) error {
 	if err = f.Close(); err != nil {
 		return err
 	}
-	if err = os.Rename(f.Name(), p.path); err != nil {
+	if err = os.Rename(f.Name(), path); err != nil {
 		return err
 	}
 	// The rename is committed. A directory sync is best effort on filesystems
 	// that do not support it (some NAS mounts).
-	if dir, e := os.Open(filepath.Dir(p.path)); e == nil {
+	if dir, e := os.Open(filepath.Dir(path)); e == nil {
 		if e = dir.Sync(); e != nil {
-			log.Printf("Display profiles directory sync: %v", e)
+			log.Printf("Display settings directory sync: %v", e)
 		}
 		dir.Close()
 	}

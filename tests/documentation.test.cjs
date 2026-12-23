@@ -59,3 +59,16 @@ test('the visual documentation covers every Skin and Feel, style comparisons and
   assert.ok(guide.includes('screenshots/tactical-demo.webp'));
   assert.ok(fs.readFileSync(path.join(root, 'README.md'), 'utf8').includes('docs/screenshots/tactical-demo.webp'));
 });
+
+test('PowerShell quick start uses a single-line Docker command with the same ports, volumes and safety flags',()=>{
+  const readme=fs.readFileSync(path.join(root,'README.md'),'utf8');
+  const section=readme.split('## Quick start (Windows PowerShell)')[1].split('## Quick start (Docker Compose)')[0];
+  const run=section.split('\n').find(line=>line.trim().startsWith('docker run -d'));
+  assert.ok(run);
+  for(const arg of ['--restart unless-stopped','--stop-timeout 30','--read-only','--cap-drop ALL','--security-opt no-new-privileges:true','-p 192.168.1.10:514:1514/udp','-p 192.168.1.10:8098:8098/tcp','--env-file .env','-v threatmap-data:/data','-v threatmap-history:/history','-v threatmap-demo-history:/demo-history'])assert.ok(run.includes(arg),arg);
+  assert.ok(!run.includes('\\'));
+  assert.ok(section.includes('ADMIN_PASSWORD=REPLACE_WITH_A_STRONG_PASSWORD'));
+  assert.ok(section.includes('IPFIRE_IP=192.168.1.1'));
+  assert.ok(section.includes('THREATMAP_IP=192.168.1.10'));
+  assert.ok(section.includes('Last accepted syslog'));
+});

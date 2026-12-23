@@ -3,12 +3,14 @@
 (function () {
   'use strict';
   function validID(id){return typeof id==='string'&&id.length<=40&&id===id.trim()&&/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id);}
-  function displayLink(origin,id,view,source){
+  function displayLink(origin,id,view,source,kind='profile'){
     if(!validID(id)||!['dashboard','situationroom'].includes(view)||!/^(?:0|[1-9]|10|demo)$/.test(source))return '';
-    return origin+'/?'+new URLSearchParams({view,source,settings:id});
+    if(kind==='rotation'&&view!=='situationroom')return '';
+    return origin+'/?'+new URLSearchParams({view,source,[kind==='rotation'?'rotation':'settings']:id});
   }
-  function init({doc,win,fetchProfiles,prefs}){
-    const el=id=>doc.getElementById(id);
+  function init({doc,win,fetchProfiles,prefs,kind='profile'}){
+    const isRotation=kind==='rotation', noun=kind;
+    const el=id=>doc.getElementById(isRotation?id.replace(/^profile-/,'rotation-'):id);
     const name=el('profile-name'), picker=el('profile-picker'), view=el('profile-view'), source=el('profile-source'), link=el('profile-link');
     const create=el('profile-create'),replace=el('profile-replace'),remove=el('profile-delete'),copy=el('profile-copy'),open=el('profile-open');
     const message=(id,text)=>{el(id).textContent=text;};
@@ -20,20 +22,23 @@
     source.value=el('display-source').value;
     const settingsSource=()=>el('display-source').value==='demo'?'demo':'live';
     const settingsLabel=()=>settingsSource()==='demo'?'Demo':'Live';
+    const playlist=()=>prefs.readRotation('room-'+settingsSource());
+    const canSave=()=>{if(!isRotation)return true;const config=playlist();return (config[config.mode]||[]).length>=2;};
     const exists=id=>loaded&&Array.from(picker.options).some(o=>o.value===id);
     function sync(){
       const savingFrom='Using '+settingsLabel()+' settings (General → Data source) for all linked data sources.';
       if(el('profile-save-source').textContent!==savingFrom)message('profile-save-source',savingFrom);
       const updating=exists(name.value);
-      create.textContent=updating?'Update profile':'Save current settings';
-      const hint=!loaded?'':!validID(name.value)?'Enter a valid profile name.':updating?'This profile already exists. Updating it keeps its existing links.':'A new profile will be created.';
+      create.textContent=updating?'Update '+noun:isRotation?'Save current rotation':'Save current settings';
+      const hint=!loaded?'':!canSave()?'Configure a rotation with at least two entries in Settings → Situation Room first.':!validID(name.value)?'Enter a valid '+noun+' name.':updating?'This '+noun+' already exists. Updating it keeps its existing links.':'A new '+noun+' will be created.';
       if(el('profile-name-state').textContent!==hint)el('profile-name-state').textContent=hint;
       const selected=loaded&&validID(picker.value);
-      create.disabled=busy||!loaded||!validID(name.value);
+      create.disabled=busy||!loaded||!validID(name.value)||!canSave();
       picker.disabled=busy||!selected;
-      replace.disabled=remove.disabled=busy||!selected;
+      remove.disabled=busy||!selected;
+      replace.disabled=remove.disabled||!canSave();
       view.disabled=source.disabled=busy||!selected;
-      link.value=selected?displayLink(win.location.origin,picker.value,view.value,source.value):'';
+      link.value=selected?displayLink(win.location.origin,picker.value,view.value,source.value,kind):'';
       copy.disabled=busy||!link.value;
       open.hidden=busy||!link.value;
       if(link.value)open.href=link.value;else open.removeAttribute('href');
@@ -41,7 +46,7 @@
     async function request(command){
       const c=new AbortController(),timeout=setTimeout(()=>c.abort(),10000);
       try{
-        const response=await fetchProfiles('/api/display-profiles',{cache:'no-store',credentials:'same-origin',signal:c.signal,...(command?{method:'POST',headers:{'Content-Type':'application/json','X-ThreatMap-Profiles':'1'},body:JSON.stringify(command)}:{})});
+        const response=await fetchProfiles('/api/display-'+noun+'s',{cache:'no-store',credentials:'same-origin',signal:c.signal,...(command?{method:'POST',headers:{'Content-Type':'application/json','X-ThreatMap-Profiles':'1'},body:JSON.stringify(command)}:{})});
         if(response.status===401){win.location.href='/admin/login?next=settings';throw Error('Admin sign-in required.');}
         if(!response.ok){
           const error=Error((await response.text()).trim().slice(0,200)||'Request failed.');
@@ -65,16 +70,16 @@
       if(busy)return;
       busy=true;loaded=false;sync();
       message(saveStatus,'');message(linkStatus,'');
-      message(managementStatus,'Loading profiles…');
-      try{const count=await refresh();message(managementStatus,count?count+' saved profile'+(count===1?'':'s')+'.':'No saved profiles yet.');}
-      catch(e){message(managementStatus,'Could not load profiles: '+e.message);}
+      message(managementStatus,'Loading '+noun+'s…');
+      try{const count=await refresh();message(managementStatus,count?count+' saved '+noun+(count===1?'':'s')+'.':'No saved '+noun+'s yet.');}
+      catch(e){message(managementStatus,'Could not load '+noun+'s: '+e.message);}
       finally{busy=false;sync();}
     }
     async function change(action,id,status){
-      if(busy||!loaded||!validID(id))return;
+      if(busy||!loaded||!validID(id)||(action!=='delete'&&!canSave()))return;
       message(status,'');
-      if(action!=='create'&&!win.confirm(action==='replace'?'Update "'+id+'" with the current '+settingsLabel()+' display settings? Its existing links will use the updated profile after reload.':'Delete "'+id+'"? Links to this profile will stop working.')){
-        message(status,'Cancelled. Profile unchanged.');
+      if(action!=='create'&&!win.confirm(action==='replace'?'Update "'+id+'" with the current '+settingsLabel()+(isRotation?' rotation':' display settings')+'? Its existing links will use the updated '+noun+' after reload.':'Delete "'+id+'"? Links to this '+noun+' will stop working.')){
+        message(status,'Cancelled. '+(isRotation?'Rotation':'Profile')+' unchanged.');
         return;
       }
       busy=true;sync();
@@ -83,16 +88,22 @@
       message(status,verb+' "'+id+'"…');
       try{
         const command={action,id};
-        if(action!=='delete')command.settings=prefs.snapshot(settingsSource(),win.matchMedia('(prefers-reduced-motion: reduce)').matches);
+        if(action!=='delete'){
+          const settings=prefs.snapshot(settingsSource(),win.matchMedia('(prefers-reduced-motion: reduce)').matches);
+          if(isRotation){
+            const config=playlist(),mode=config.mode;
+            command.rotation={settings,config:{mode,[mode]:config[mode],[mode+'Options']:prefs.rotationOptions(config)}};
+          }else command.settings=settings;
+        }
         await request(command);
-        const outcome=action==='delete'?'Deleted "'+id+'".':action==='replace'?'Updated "'+id+'". Reload displays using this profile to apply changes.':'Saved "'+id+'". Your profile is ready to use.';
+        const outcome=action==='delete'?'Deleted "'+id+'".':action==='replace'?'Updated "'+id+'". Reload displays using this '+noun+' to apply changes.':'Saved "'+id+'". Your '+noun+' is ready to use.';
         loaded=false;
         try{
           await refresh(id);
           message(status,outcome);
           if(status===saveStatus)message(managementStatus,'');
         }catch(e){
-          message(status,outcome+' Could not reload the profile list. Use Refresh list.');
+          message(status,outcome+' Could not reload the '+noun+' list. Use Refresh list.');
         }
       }catch(e){
         message(status,e.status?'Could not '+(action==='replace'?'update':action==='delete'?'delete':'save')+' "'+id+'": '+e.message+' Refresh the list if needed.':'Could not confirm the change to "'+id+'". Refresh the list before trying again.');
@@ -117,9 +128,9 @@
     return {load};
   }
   if(typeof module!=='undefined'&&module.exports){module.exports={validID,displayLink,init};return;}
-  let controller;
-  window.threatMapDisplayProfiles=()=>{
-    controller??=init({doc:document,win:window,fetchProfiles:(...args)=>fetch(...args),prefs:window.threatMapPreferences()});
-    controller.load();
+  const controllers={};
+  window.threatMapDisplayProfiles=(kind='profile')=>{
+    controllers[kind]??=init({doc:document,win:window,fetchProfiles:(...args)=>fetch(...args),prefs:window.threatMapPreferences(),kind});
+    controllers[kind].load();
   };
 })();

@@ -62,6 +62,23 @@ On a fresh host, install Git with `sudo apt update` and `sudo apt install git`. 
 2. Open the distribution's terminal. On Debian or Ubuntu in WSL, install Git with `sudo apt update` and `sudo apt install git`. Keep the clone in your Linux home directory.
 3. Run `docker version` and `docker compose version` there. Follow [Try Demo](../README.md#try-demo) and open the localhost URL in Windows. Use the same terminal for the Linux commands below.
 
+### Windows PowerShell
+
+With Docker Desktop running in Linux-container mode, you can also use
+PowerShell directly (without a WSL terminal or Git clone). Follow the
+[complete Windows quick start](../README.md#quick-start-windows-powershell)
+to create a private `.env` file with the host address, IPFire sender,
+Admin password and GeoIP setting and run Docker on one line. Unlike
+Bash, PowerShell uses the backtick for line continuation; a trailing space
+after a backtick breaks continuation. A single line avoids this issue.
+See [PowerShell parsing](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_parsing).
+
+The published containers run Linux, not Windows. Windows firewall rules
+and Docker Desktop networking may affect UDP port forwarding and sender
+addresses; confirm actual accepted syslog before relying on Live data.
+Keep sender validation enabled. Windows execution and UDP delivery have
+not yet been independently verified by this project.
+
 ### macOS
 
 Install [Docker Desktop for Mac](https://docs.docker.com/desktop/setup/install/mac-install/) for your processor, launch it and wait for the engine. Open Terminal and run `git --version`. Complete the developer tools installation if prompted. Check `docker version` and `docker compose version`, then try [Demo](../README.md#try-demo).
@@ -71,7 +88,7 @@ Docker Desktop includes Compose. Its virtual network and host firewall can affec
 ### QNAP and other NAS devices
 
 Use Container Station or a compatible Docker engine. Check the CPU architecture and available ports.
-Choose a verified published version; for example, pull `ghcr.io/raffe1234/ipfire-threatmap:1.15.0` directly for a supported architecture and skip the local build. For source builds,
+Choose a verified published version; for example, pull `ghcr.io/raffe1234/ipfire-threatmap:1.16.0` directly for a supported architecture and skip the local build. For source builds,
 save NAS resources by building on another Linux machine matching the NAS architecture. For an amd64 NAS, run these commands from the cloned project on the build host:
 
 ```sh
@@ -101,7 +118,7 @@ available on GHCR for linux/amd64 and linux/arm64 only after both are verified.
 Follow the published-image steps in [Quick start](../README.md#3-check-and-start).
 `compose.release.yaml` uses Compose's `!reset` merge tag to clear the
 local build; use Compose v2.26 or newer, or direct Docker if your engine
-does not support the merge. The example overlay defaults to 1.15.0, never `latest`. Explicitly set `THREATMAP_IMAGE` to the selected release's versioned or immutable image in your private `.env`; use that release's matching configuration. The pull step is explicit and startup uses the
+does not support the merge. The example overlay defaults to 1.16.0, never `latest`. Explicitly set `THREATMAP_IMAGE` to the selected release's versioned or immutable image in your private `.env`; use that release's matching configuration. The pull step is explicit and startup uses the
 already pulled image. For reproducible deployments, set
 `THREATMAP_IMAGE` in `.env` to the exact `immutable_image` value in the
 release's `release.json` (an index digest). Inspect the selected native
@@ -124,7 +141,7 @@ This example starts Live and a paused Demo on a Linux bridge network. It assumes
 For the published-image example (no Git clone or local build required):
 
 ```sh
-docker pull ghcr.io/raffe1234/ipfire-threatmap:1.15.0
+docker pull ghcr.io/raffe1234/ipfire-threatmap:1.16.0
 ```
 
 Use the selected published version or its immutable release digest. Wait for
@@ -156,7 +173,7 @@ docker run -d --name ipfire-threatmap \
   -v threatmap-data:/data \
   -v threatmap-history:/history \
   -v threatmap-demo-history:/demo-history \
-  ghcr.io/raffe1234/ipfire-threatmap:1.15.0
+  ghcr.io/raffe1234/ipfire-threatmap:1.16.0
 docker logs --tail=30 ipfire-threatmap
 docker exec ipfire-threatmap /threatmap --check-config
 ```
@@ -253,6 +270,18 @@ Entering an existing profile name changes **Save current settings** to **Update 
 Choose the source in Settings → General, configure Dashboard and Situation Room, then save or update a profile in Settings → Display Profiles. For example, `/?view=situationroom&source=demo&settings=christmas-tv` and `/?view=situationroom&source=2&settings=christmas-tv` use the same Situation Room appearance with different data. The link's data source does not affect what is saved. Existing profiles use their previous Live settings, or Demo settings when the corresponding Live scope was absent. Their names and links remain valid; update from the desired source to change the appearance. No Admin session is needed to view a profile; creating, replacing and deleting profiles require Settings access. A profile link does not change browser-local preferences, change the selected source cookie, or start Demo.
 
 Profiles are stored in `/data/display-profiles.json` (up to 32 names). The standard named data volume already supports this; custom bind mounts must permit the application's container user (UID/GID 65532) to create and replace files in `/data`. Retaining that volume retains profiles. No new environment variables are required. The file upgrades to format 2 on the next explicit profile change; pre-1.10.3 versions cannot read format 2. If the file cannot be read or written, ordinary displays continue working; check the logs and storage permissions before attempting to save again. Profile changes take effect after reloading the linked display.
+
+### Saved rotations (1.16.0+)
+
+Configure a rotation in Situation Room and save it under Settings → Saved
+Rotations. The link's `rotation=name` parameter loads the saved playlist
+and its ordinary settings independently of the browser. The explicit
+`source` selects the data; it is not saved with the rotation. Rotation
+management requires Admin access. The named rotation is stored in
+`/data/display-rotations.json` (up to 32 names) under the same permissions
+as profiles. Retain the data volume to preserve both files; no new
+environment variable or volume is required. See the [TV workflow](USER-GUIDE.md#save-a-rotation-for-a-tv).
+
 
 ### Access
 

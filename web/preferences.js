@@ -50,8 +50,9 @@
     }
     return order;
   }
-  function rotationURL(source,config,after,round,available,random=Math.random){
+  function rotationURL(source,config,after,round,available,random=Math.random,name){
     const q=new URLSearchParams({view:'situationroom',source});
+    if(profileID(name))q.set('rotation',name);
     const rows=config[config.mode];
     if(!rows||rows.length<2)return '/?'+q;
     const ids=rows.map(row=>row.id),options=rotationOptions(config);
@@ -202,11 +203,17 @@
   const dataset=document.documentElement.dataset;
   let rotation;
   if(dataset.view==='situationroom'){
+    let namedConfig;
+    if(dataset.rotationName){
+      let saved;
+      try{saved=JSON.parse(dataset.rotationSettings);namedConfig=rotationConfig(JSON.parse(dataset.rotationConfig));}catch{namedConfig=rotationConfig(null);}
+      storage=profileStorage(saved);
+    }
     const ordinary=preferences(storage,new Set(typeof threatMapWorld==='undefined'?[]:threatMapWorld.map(c=>c[0]).filter(Boolean)));
     const scope=sourceScope(dataset),room='room-'+scope.source;
-    rotation=rotationStep(ordinary.readRotation(room),dataset,new URLSearchParams(location.search));
+    rotation=rotationStep(namedConfig||ordinary.readRotation(room),dataset,new URLSearchParams(location.search));
     const source=scope.source==='demo'?'demo':String(scope.firewallId);
-    rotation.url=after=>rotationURL(source,rotation.config,after,rotation.order,rotation.available);
+    rotation.url=after=>rotationURL(source,rotation.config,after,rotation.order,rotation.available,Math.random,dataset.rotationName);
     // Feel rotation uses a disposable snapshot, just like a named profile.
     if(rotation.entry&&rotation.config.mode==='feel'){
       const snapshot=ordinary.snapshot(scope.source,window.matchMedia('(prefers-reduced-motion: reduce)').matches);

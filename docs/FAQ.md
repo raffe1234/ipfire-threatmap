@@ -62,8 +62,10 @@ Choose a source in Settings → General, configure the appearance, and save a
 [display profile](USER-GUIDE.md#display-profiles). Open its generated link on
 the TV, for example `/?view=situationroom&source=demo&settings=tv`. The same
 profile works with any enabled source and on another browser. A link does not
-start a paused shared Demo generator. Without a profile link, preferences are
-local to the browser. Reload displays after changes. Optional pixel shift and
+start a paused shared Demo generator. To cycle appearances on a TV, save a
+[rotation](USER-GUIDE.md#save-a-rotation-for-a-tv) and use a link such as
+`/?view=situationroom&source=0&rotation=tv`. Without a profile or saved
+rotation link, preferences are local to the browser. Reload displays after changes. Optional pixel shift and
 automatic dimming reduce some risks of long-running displays but do not
 guarantee protection from screen wear. Use the display's own protection and
 sleep schedule too.
@@ -89,7 +91,7 @@ and [scope and safety](../README.md#scope-and-safety).
 History is optional and disabled by default. When enabled, Live and Demo
 write to distinct local SQLite storage with retention and row limits.
 Compose automatically creates separate named data and history volumes.
-The data volume also holds saved display profiles independently of history.
+The data volume also holds saved display profiles and rotations independently of history.
 Preserve those volumes and your private configuration when updating; back
 up before replacing a version. See [history, backup and recovery](HISTORY.md).
 Never publish real event histories, even when requesting support.

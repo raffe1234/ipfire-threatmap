@@ -211,3 +211,53 @@ test('incoming curtain is initialized before reveal and native animation is rest
   handlers.pagereveal(event);assert.equal(skips,2);cross.beforeNavigation('crossfade');handlers.pageswap(event);assert.equal(skips,2);
   win.location.search='?settings=night&rotation-profiles=night,day&rotation-transition=crossfade';prepareTransitions(win,doc);handlers.pagereveal(event);assert.equal(skips,3);
 });
+
+test('named rotation bootstrap ignores local preferences and preserves the named link on every step',()=>{
+  const script=fs.readFileSync('web/preferences.js','utf8');
+  const forbidden=()=>{throw Error('localStorage accessed');};
+  function boot(mode,query='',extra={}){
+    const named={mode,[mode]:mode==='feel'?feel:profiles,[mode+'Options']:{shuffle:false,transition:'dramatic'}};
+    const document={documentElement:{dataset:{...dataset,rotationName:'tv',rotationConfig:JSON.stringify(named),rotationSettings:JSON.stringify({general:{theme:'light'},situationroom:{skin:'winter',feel:'command-center',destination:'FI'}}),...extra}}};
+    const window={matchMedia:()=>({matches:false})};
+    vm.runInNewContext(script,{document,window,localStorage:{getItem:forbidden,setItem:forbidden,removeItem:forbidden},location:{search:query,protocol:'http:'},URLSearchParams,threatMapWorld:[['FI']]});
+    return window;
+  }
+  const first=boot('feel'),state=first.threatMapRotationState;
+  assert.equal(state.entry.id,'tactical');assert.equal(state.transition,'dramatic');
+  assert.equal(first.threatMapPreferences().read('room-live','skin','none'),'winter');
+  assert.equal(first.threatMapPreferences().read('room-live','destination',''),'FI');
+  const next=state.url(state.entry.id);
+  assert.equal(params(next).get('rotation'),'tv');assert.equal(params(next).get('source'),'2');
+  assert.equal(boot('feel','?'+params(next)).threatMapRotationState.entry.id,'sentinel');
+  const pending=boot('profiles').threatMapRotationState;
+  assert.equal(pending.pending,true);
+  const target=pending.url();
+  assert.equal(params(target).get('rotation'),'tv');assert.equal(params(target).get('rotation-profiles'),'night,day,wall');
+  const ready=boot('profiles','?'+params(target),{rotationResult:'ready',displayProfile:'night',rotationAvailable:'night,day',displayPreferences:JSON.stringify({situationroom:{skin:'aurora'}})});
+  assert.equal(ready.threatMapRotationState.entry.id,'night');
+  assert.equal(ready.threatMapPreferences().read('room-live','skin','none'),'aurora');
+  const failed=boot('profiles','?'+params(target),{rotationResult:'unavailable'});
+  assert.equal(failed.threatMapRotationState.entry,null);
+  assert.equal(failed.threatMapPreferences().read('room-live','skin','none'),'winter');
+});
+
+test('each mode offers a separate transition control independently of playback order',()=>{
+  const {p}=fixture();
+  const fakeNode=tag=>({tag,children:[],handlers:{},append(...nodes){this.children.push(...nodes)},replaceChildren(){this.children=[]},addEventListener(k,v){this.handlers[k]=v},setAttribute(){},focus(){}});
+  const doc={createElement:tag=>fakeNode(tag),createTextNode:text=>({textContent:text})};
+  const panel=fakeNode('div');
+  p.writeRotation('room-live',config('feel'));
+  const edit=editor({doc,prefs:p,scope:'room-live',panel,onSave:()=>{},fetchProfiles:async()=>({ok:true,json:async()=>[]})});
+  for(const mode of ['feel','profiles']){
+    p.writeRotation('room-live',{...config(mode),[mode+'Options']:{shuffle:false,transition:'direct'}});
+    edit.sync();
+    const field=label=>panel.children.find(n=>n.textContent===label).children[0];
+    const transition=field('Transition');transition.value='crossfade';transition.handlers.change();
+    assert.equal(p.rotationOptions(p.readRotation('room-live')).transition,'crossfade');
+    assert.equal(p.rotationOptions(p.readRotation('room-live')).shuffle,false);
+    const order=field('Playback order');order.value='shuffle';order.handlers.change();
+    assert.equal(p.rotationOptions(p.readRotation('room-live')).shuffle,true);
+    assert.equal(field('Transition').value,'crossfade');
+    assert.notEqual(field('Transition').disabled,true);
+  }
+});

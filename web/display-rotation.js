@@ -29,17 +29,21 @@
         else if(available&&available.length<2)panel.append(node('p','Create at least two Display Profiles before using profile rotation.'));
       }
       const options=prefs.rotationOptions(config);
-      const optionRow=node('div');optionRow.className='rotation-options';
-      const shuffleLabel=node('label'),shuffle=node('input');shuffle.type='checkbox';shuffle.checked=options.shuffle;
-      shuffleLabel.append(shuffle,doc.createTextNode('Shuffle (random order each round)'));
+      const shuffleLabel=node('label','Playback order'),shuffle=node('select');
+      shuffleLabel.className='field';
+      for(const [id,label] of [['ordered','Selected order'],['shuffle','Shuffle (random order each round)']]){
+        const option=node('option',label);option.value=id;shuffle.append(option);
+      }
+      shuffle.value=options.shuffle?'shuffle':'ordered';shuffleLabel.append(shuffle);
       const transitionLabel=node('label','Transition'),transition=node('select');
+      transitionLabel.className='field';
       for(const [id,label] of [['direct','Direct switch (default)'],['fade','Fade through black'],['crossfade','Crossfade'],['dramatic','Dramatic – Situation Room Rotating']]){
         const option=node('option',label);option.value=id;transition.append(option);
       }
       transition.value=options.transition;transitionLabel.append(transition);
-      const saveOptions=kind=>save({...config,[mode+'Options']:{shuffle:shuffle.checked,transition:transition.value}},{kind});
+      const saveOptions=kind=>save({...config,[mode+'Options']:{shuffle:shuffle.value==='shuffle',transition:transition.value}},{kind});
       shuffle.addEventListener('change',()=>saveOptions('shuffle'));transition.addEventListener('change',()=>saveOptions('transition'));
-      optionRow.append(shuffleLabel,transitionLabel);panel.append(optionRow);
+      panel.append(shuffleLabel,transitionLabel);
       if(options.shuffle)panel.append(node('p','Every selected entry appears once per round, in random order.'));
       const choices=mode==='feel'?prefs.feelChoices:(available||[]).map(id=>[id,id]);
       const labels=new Map(choices);
@@ -81,6 +85,8 @@
       const minutes=rows.filter(row=>mode!=='profiles'||available===null||labels.has(row.id)).reduce((sum,row)=>sum+row.minutes,0);
       const status=node('p',count<2?'Select at least two available entries. Until then, the saved Feel is shown.':'Total rotation time: '+minutes+' min · repeats continuously.');
       status.setAttribute('role','status');panel.append(status);
+      const saveLink=node('a','Save rotation and create TV link');saveLink.href='#display-rotations';
+      const linkLine=node('p');linkLine.append(saveLink);panel.append(linkLine);
       if(mode==='profiles'&&rows.length>=32)panel.append(node('p','32 selected profiles maximum. Remove an entry to select another.'));
       if(toFocus?.disabled)toFocus=fallbackFocus;
       toFocus?.focus?.();

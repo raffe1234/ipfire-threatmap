@@ -156,3 +156,46 @@ test('profile status regions follow the relevant controls in Settings',()=>{
   assert.match(html,/id="profile-refresh"[^>]*>[^<]+<\/button><\/div>\s*<p id="profile-management-status" role="status">/);
   assert.match(html,/id="profile-open"[^>]*>[^<]+<\/a><\/div>\s*<p id="profile-message" role="status">/);
 });
+
+test('saved rotation manager captures only the active configuration and creates an independent link',async()=>{
+  function element(value=''){
+    return {value,options:[],handlers:{},append(o){this.options.push(o);},replaceChildren(){this.options=[];},addEventListener(k,fn){this.handlers[k]=fn;},removeAttribute(k){delete this[k];},focus(){},select(){}};
+  }
+  const elements=new Map(),el=id=>{if(!elements.has(id))elements.set(id,element());return elements.get(id);};
+  el('rotation-name').value='tv';el('rotation-view').value='situationroom';
+  el('display-source').value='demo';el('display-source').options=[{value:'0',textContent:'All'},{value:'demo',textContent:'Demo'}];
+  const saved=new Map(),commands=[];
+  const doc={getElementById:el,createElement:()=>element()};
+  const win={location:{origin:'http://lan:8098'},navigator:{},confirm:()=>true,matchMedia:()=>({matches:false})};
+  const prefs=preferences(profileStorage({}),countries);
+  const api=async(url,options)=>{
+    assert.equal(url,'/api/display-rotations');
+    if(options.method==='POST'){
+      assert.equal(options.headers['X-ThreatMap-Profiles'],'1');
+      const command=JSON.parse(options.body);commands.push(command);
+      if(command.action==='delete')saved.delete(command.id);else saved.set(command.id,command.rotation);
+      return {ok:true,status:204};
+    }
+    return {ok:true,json:async()=>Array.from(saved.keys(),id=>({id}))};
+  };
+  const controller=init({doc,win,prefs,fetchProfiles:api,kind:'rotation'});
+  await controller.load();
+  assert.equal(el('rotation-create').disabled,true);
+  const feel=[{id:'tactical',minutes:1},{id:'sentinel',minutes:5}],profiles=[{id:'day',minutes:2},{id:'night',minutes:15}];
+  prefs.writeRotation('room-demo',{mode:'feel',feel,profiles,feelOptions:{shuffle:false,transition:'fade'}});
+  prefs.write('room-demo','skin','winter');
+  await controller.load();
+  await el('rotation-create').handlers.click();
+  assert.deepEqual(commands[0].rotation.config,{mode:'feel',feel,feelOptions:{shuffle:false,transition:'fade'}});
+  assert.equal(commands[0].rotation.settings.situationroom.skin,'winter');
+  assert.equal(el('rotation-link').value,'http://lan:8098/?view=situationroom&source=demo&rotation=tv');
+  el('rotation-source').value='0';el('rotation-source').handlers.change();
+  assert.equal(el('rotation-link').value,'http://lan:8098/?view=situationroom&source=0&rotation=tv');
+  prefs.writeRotation('room-demo',{mode:'profiles',feel,profiles,profilesOptions:{shuffle:true,transition:'dramatic'}});
+  await controller.load();
+  await el('rotation-replace').handlers.click();
+  assert.deepEqual(commands[1].rotation.config,{mode:'profiles',profiles,profilesOptions:{shuffle:true,transition:'dramatic'}});
+  await el('rotation-delete').handlers.click();
+  assert.equal(commands[2].action,'delete');assert.equal(el('rotation-link').value,'');
+  assert.equal(displayLink('http://lan','tv','dashboard','0','rotation'),'');
+});

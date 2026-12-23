@@ -60,7 +60,7 @@ See the [full Skin gallery and Subtle, Medium and Extreme comparison](docs/USER-
 Save your favourite combination as a [Display Profile](docs/USER-GUIDE.md#display-profiles)
 and open its link directly on a TV.
 
-**Display Rotation:** Automatically cycle through selected Situation Room Feels or saved Display Profiles, with individual display times, configurable or shuffled order and optional fade, crossfade or dramatic transitions. See [the User Guide](docs/USER-GUIDE.md#display-rotation).
+**Display Rotation:** Automatically cycle through selected Situation Room Feels or saved Display Profiles, with individual display times, configurable or shuffled order and optional fade, crossfade or dramatic transitions. Save a named rotation and copy its direct TV link; no browser-specific setup is needed on the TV. See [the User Guide](docs/USER-GUIDE.md#display-rotation).
 
 <details>
 <summary>See Command Center, Security Operations and Dashboard</summary>
@@ -103,13 +103,13 @@ See [map and flag credits](docs/LICENSES.md#third-party-components), [Sentinel i
 
 No IPFire, Compose, GeoIP download or real traffic required. Install [Docker](docs/INSTALL.md#prepare-the-host).
 If [GitHub Releases](https://github.com/raffe1234/ipfire-threatmap/releases) lists
-the 1.15.0 container as publicly available, run:
+the 1.16.0 container as publicly available, run:
 
 ```sh
-docker pull ghcr.io/raffe1234/ipfire-threatmap:1.15.0
+docker pull ghcr.io/raffe1234/ipfire-threatmap:1.16.0
 docker run --rm --name threatmap-demo --read-only --cap-drop ALL \
   --security-opt no-new-privileges:true -e DEMO_MODE=true \
-  -p 127.0.0.1:8099:8098 ghcr.io/raffe1234/ipfire-threatmap:1.15.0
+  -p 127.0.0.1:8099:8098 ghcr.io/raffe1234/ipfire-threatmap:1.16.0
 ```
 
 Otherwise install Git and run the source-build alternative in a Linux or
@@ -130,7 +130,8 @@ Open [Demo Dashboard](http://127.0.0.1:8099/?view=dashboard&source=demo) or [Sit
 ## Quick start (Docker run with real data)
 
 For a single IPFire firewall and a Linux Docker host on a trusted LAN.
-No Git clone, Docker Compose or local build required. Choose **either**
+No Git clone, Docker Compose or local build required. On Windows, see the
+[PowerShell example](#quick-start-windows-powershell). Choose **either**
 this method or the Compose installation below, not both.
 
 1. Install [Docker](docs/INSTALL.md#prepare-the-host) if you do not already
@@ -147,7 +148,7 @@ this method or the Compose installation below, not both.
    succeed before continuing. Use `sudo` for Docker commands if required.
 
    ```sh
-   docker pull ghcr.io/raffe1234/ipfire-threatmap:1.15.0
+   docker pull ghcr.io/raffe1234/ipfire-threatmap:1.16.0
    ```
 
 4. Start ThreatMap. Replace all three occurrences of `192.168.1.10` with
@@ -172,7 +173,7 @@ this method or the Compose installation below, not both.
      -v threatmap-data:/data \
      -v threatmap-history:/history \
      -v threatmap-demo-history:/demo-history \
-     ghcr.io/raffe1234/ipfire-threatmap:1.15.0
+     ghcr.io/raffe1234/ipfire-threatmap:1.16.0
    ```
 
    Allow a few seconds for startup, then check:
@@ -192,13 +193,66 @@ this method or the Compose installation below, not both.
    and [configuration reference](docs/INSTALL.md#configuration-reference)
    for history, multiple firewalls, QNAP networking and other settings.
 
+## Quick start (Windows PowerShell)
+
+If you use Docker Desktop on Windows, start it with Linux containers and
+open PowerShell. The Linux examples above use a backslash for line
+continuation, which PowerShell does not support. Use one continuous
+command line instead. See [Windows setup](docs/INSTALL.md#windows-powershell)
+for details. This is a starting point for Live on Windows; the actual UDP
+sender path must be tested on your network.
+
+1. Complete [IPFire remote logging setup](#quick-start-docker-run-with-real-data).
+   In PowerShell, create a private working folder and open a new configuration file:
+
+   ```powershell
+   New-Item -ItemType Directory -Path "$HOME/ipfire-threatmap" -Force
+   Set-Location "$HOME/ipfire-threatmap"
+   notepad .env
+   ```
+
+2. Save the following plain text as `.env` (not `.env.txt`). Replace the
+   example IPs and choose a strong, unique Admin password. The file contains
+   credentials; keep it private and do not commit it to Git.
+
+   ```dotenv
+   THREATMAP_IP=192.168.1.10
+   IPFIRE_IP=192.168.1.1
+   ADMIN_PASSWORD=REPLACE_WITH_A_STRONG_PASSWORD
+   GEOIP_AUTO_UPDATE=true
+   ```
+
+3. Pull the published image, then start the container. Replace both host
+   addresses in the port mappings with your actual Docker host LAN address.
+   Run the entire `docker run` command as one line.
+
+   ```powershell
+   docker pull ghcr.io/raffe1234/ipfire-threatmap:1.16.0
+   docker run -d --name ipfire-threatmap --restart unless-stopped --stop-timeout 30 --read-only --cap-drop ALL --security-opt no-new-privileges:true -p 192.168.1.10:514:1514/udp -p 192.168.1.10:8098:8098/tcp --env-file .env -v threatmap-data:/data -v threatmap-history:/history -v threatmap-demo-history:/demo-history ghcr.io/raffe1234/ipfire-threatmap:1.16.0
+   ```
+
+4. Verify startup, open the host URL and sign in to Settings:
+
+   ```powershell
+   docker logs --tail=30 ipfire-threatmap
+   docker exec ipfire-threatmap /threatmap --check-config
+   ```
+
+   Visit `http://192.168.1.10:8098` using your actual host IP. Check
+   **Settings → System Status → Last accepted syslog** with real IPFire
+   traffic. A reachable web page does not prove that the configured UDP
+   sender address survives Docker Desktop networking. Restrict Windows
+   firewall access to your trusted LAN; do not disable sender validation.
+   HTTP is unencrypted and Docker administrators can inspect container
+   environment variables. See [access options](docs/INSTALL.md#access).
+
 ## Quick start (Docker Compose)
 
 Use the prebuilt Docker image for a normal installation (no local build).
 Choose a version with verified image availability in
 [GitHub Releases](https://github.com/raffe1234/ipfire-threatmap/releases)
 and use the Compose configuration from its Git tag. The worked example below
-uses 1.15.0; if you choose a different published version, use its tag and
+uses 1.16.0; if you choose a different published version, use its tag and
 matching image reference. If no suitable published image is available, use the
 source-build alternative.
 
@@ -227,7 +281,7 @@ For the published-image example, use the matching Git tag (Compose v2.26 or newe
 recommended):
 
 ```sh
-git clone --branch v1.15.0 --depth 1 https://github.com/raffe1234/ipfire-threatmap.git
+git clone --branch v1.16.0 --depth 1 https://github.com/raffe1234/ipfire-threatmap.git
 cd ipfire-threatmap
 ```
 
@@ -256,7 +310,7 @@ For a published-image installation, explicitly select the version in the same pr
 `.env` file:
 
 ```dotenv
-THREATMAP_IMAGE=ghcr.io/raffe1234/ipfire-threatmap:1.15.0
+THREATMAP_IMAGE=ghcr.io/raffe1234/ipfire-threatmap:1.16.0
 ```
 
 For multiple firewalls, use [numbered firewall configuration](docs/INSTALL.md#multiple-ipfire-firewalls-optional). Optionally set `ADMIN_PASSWORD` before starting. **Without a password, everyone who can reach the app can use Settings and control Demo.** Viewer access is always anonymous. HTTP is unencrypted. See [access and storage options](docs/INSTALL.md#configuration-reference).
@@ -334,6 +388,8 @@ Append one of these paths to the server address, for example `http://192.168.1.1
 | Situation Room · Demo | `/?view=situationroom&source=demo` |
 | Situation Room · Demo with saved profile | `/?view=situationroom&source=demo&settings=christmas-tv` |
 | Dashboard · all firewalls with saved profile | `/?view=dashboard&source=0&settings=saved` |
+| Situation Room · all firewalls with saved rotation | `/?view=situationroom&source=0&rotation=tv` |
+| Situation Room · Demo with saved rotation | `/?view=situationroom&source=demo&rotation=tv` |
 | Settings | `/?view=settings` |
 
 Choose **Settings → General → Data source** once for both displays. The choices reflect the configured firewall names and slots (1–10); **All firewalls** is the combined Live feed, including older unattributed history. Demo is separate. The browser remembers the selection with a display-only cookie for this host. Reload unqualified open views after changing the selection. Explicit links override the saved choice without changing it; unavailable explicit sources show an unavailable page instead of silently switching. The older `?view=live`, `?view=demo`, `source=live` and `/view=live|demo` bookmarks remain supported.
@@ -351,6 +407,17 @@ See the [step-by-step examples](docs/USER-GUIDE.md#display-profiles) for
 creating, updating, deleting and sharing profiles. Display Profile links do
 not start Demo or replace another browser's ordinary preferences.
 
+### Saved Rotations
+
+Configure Feel or Display Profiles rotation in **Settings → Situation Room**,
+then select **Save rotation and create TV link** to open **Saved Rotations**.
+Save a name and choose a source for the link; the playlist, individual
+durations, order, transition and ordinary preferences are stored on the
+server. A profile rotation references its named profiles. Open the link on
+any browser without changing its local preferences. Update or delete the
+saved rotation without changing other profiles or history.
+See [Save a rotation for a TV](docs/USER-GUIDE.md#save-a-rotation-for-a-tv).
+
 ### Settings pages
 
 | Page | Direct path | Help |
@@ -359,6 +426,7 @@ not start Demo or replace another browser's ordinary preferences.
 | Dashboard | `/?view=settings#dashboard` | [Dashboard options](docs/USER-GUIDE.md#dashboard) |
 | Situation Room | `/?view=settings#situation-room` | [Feels, Skins, map and statistics](docs/USER-GUIDE.md#situation-room) |
 | Display Profiles | `/?view=settings#display-profiles` | [Saved displays and links](docs/USER-GUIDE.md#display-profiles) |
+| Saved Rotations | `/?view=settings#display-rotations` | [Rotation links](docs/USER-GUIDE.md#save-a-rotation-for-a-tv) |
 | Data & Storage | `/?view=settings#storage` | [Storage status](docs/USER-GUIDE.md#data--storage) |
 | System Status | `/?view=settings#system` | [Status and troubleshooting](docs/USER-GUIDE.md#system-status) |
 | Setup Guide | `/?view=settings#setup` | [Installation guide](docs/INSTALL.md) |

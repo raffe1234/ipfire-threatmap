@@ -27,9 +27,6 @@ p,small,dt{color:var(--muted)}
 .preference-group .field:last-child{border-bottom:0}
 .rotation-editor{border:1px solid var(--line);border-radius:.4rem;padding:.75rem;margin:.5rem 0;background:var(--bg)}
 .rotation-editor h3{margin:.25rem 0}
-.rotation-options{display:flex;flex-wrap:wrap;gap:.6rem 1rem;margin:.75rem 0;align-items:center}
-.rotation-options label{display:flex;gap:.4rem;align-items:center;flex-wrap:wrap}
-.rotation-options select{max-width:100%}
 .rotation-row{display:grid;grid-template-columns:minmax(0,1fr) 6.5rem auto;gap:.45rem;align-items:center;padding:.3rem 0}
 .rotation-row label{display:flex;align-items:center;gap:.45rem;overflow-wrap:anywhere}
 .rotation-row input{flex:none}
@@ -70,6 +67,7 @@ h3{font-size:1.05rem}
 <a href="#dashboard">Dashboard</a>
 <a href="#situation-room">Situation Room</a>
 <a href="#display-profiles">Display Profiles</a>
+<a href="#display-rotations">Saved Rotations</a>
 <a href="#storage">Data &amp; Storage</a>
 <a href="#system">System Status</a>
 <!-- information navigation -->
@@ -121,6 +119,27 @@ h3{font-size:1.05rem}
 <div class="links"><button type="button" id="profile-copy" disabled>Copy link</button> <a id="profile-open" hidden target="_blank" rel="noopener">Open display</a></div>
 <p id="profile-message" role="status"></p>
 <p class="notice">Anyone who can reach ThreatMap can use a profile link. Demo generator controls and server configuration are not saved. Profiles are stored in the server’s data volume, not in this browser.</p>
+</section>
+<section class="settings-card" id="display-rotations"><h2>Saved Rotations <a class="help-link" href="https://github.com/raffe1234/ipfire-threatmap/blob/main/docs/USER-GUIDE.md#save-a-rotation-for-a-tv" target="_blank" rel="noopener noreferrer" aria-label="Saved rotations help (opens in a new tab)">?</a></h2>
+<p>Save a configured Feel or Display Profiles rotation for a TV or kiosk. The link includes its name only; playback does not depend on the receiving browser’s settings.</p>
+<h3>Save or update a rotation</h3>
+<p id="rotation-save-source"></p>
+<label class="field">Rotation name <input id="rotation-name" type="text" maxlength="40" value="tv" autocomplete="off" spellcheck="false" aria-describedby="rotation-name-help rotation-name-state"></label>
+<p id="rotation-name-help">Use lowercase letters, numbers and single hyphens. Up to 32 rotations can be stored.</p>
+<p id="rotation-name-state"></p>
+<button type="button" id="rotation-create" disabled>Save current rotation</button>
+<p id="rotation-save-status" role="status"></p>
+<h3>Manage saved rotations</h3>
+<label class="field">Rotation <select id="rotation-picker" disabled></select></label>
+<div class="links"><button type="button" id="rotation-replace" disabled>Replace with current rotation</button> <button type="button" id="rotation-delete" disabled>Delete rotation</button> <button type="button" id="rotation-refresh">Refresh list</button></div>
+<p id="rotation-management-status" role="status"></p>
+<h3>Rotation link</h3>
+<select id="rotation-view" hidden aria-label="View"><option value="situationroom">Situation Room</option></select>
+<label class="field">Data source <select id="rotation-source" disabled></select></label>
+<label class="field">URL <input id="rotation-link" type="text" readonly></label>
+<div class="links"><button type="button" id="rotation-copy" disabled>Copy link</button> <a id="rotation-open" hidden target="_blank" rel="noopener">Open display</a></div>
+<p id="rotation-message" role="status"></p>
+<p class="notice">Anyone who can reach ThreatMap can use a rotation link. Saved rotations live in the server’s data volume. Profile rotations reference the saved profile names, so subsequent edits to those profiles apply when they are displayed again.</p>
 </section>
 <section class="settings-card" id="storage"><h2>Data &amp; Storage <a class="help-link" href="https://github.com/raffe1234/ipfire-threatmap/blob/main/docs/USER-GUIDE.md#data--storage" target="_blank" rel="noopener noreferrer" aria-label="Data &amp; Storage help (opens in a new tab)" title="Data &amp; Storage help (opens in a new tab)">?</a></h2><p>Read-only snapshot. Live and synthetic history are independent. Sizes include database and SQLite sidecars; they are approximate.</p><h3>Live history</h3><dl id="live-storage"></dl><h3>Demo history</h3><dl id="demo-storage"></dl><p>Packet history saves matched packets only. Activity history saves complete observed minute totals for accepted and matched messages (up to 7 days). Changing retention or enabling history requires recreating the container with the appropriate environment variables. See the project history documentation before changing storage.</p></section>
 <section class="settings-card" id="system"><h2>System Status <a class="help-link" href="https://github.com/raffe1234/ipfire-threatmap/blob/main/docs/USER-GUIDE.md#system-status" target="_blank" rel="noopener noreferrer" aria-label="System Status help (opens in a new tab)" title="System Status help (opens in a new tab)">?</a></h2><dl id="build-status"></dl><h3>Live receiver</h3><dl id="live-status"></dl><h3>Protected networks (Live only)</h3><dl id="protected-status"></dl><p>Configure comma-separated WAN IP addresses (<code>PROTECTED_WAN_IPS</code>) and local IPv4/IPv6 CIDR prefixes (<code>PROTECTED_NETWORKS</code>) at container creation. For numbered firewalls, use the corresponding FIREWALL_n_ prefix for each firewall. Include all protected networks (GREEN, BLUE, VLANs, VPNs as appropriate). The observed DROP_INPUT destination is only a hint, not automatically trusted or used for classification. No external IP lookup. Previously stored alerts are not reclassified.</p><h3>Syslog forwarding (Live only)</h3><dl id="relay-status"></dl><p>UDP forwarding of all accepted raw syslog datagrams, before parsing. Sent means accepted by the local OS, not confirmed remote delivery. Configure SYSLOG_RELAY_ENABLED and SYSLOG_RELAY_TARGETS at container creation. Keep forwarding paths acyclic; never send sensitive logs to untrusted destinations.</p><h3>GeoIP</h3><dl id="geo-status"></dl><h3>Demo engine</h3><dl id="demo-status"></dl><p class="notice">An HTTP response confirms the web server responded. An active UDP listener does not prove firewall connectivity. No event history is requested by this page. Protected network configuration and each latest WAN destination hint are available to Admin.</p></section>

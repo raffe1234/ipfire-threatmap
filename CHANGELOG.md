@@ -1,5 +1,11 @@
 # Changelog
 
+## Patch 020c — Saved rotation links and PowerShell quick start (1.16.0)
+
+- Separate playback order and transition controls for both Feel and Display Profiles rotation.
+- Save up to 32 named rotations in the existing data volume and create source-independent Situation Room links for TVs and kiosks. Keep static profiles and browser preferences independent; validate playlist entries and restrict management to Admin.
+- Add a complete single-line Windows PowerShell installation example with a private environment file, address configuration, Admin password and UDP verification guidance.
+
 ## Patch 020b — Shuffle and smooth display transitions (1.15.0)
 
 - Shuffle selected Feels or Display Profiles once per round without immediate repeats when the selection is unchanged. Preserve individual durations and the manual order.

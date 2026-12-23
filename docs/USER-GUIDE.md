@@ -12,6 +12,7 @@ version-specific Git tag.
 - [Dashboard](#dashboard)
 - [Situation Room: Feels, Skins and map options](#situation-room)
 - [Display Profiles and TV links](#display-profiles)
+- [Saved Rotations and TV links](#save-a-rotation-for-a-tv)
 - [Understanding the statistics](#understanding-the-statistics)
 - [Data & Storage](#data--storage)
 - [System Status](#system-status)
@@ -232,7 +233,7 @@ following instead of a fixed Feel:
 
 Check each entry to include it; use the up and down buttons to set its
 position and choose a duration of 1, 2, 5, 10, 15, 20, 30 or 60 minutes
-(default 5). The sequence repeats after the last entry. Enable **Shuffle** to show every
+(default 5). The sequence repeats after the last entry. Choose **Playback order → Shuffle** to show every
 selected entry once per round in a fresh random order, without repeating the
 last entry at a round boundary when the available selection is unchanged.
 The manual order is retained and its arrows are disabled during shuffle.
@@ -241,14 +242,14 @@ have separate playlists; Live shares its playlist across all firewall
 slots. Rotation is off by default. Choose a fixed Feel to stop it;
 the previous playlists remain available until reset.
 
-Open or reload the ordinary Situation Room to start from the first entry.
+Open or reload the ordinary Situation Room to start from the first entry (or a new shuffled round).
 An explicit `settings=profile-name` link always displays that static profile,
 even when rotation is enabled in the browser. Saving a profile captures the
 underlying ordinary settings and static Feel, not the playlist itself.
 Dashboard is unaffected. Rotation never changes the selected source or
 starts the Demo generator.
 
-Choose **Transition** independently for each rotation mode:
+Choose **Transition** independently of **Playback order**, for both Feel and Display Profiles rotation (selected order or shuffle):
 
 - **Direct switch (default):** reload without a visual effect.
 - **Fade through black:** fade out over 650 ms, then reveal the new view.
@@ -279,6 +280,38 @@ than two selected entries remain available, or profile storage is unavailable,
 the ordinary saved Feel is shown with a status message in the footer.
 Fix the playlist and reload to try again. No history or profile data is
 modified by rotation.
+
+### Save a rotation for a TV
+
+An ordinary rotation uses browser-local preferences. To use the same
+playlist on a TV or kiosk without configuring that browser:
+
+1. Choose Live or Demo in **Settings → General**. Configure the rotation in
+   **Situation Room → Appearance → Feel**, with at least two selected
+   entries, individual durations, playback order and transition.
+2. Select **Save rotation and create TV link**, or open **Settings → Saved
+   Rotations**. Enter a name such as `tv` and choose **Save current rotation**.
+3. Select the saved rotation and the desired data source, then copy its URL.
+   For example, `/?view=situationroom&source=0&rotation=tv` displays all
+   firewalls, while `/?view=situationroom&source=demo&rotation=tv` displays
+   simulated data with the same playlist.
+4. Open the link on the TV. No Admin session or existing browser
+   preferences are needed. Playback keeps the selected source and the
+   rotation name in the address, even when the appearance changes.
+
+The server stores up to 32 named rotations in the existing data volume.
+Feel rotations save their shared ordinary settings. Profile rotations
+reference named Display Profiles, so changes to a referenced profile
+appear when it is displayed again. If a profile is unavailable, the
+normal missing-profile behavior applies; the fallback is the saved Feel
+of the rotation. No credentials, source choice or generator state is saved.
+
+To change a playlist, configure it again in Situation Room and update the
+existing rotation name in Saved Rotations. The URL stays the same. Reload
+the TV to apply the new configuration immediately. Deleting a rotation
+invalidates its link but does not delete referenced profiles or history.
+A missing or invalid saved rotation shows an explicit error. Do not
+combine `rotation=` and `settings=`: static profile links remain static.
 
 ### Skin gallery
 

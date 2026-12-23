@@ -184,7 +184,7 @@ jobs:
           jq -e --slurp '
             (.[0].services.threatmap.build != null) and
             (.[1].services.threatmap | .build == null and .pull_policy == "never" and
-              .image == "ghcr.io/raffe1234/ipfire-threatmap:1.15.0") and
+              .image == "ghcr.io/raffe1234/ipfire-threatmap:1.16.0") and
             ((.[0].services.threatmap | del(.build,.image,.pull_policy)) ==
              (.[1].services.threatmap | del(.build,.image,.pull_policy))) and
             (.[0].volumes == .[1].volumes)

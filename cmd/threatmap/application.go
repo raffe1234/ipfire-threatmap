@@ -223,6 +223,12 @@ func displayMarkup(page string, c displayChoice) (string, string) {
 // together, including compatibility routes, without changing their fan-out.
 func applicationRoutes(mux *http.ServeMux, live, demo *store, liveHub, demoHub *streamHub, admin *adminAuth, profiles *displayProfiles) {
 	admin.routes(mux)
+	var rotations *displayRotations
+	if profiles != nil {
+		rotations = profiles.rotations
+	}
+	mux.Handle("GET /api/display-rotations", admin.require(http.HandlerFunc(rotations.list)))
+	mux.Handle("POST /api/display-rotations", admin.require(http.HandlerFunc(rotations.change)))
 	mux.Handle("GET /api/display-profiles", admin.require(http.HandlerFunc(profiles.list)))
 	mux.Handle("POST /api/display-profiles", admin.require(http.HandlerFunc(profiles.change)))
 	registerInformationRoutes(mux)
@@ -348,6 +354,27 @@ func applicationRoutes(mux *http.ServeMux, live, demo *store, liveHub, demoHub *
 			fmt.Fprint(w, `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>IPFire ThreatMap</title><link rel="stylesheet" href="/assets/theme.css"><script src="/assets/preferences.js"></script><style>body{margin:2rem}a{margin-right:1rem}[aria-current]{font-weight:bold}</style><h1>IPFire ThreatMap</h1>`+viewNavigation(view, "", "")+`<p>`+message+`</p><p><a href="/source">Source (AGPL-3.0-or-later)</a> · <a href="/credits">Licenses and credits</a></p></html>`)
 			return
 		}
+		rotationID := ""
+		var namedRotation displayRotation
+		if q.Has("rotation") {
+			rotationID = q.Get("rotation")
+			status := http.StatusBadRequest
+			if view == "situationroom" && !q.Has("settings") && len(q["rotation"]) == 1 {
+				namedRotation, status = rotations.lookup(rotationID)
+			}
+			if status != http.StatusOK {
+				message := "Display rotation unavailable. Check the link or manage rotations in Settings."
+				if status == http.StatusBadRequest {
+					message = "Invalid display rotation link."
+				}
+				if status == http.StatusNotFound {
+					message = "Display rotation not found."
+				}
+				w.WriteHeader(status)
+				fmt.Fprint(w, `<!doctype html><html lang="en"><meta charset="utf-8"><title>Display rotation · IPFire ThreatMap</title><link rel="stylesheet" href="/assets/theme.css"><h1>IPFire ThreatMap</h1><p>`+message+`</p><p><a href="?view=settings#display-rotations">Saved Rotations</a> · <a href="?view=situationroom&amp;source=`+choice.key+`">Open without saved rotation</a></p></html>`)
+				return
+			}
+		}
 		profileID := ""
 		var profile displayPreferences
 		if q.Has("settings") {
@@ -378,9 +405,9 @@ func applicationRoutes(mux *http.ServeMux, live, demo *store, liveHub, demoHub *
 			}
 			if profileID != "" {
 				page = profileMarkup(page, profileID, profile)
-			} else if q.Has("rotation-profiles") {
+			} else if q.Has("rotation-profiles") && (rotationID == "" || namedRotation.Config.Mode == "profiles") {
 				result := "unavailable"
-				if len(q["rotation-profiles"]) == 1 {
+				if len(q["rotation-profiles"]) == 1 && (rotationID == "" || namedRotation.permitsProfiles(q.Get("rotation-profiles"))) {
 					if id, prefs, available := profiles.rotationProfile(q.Get("rotation-profiles")); id != "" {
 						page = profileMarkup(page, id, prefs)
 						page = strings.Replace(page, `<html lang="en"`, `<html lang="en" data-rotation-available="`+strings.Join(available, ",")+`"`, 1)
@@ -388,6 +415,9 @@ func applicationRoutes(mux *http.ServeMux, live, demo *store, liveHub, demoHub *
 					}
 				}
 				page = strings.Replace(page, `<html lang="en"`, `<html lang="en" data-rotation-result="`+result+`"`, 1)
+			}
+			if rotationID != "" {
+				page = rotationMarkup(page, rotationID, namedRotation)
 			}
 			fmt.Fprint(w, page)
 			return
