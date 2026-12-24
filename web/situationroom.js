@@ -418,7 +418,7 @@
   if(typeof module!=='undefined'&&module.exports){module.exports={densityTracker,recentRows,totals,protectionMix,newProtectionRecord,observationClock,observationAge,portNodes,countryNodes,briefingFacts,briefingRotation,destinationClock,countryFlag,activitySeries,receiverCoverage,watchRing,watchOpacity,gaugeBand,tacticalStatusLights,watchCountdown,watchSector,mergedRows,metricTrend,displayMetricTrend,restartPulse,clearPulse,observeBriefingFlight,briefingFlightGeometry,reconcileChildren,setText,setAttr,setCountryLabel,svgSpec,syncSvg};return;}
   const el=id=>document.getElementById(id),source=document.documentElement.dataset.source;
   const observation=observationClock(),rotation=briefingRotation();let lastBriefing=-Infinity,headsupTimer=null,stopHeadsupFlight=null;
-  const tracker=densityTracker(),motion=window.matchMedia('(prefers-reduced-motion: reduce)');
+  const tracker=densityTracker();
   let latest=null,minutes=[],activityAvailable=false,stop=null,clockTimer=null,stopped=false,baseline=true,lastRanks=0,rankDirty=false,lastPortPulse=-Infinity;
   const lastPulse={},deltaTimers={},pendingDelta={},rendered=new Map();let previousActivity=null;
   const fmt=n=>n.toLocaleString(), clock=(d,utc=false)=>d.toLocaleTimeString(undefined,{hourCycle:'h23',...(utc?{timeZone:'UTC'}:{})});
@@ -682,7 +682,7 @@
   }
   function tick(){const d=new Date(),now=performance.now();window.threatMapSolarTick(d.getTime());renderDestination(d);write('utc-clock',clock(d,true));if(instruments)write('ops-date',d.toISOString().slice(0,10)+' UTC');mode(now);renderObservation(now);watchMotion(now);if(!document.documentElement.classList.contains('snapshot-stale')){updateAge();renderBriefing(now);window.threatMapHeatTick(now);if(latest&&rankDirty)ranks(latest,false,now);for(const f of fields)flushPulse(f,now);}}
   function clearEffects(keepActivity=false){if(tactical&&!keepActivity)renderWatch(null,performance.now());if(sentinel){document.documentElement.dataset.sentinelMotion='off';document.querySelectorAll('.sentinel-port-pulse').forEach(n=>n.remove());}hideHeadsup();window.threatMapClearRoomEffects();for(const f of fields){clearTimeout(deltaTimers[f]);write('delta-'+f,'');clearPulse(el('metric-'+f),'counter-pulse');delete lastPulse[f];delete pendingDelta[f];clearPulse(el('metric-'+f),'period-change');}tracker.reset();if(!keepActivity){previousActivity=null;updateMetricTrends(null);}}
-  function canPulse(){return !motion.matches&&!document.hidden&&el('map-animate').checked;}
+  function canPulse(){return !document.hidden&&el('map-animate').checked;}
   function flushPulse(f,now){
     const delta=pendingDelta[f]||0;if(!canPulse()){delete pendingDelta[f];return;}
     if(!delta||now-(lastPulse[f]??-Infinity)<1000)return;
@@ -967,9 +967,7 @@
   document.addEventListener('visibilitychange',()=>document.hidden?pause():start());
   window.addEventListener('pagehide',()=>{stopped=true;pause();});
   window.addEventListener('pageshow',e=>{if(e.persisted)location.reload();});
-  motion.addEventListener?.('change',()=>{clearEffects(true);if(sentinel&&!document.hidden)mode(performance.now());if(tactical)watchMotion(performance.now());});
-  if(tactical)el('map-animate').addEventListener('change',()=>watchMotion(performance.now()));
-  if(sentinel)el('map-animate').addEventListener('change',()=>{document.querySelectorAll('.sentinel-port-pulse').forEach(n=>n.remove());mode(performance.now());});
+  el('map-animate').addEventListener('change',()=>{if(sentinel)document.querySelectorAll('.sentinel-port-pulse').forEach(n=>n.remove());mode(performance.now());if(tactical)watchMotion(performance.now());});
   document.addEventListener('fullscreenchange',()=>{hideHeadsup();if(tactical)watchMotion(performance.now());});
   window.addEventListener('resize',hideHeadsup);
   for(const id of ['map-zoom-in','map-zoom-out','map-reset','map-animate'])el(id).addEventListener('click',hideHeadsup);

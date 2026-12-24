@@ -2,13 +2,13 @@
      SPDX-License-Identifier: AGPL-3.0-or-later -->
 <p>Install on a trusted LAN host using a published Linux AMD64 or ARM64 image. Compose creates named volumes and downloads the signed IPFire Location database automatically. No manual GeoIP directory is needed.</p>
 <h3>Install with Docker Compose</h3>
-<p>Install Git, Docker and the Compose plugin. Check <code>docker version</code> and <code>docker compose version</code>. Choose a verified published version from <a href="https://github.com/raffe1234/ipfire-threatmap/releases">GitHub Releases</a>. The example below uses 1.18.0; use the matching Git tag, image and configuration.</p>
+<p>Install Git, Docker and the Compose plugin. Check <code>docker version</code> and <code>docker compose version</code>. Choose a verified published version from <a href="https://github.com/raffe1234/ipfire-threatmap/releases">GitHub Releases</a>. The example below uses 1.18.1; use the matching Git tag, image and configuration.</p>
 <p>On Windows PowerShell, use the <a href="https://github.com/raffe1234/ipfire-threatmap/blob/main/README.md#quick-start-windows-powershell">single-line Docker quick start</a> with direct options or an environment file instead of the Linux backslash continuations.</p>
-<pre>git clone --branch v1.18.0 https://github.com/raffe1234/ipfire-threatmap.git
+<pre>git clone --branch v1.18.1 https://github.com/raffe1234/ipfire-threatmap.git
 cd ipfire-threatmap
 cp -n .env.example .env
 chmod 600 .env</pre>
-<p>Edit the private <code>.env</code> file. Set <code>THREATMAP_IP</code> to the Docker host LAN address and <code>THREATMAP_IMAGE</code> to <code>ghcr.io/raffe1234/ipfire-threatmap:1.18.0</code> (or the matching immutable release reference). For multiple firewalls, use numbered <code>FIREWALL_n_IP</code> slots instead; see the <a href="https://github.com/raffe1234/ipfire-threatmap/blob/main/docs/INSTALL.md#multiple-ipfire-firewalls-optional">configuration examples</a>. Set an Admin password or password file to protect administration.</p>
+<p>Edit the private <code>.env</code> file. Set <code>THREATMAP_IP</code> to the Docker host LAN address and <code>THREATMAP_IMAGE</code> to <code>ghcr.io/raffe1234/ipfire-threatmap:1.18.1</code> (or the matching immutable release reference). For multiple firewalls, use numbered <code>FIREWALL_n_IP</code> slots instead; see the <a href="https://github.com/raffe1234/ipfire-threatmap/blob/main/docs/INSTALL.md#multiple-ipfire-firewalls-optional">configuration examples</a>. Set an Admin password or password file to protect administration.</p>
 <pre>docker compose -f compose.yaml -f compose.release.yaml config --quiet
 docker pull "$(docker compose -f compose.yaml -f compose.release.yaml config --images)"
 docker compose -f compose.yaml -f compose.release.yaml run --rm --no-deps threatmap --check-config</pre>
@@ -17,11 +17,11 @@ docker compose -f compose.yaml -f compose.release.yaml run --rm --no-deps threat
 docker compose -f compose.yaml -f compose.release.yaml logs --tail=30 threatmap</pre>
 <p>Open the host LAN address on port 8098. In IPFire, enable remote logging under <b>Logs &gt; Log Settings</b> and set the receiving host address (UDP 514). Enable relevant firewall drop logging. Docker forwards host UDP 514 to container UDP 1514 in the standard Compose setup. By default any reachable sender is accepted on trusted LANs; set <code>SYSLOG_ACCEPT_ANY_SENDER=false</code> for strict reception and configure actual transport addresses. Distinct addresses are needed for separate firewall attribution. For QNAP Qnet with a dedicated container address, use that address and container UDP port 514 without port publishing. See the <a href="https://github.com/raffe1234/ipfire-threatmap/blob/main/docs/INSTALL.md">installation guide</a> for direct Docker run, source builds, older Compose versions, QNAP and additional protection feeds.</p>
 <h3>Try Demo without a firewall</h3>
-<pre>docker pull ghcr.io/raffe1234/ipfire-threatmap:1.18.0
+<pre>docker pull ghcr.io/raffe1234/ipfire-threatmap:1.18.1
 docker run --rm --read-only --cap-drop ALL \
   --security-opt no-new-privileges:true \
   -e DEMO_MODE=true -p 127.0.0.1:8099:8098 \
-  ghcr.io/raffe1234/ipfire-threatmap:1.18.0</pre>
+  ghcr.io/raffe1234/ipfire-threatmap:1.18.1</pre>
 <p>Open localhost:8099 on the Docker host. Demo-only does not receive UDP or use GeoIP. Combined mode starts Demo paused; select Demo under Settings &gt; General to access the shared generator. History is optional and disabled by default; use separate volumes for each source.</p>
 <h3>Troubleshooting</h3>
 <p>Check <a href="/?view=settings#system">System Status</a> and <a href="/?view=settings#storage">Data &amp; Storage</a> (Admin access). A blank map may mean no destination was selected or no matching logs have location data. Use the Docker logs for startup errors. Receiver diagnostics in System Status distinguishes missing UDP delivery from sender and datagram-size rejections. Do not mount the Docker socket or expose this trusted-LAN application to the internet. Viewers can read event data without logging in. Without an Admin password or password file, Settings and shared Demo controls are open to everyone who can reach the instance. Admin login over HTTP is unencrypted.</p>

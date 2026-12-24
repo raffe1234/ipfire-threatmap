@@ -100,7 +100,7 @@ test('extreme synthetic corner and date-line chords remain bounded even when the
 
 // A small DOM/scheduler double checks the map's event lifecycle without
 // requiring a browser or adding a frontend dependency to the build.
-function mapHarness(room=false,thermalDuration='60',markerDuration='300',dayNight='shade',feel='command-center',extraWorld=[],destinationPrefs=null){
+function mapHarness(room=false,thermalDuration='60',markerDuration='300',dayNight='shade',feel='command-center',extraWorld=[],destinationPrefs=null,animationPrefs={}){
   function element(tag){
     const handlers=new Map(), classes=new Set();
     return {tag,children:[],attrs:{},dataset:{},style:{setProperty(){}},value:'',checked:true,
@@ -124,9 +124,9 @@ function mapHarness(room=false,thermalDuration='60',markerDuration='300',dayNigh
     shade.append(el('map-night-shade'),el('map-terminator'));
     map.append(element('defs'),el('map-land'),shade,el('map-markers'),el('map-target'),el('map-arcs'));
   }
-  const document=Object.assign(element(),{hidden:false,documentElement:{dataset:{source:'demo',view:room?'situationroom':'',density:'High Activity'}},getElementById:name=>name==='sentinel-globe-background'?nodes.get(name)||null:el(name),querySelector:selector=>el(selector),createElementNS:(_ns,tag)=>element(tag),createElement:element});
-  const motion=Object.assign(element(),{matches:false});
-  const window=Object.assign(element(),{threatMapPreferences:()=>({isolated:destinationPrefs?.isolated,read:(source,key,fallback)=>key==='destination'&&destinationPrefs?destinationPrefs.value:key==='thermalDuration'?thermalDuration:key==='markerDuration'?markerDuration:key==='dayNight'?dayNight:key==='feel'?feel:fallback,write:(source,key,value)=>{if(key==='destination'&&destinationPrefs)destinationPrefs.value=value;return true;}}),matchMedia:()=>motion,requestAnimationFrame:fn=>{frames.set(++id,fn);return id;},cancelAnimationFrame:i=>frames.delete(i)});
+  const document=Object.assign(element(),{hidden:false,documentElement:{dataset:{source:animationPrefs.source||'demo',view:room?'situationroom':'',density:'High Activity'}},getElementById:name=>name==='sentinel-globe-background'?nodes.get(name)||null:el(name),querySelector:selector=>el(selector),createElementNS:(_ns,tag)=>element(tag),createElement:element});
+  const motion=Object.assign(element(),{matches:!!animationPrefs.reduced});
+  const window=Object.assign(element(),{threatMapPreferences:()=>({isolated:destinationPrefs?.isolated,read:(source,key,fallback)=>key==='animate'?(animationPrefs.saved?.[source]??fallback):key==='destination'&&destinationPrefs?destinationPrefs.value:key==='thermalDuration'?thermalDuration:key==='markerDuration'?markerDuration:key==='dayNight'?dayNight:key==='feel'?feel:fallback,write:(source,key,value)=>{if(key==='destination'&&destinationPrefs)destinationPrefs.value=value;if(key==='animate'){animationPrefs.saved??={};animationPrefs.saved[source]=value;}return true;}}),matchMedia:()=>motion,requestAnimationFrame:fn=>{frames.set(++id,fn);return id;},cancelAnimationFrame:i=>frames.delete(i)});
   vm.runInNewContext(fs.readFileSync('web/map.js','utf8'),{document,window,performance:{now:()=>1000},requestAnimationFrame:window.requestAnimationFrame,cancelAnimationFrame:window.cancelAnimationFrame,threatMapWorld:[['DE','Germany',530,110,'M0,0'],['PL','Poland',550,110,'M0,0'],...extraWorld],localStorage:{getItem:()=>null,setItem(){}},setTimeout:(fn,delay)=>{fn.delay=delay;timers.set(++id,fn);return id;},clearTimeout:i=>timers.delete(i)});
   if(!destinationPrefs){el('map-destination').value='DE';el('map-destination').fire('change');}
   const e={location:{country:'PL'},rule:'DROP_INPUT'};
@@ -159,11 +159,43 @@ test('map lifecycle caps arcs, clears motion on reset, controls, hidden tab and 
   h.add();count(1);h.el('map-animate').checked=false;h.el('map-animate').fire('change');count(0);
   h.add();count(0);assert.equal(h.el('map-markers').children.length,1);
   h.el('map-animate').checked=true;h.el('map-animate').fire('change');h.add();count(1);
-  h.motion.matches=true;h.motion.fire('change');count(0);h.add();count(0);
-  h.motion.matches=false;h.motion.fire('change');h.add();count(1);
+  h.motion.matches=true;h.motion.fire('change');count(1);h.add();count(2);
+  h.motion.matches=false;h.motion.fire('change');h.add();count(3);
   h.document.hidden=true;h.document.fire('visibilitychange');count(0);h.add(20);count(0);
   h.document.hidden=false;h.document.fire('visibilitychange');h.add(0);count(0);
   h.add();count(1);h.window.fire('pagehide');count(0);
+});
+
+
+test('explicit animation settings win over reduced motion in all four display scopes and Feels',()=>{
+ for(const source of ['live','demo'])for(const room of [false,true])for(const feel of room?['command-center','security-operations','sentinel','tactical']:['command-center']){
+  const scope=room?'room-'+source:source;
+  for(const [saved,reduced,expected] of [[undefined,true,false],[undefined,false,true],['true',true,true],['false',false,false],['false',true,false]]){
+   const config={source,reduced,saved:saved===undefined?{}:{[scope]:saved}};
+   const h=mapHarness(room,'60','300','shade',feel,[],null,config);
+   assert.equal(h.el('map-animate').checked,expected,scope+' '+feel);
+   assert.equal(h.document.documentElement.dataset.mapMotion,expected?'on':'off');
+   assert.equal(h.el('world-map').classList.contains('motion-off'),!expected);
+   h.add();h.add();h.window.threatMapDNSHit(true);
+   assert.equal(h.arcs.children.length,expected?2:0);
+   h.el('map-animate').checked=!expected;h.el('map-animate').fire('change');
+   assert.equal(config.saved[scope],String(!expected));
+   h.motion.matches=!reduced;h.motion.fire('change');
+   h.add();h.window.threatMapDNSHit(true);
+   assert.equal(h.arcs.children.length,expected?0:2);
+   assert.equal(h.document.documentElement.dataset.mapMotion,expected?'off':'on');
+  }
+ }
+});
+test('map and wallboard visual effects obey the resolved preference, not the OS media query',()=>{
+ const map=fs.readFileSync('web/map.js','utf8'),room=fs.readFileSync('web/situationroom.js','utf8'),overview=fs.readFileSync('web/overview.js','utf8');
+ assert.equal((map.match(/prefers-reduced-motion/g)||[]).length,1,'only initial default');
+ assert.doesNotMatch(room+overview,/prefers-reduced-motion|motion\.matches/);
+ assert.match(room,/function canPulse\(\)\{return !document.hidden&&el\('map-animate'\).checked/);
+ const css=fs.readFileSync('web/situationroom.css','utf8'),theme=fs.readFileSync('web/theme.css','utf8');
+ assert.doesNotMatch(theme,/prefers-reduced-motion/);
+ assert.equal((css.match(/prefers-reduced-motion/g)||[]).length,2,'only separate rotation transitions');
+ for(const cls of ['counter-pulse','period-change','room-arrived','briefing-headsup','sentinel-impact-rings','sentinel-port-pulse','tactical-ring-flash','watch-new'])assert.match(css,new RegExp('data-map-motion=off[^{}]*'+cls));
 });
 
 test('zoom, pan and repeated reset preserve arc geometry and restore the world view',()=>{
@@ -290,7 +322,7 @@ test('DNS effect respects reset, destination, hidden tab, motion preferences and
  hit(true);count(1);h.el('map-destination').value='';h.el('map-destination').fire('change');hit(true);count(0);
  h.el('map-destination').value='DE';h.el('map-destination').fire('change');hit(false);count(0);hit(true);count(1);
  h.el('map-animate').checked=false;h.el('map-animate').fire('change');hit(true);count(0);
- h.el('map-animate').checked=true;h.el('map-animate').fire('change');h.motion.matches=true;h.motion.fire('change');hit(true);count(0);
+ h.el('map-animate').checked=true;h.el('map-animate').fire('change');h.motion.matches=true;h.motion.fire('change');hit(true);count(1);
  h.motion.matches=false;h.motion.fire('change');hit(true);count(1);
  h.document.hidden=true;h.document.fire('visibilitychange');hit(true);count(0);
  h.document.hidden=false;h.document.fire('visibilitychange');hit(false);count(0);hit(true);count(1);
@@ -352,7 +384,7 @@ test('wallboard heat includes fresh inbound IPS and blocklists, excludes DNS and
  const h=mapHarness(true,'300'),de=h.el('map-land').children[0],pl=h.el('map-land').children[1];
  const a={direction:'inbound',external_peer:'192.0.2.1',location:{country:'DE'},action:'unknown'}, b={...a,location:{country:'PL'}};
  h.window.threatMapUpdate([],[],true,[a],[a],[b],[b]);assert.equal(de.attrs['data-heat'],undefined);
- h.motion.matches=true;h.motion.fire('change');
+ h.el('map-animate').checked=false;h.el('map-animate').fire('change');
  h.window.threatMapUpdate([],[],false,[a],[{...a,direction:'outbound'}],[b],[{...b,direction:'internal'}]);assert.equal(de.attrs['data-heat'],undefined);assert.equal(pl.attrs['data-heat'],undefined);
  h.window.threatMapDNSHit(true);assert.equal(de.attrs['data-heat'],undefined);
  h.window.threatMapUpdate([],[],false,[a],[a],[b],[b]);assert.equal(de.attrs['data-heat'],3);assert.equal(pl.attrs['data-heat'],3);assert.equal(h.arcs.children.length,0);
@@ -460,7 +492,7 @@ test('outbound effects exclude invalid geography and respect same-country, motio
  const send=events=>h.window.threatMapUpdate([],[],false,events,events);
  send([{...a,direction:'internal'},{...a,direction:'unknown'},{...a,location:{country:'XX'}},{...a,external_peer:''}]);assert.equal(h.arcs.children.length,0);
  send([a]);assert.match(h.arcs.children[0].children.find(n=>n.attrs.class==='event-arc').attrs.d,/^M530,110C.*530,110$/);
- h.motion.matches=true;h.motion.fire('change');send([a]);assert.equal(h.arcs.children.length,0);
+ h.motion.matches=true;h.motion.fire('change');send([a]);assert.equal(h.arcs.children.length,2);
  h.motion.matches=false;h.motion.fire('change');h.el('map-animate').checked=false;h.el('map-animate').fire('change');send([a]);assert.equal(h.arcs.children.length,0);
  h.el('map-animate').checked=true;h.el('map-animate').fire('change');h.el('map-destination').value='';h.el('map-destination').fire('change');send([a]);assert.equal(h.arcs.children.length,0);
  h.el('map-destination').value='DE';h.el('map-destination').fire('change');send([a]);assert.equal(h.arcs.children.length,1);

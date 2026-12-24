@@ -123,7 +123,7 @@ editing. All Live firewalls share Live display preferences; Demo has its own.
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| Map animations | On, unless reduced motion is requested | Draw animated paths and effects for eligible events. Turn off on a slower browser or for less movement. |
+| Map animations | On, or Off with reduced motion when no preference is saved | Draw animated paths and effects for eligible events. Explicit On or Off takes precedence over system reduced motion. Turn off on a slower browser or for less movement. |
 | Recent event rows | 10 | Choose 1, 3, 5, 10, 25, 50 or 100 rows for the recent firewall event display. |
 | Default history period | Last 24 hours | Initial period for stored history and period statistics: 1h, 24h, 7d or 30d. Requires enabled history for persisted results. |
 | Activity period | Last hour | Show observed activity over 1h, 24h or 7d. |
@@ -184,7 +184,7 @@ Demo scope. Select your source in General before changing them.
 
 | Setting | Default | Options and effect |
 | --- | --- | --- |
-| Map animations | On, unless reduced motion is requested | **On:** show moving event paths and transient effects for eligible new events. **Off:** stop those effects while the live map, counters and event lists continue to update. The operating system or browser's reduced-motion preference can override On. |
+| Map animations | On, or Off with reduced motion when no preference is saved | **On:** show moving event paths and transient effects for eligible new events. **Off:** stop those effects while the live map, counters and event lists continue to update. An explicit On or Off takes precedence over system reduced motion. |
 | Thermal memory duration | 5 minutes | Off, 1 minute, 5 minutes, 15 minutes, 30 minutes or 1 hour. Recent mapped inbound firewall, IPS and blocklist activity leaves a fading country heat colour. Longer durations retain activity visually for longer. Off disables this heat layer. The colour reflects relative recent observations, not severity, risk or geographic attribution of DNS traffic. |
 | Origin marker fade duration | 15 seconds | 15 seconds, 30 seconds, 1 minute, 5 minutes, 15 minutes, 30 minutes or 1 hour. Controls how long newly observed inbound origin markers persist and fade on the map. This does not change the duration of moving event paths or the retention of logs. |
 | Day & Night Earth | Subtle shading | Off disables day/night lighting; Terminator only draws the day/night boundary; Subtle shading also shades the night side. Illustrative astronomical lighting is separate from traffic heat and does not show real weather or live satellite imagery. |
@@ -242,14 +242,13 @@ Map animations is set to On, check these items:
    `/?view=situationroom&source=0` opens the ordinary All firewalls
    view; use a fixed Feel for this test. Saved profiles and profile
    rotations use their own saved animation preferences.
-3. Check whether your system or browser requests reduced motion.
-   On Windows 11, open **Settings → Accessibility → Visual effects →
-   Animation effects**. If it is Off and you want motion, enable it
-   and reload the display. See [Microsoft's accessibility guidance](https://support.microsoft.com/en-us/accessibility/windows/make-it-easier-to-focus-on-tasks).
-   ThreatMap intentionally respects the browser's
-   `prefers-reduced-motion: reduce` accessibility preference even if
-   Map animations is On. If you prefer reduced motion, keep it enabled;
-   event information remains available without animations.
+3. On version 1.18.1 or later, a saved On or Off controls map
+   animation independently of the operating system. If no preference
+   has been saved, the browser's reduced-motion setting supplies the
+   initial default when opening the display. You do not need to
+   change Windows or browser accessibility settings. Version 1.18.0
+   and earlier also enforced reduced motion after an explicit On;
+   upgrade if affected.
 4. Keep the display visible. The enabled header reports Quiet, Normal
    or High Activity with selected events (limited during high activity).
    This indicates animation is allowed, not that there is an event
@@ -266,9 +265,9 @@ only if appropriate, and select Live again when finished. Do not change
 firewall configuration just to test visual effects.
 
 If animations remain Off, report the exact header text, source, Feel,
-whether a profile or rotation is active, and the system animation setting.
+whether a profile or rotation is active, the application version and the Map animations setting.
 Skin motion and automatic rotation transitions are separate controls and
-also respect reduced motion.
+still respect reduced motion independently of Map animations.
 
 ### Feels and Skins
 
@@ -290,7 +289,7 @@ also respect reduced motion.
   The ring advances by 30° only when the next completed interval is
   received. The Watch Ring covers the last twelve completed aligned
   five-minute intervals independently of the selected KPI period.
-  Map animations and reduced-motion preferences also control the sweep.
+  The resolved Map animations setting also controls the sweep.
   The higher-contrast ring colours use a nonlinear scale within each family,
   not a severity scale. The coverage gauge has fixed amber scale bands at
   0–20%, 20–80% and 80–100%; the needle and percentage indicate observed time.

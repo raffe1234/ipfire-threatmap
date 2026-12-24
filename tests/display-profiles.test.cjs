@@ -36,6 +36,21 @@ test('snapshot captures selected source settings in three source-independent sco
   }
   assert.throws(()=>prefs.snapshot('2'));
 });
+test('profile snapshots preserve explicit animation preferences on devices with the opposite reduced-motion default',()=>{
+ const prefs=preferences(profileStorage({}),countries);
+ for(const source of ['live','demo']){
+  prefs.write(source,'animate','false');
+  prefs.write('room-'+source,'animate','true');
+  const snapshot=prefs.snapshot(source,true);
+  assert.equal(snapshot.dashboard.animate,'false');
+  assert.equal(snapshot.situationroom.animate,'true');
+  for(const viewSource of ['live','demo']){
+   const p=preferences(profileStorage(snapshot),countries);
+   assert.equal(p.snapshot(viewSource,false).dashboard.animate,'false');
+   assert.equal(p.snapshot(viewSource,true).situationroom.animate,'true');
+  }
+ }
+});
 test('profile page uses a single disposable store and never accesses localStorage',()=>{
   const dataset={displayProfile:'christmas-tv',displayPreferences:JSON.stringify({'general':{theme:'light'},'situationroom':{feel:'sentinel',destination:'FI'}})};
   const document={documentElement:{dataset}},window={};

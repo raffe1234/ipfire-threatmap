@@ -1,5 +1,10 @@
 # Changelog
 
+## Patch 022a-fix1 — Explicit map animation preferences (1.18.1)
+
+- Use reduced motion only as the initial default when no map-animation preference is saved. Explicit On or Off, including saved profiles and rotations, controls map paths, local DNS effects, event highlights and Feel-specific map effects without a second operating-system veto.
+- Keep independent skin motion, screen protection and display rotation transitions unchanged. Update the display guide and release examples.
+
 ## Patch 022a-docs — Display preferences and animation troubleshooting (main only)
 
 - Make Situation Room map, statistics and appearance settings easier to find and explain all available values, visual effects and reset behavior.

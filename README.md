@@ -103,13 +103,13 @@ See [map and flag credits](docs/LICENSES.md#third-party-components), [Sentinel i
 
 No IPFire, Compose, GeoIP download or real traffic required. Install [Docker](docs/INSTALL.md#prepare-the-host).
 If [GitHub Releases](https://github.com/raffe1234/ipfire-threatmap/releases) lists
-the 1.18.0 container as publicly available, run:
+the 1.18.1 container as publicly available, run:
 
 ```sh
-docker pull ghcr.io/raffe1234/ipfire-threatmap:1.18.0
+docker pull ghcr.io/raffe1234/ipfire-threatmap:1.18.1
 docker run --rm --name threatmap-demo --read-only --cap-drop ALL \
   --security-opt no-new-privileges:true -e DEMO_MODE=true \
-  -p 127.0.0.1:8099:8098 ghcr.io/raffe1234/ipfire-threatmap:1.18.0
+  -p 127.0.0.1:8099:8098 ghcr.io/raffe1234/ipfire-threatmap:1.18.1
 ```
 
 Otherwise install Git and run the source-build alternative in a Linux or
@@ -152,7 +152,7 @@ this method or the Compose installation below, not both.
    succeed before continuing. Use `sudo` for Docker commands if required.
 
    ```sh
-   docker pull ghcr.io/raffe1234/ipfire-threatmap:1.18.0
+   docker pull ghcr.io/raffe1234/ipfire-threatmap:1.18.1
    ```
 
 4. Start ThreatMap. Replace all three occurrences of `192.168.1.10` with
@@ -175,7 +175,7 @@ this method or the Compose installation below, not both.
      -v threatmap-data:/data \
      -v threatmap-history:/history \
      -v threatmap-demo-history:/demo-history \
-     ghcr.io/raffe1234/ipfire-threatmap:1.18.0
+     ghcr.io/raffe1234/ipfire-threatmap:1.18.1
    ```
 
    Allow a few seconds for startup, then check:
@@ -209,7 +209,7 @@ Complete [IPFire remote logging setup](#quick-start-docker-run-with-real-data).
 Pull the published image and wait for the pull to succeed:
 
 ```powershell
-docker pull ghcr.io/raffe1234/ipfire-threatmap:1.18.0
+docker pull ghcr.io/raffe1234/ipfire-threatmap:1.18.1
 ```
 
 Choose **one** of the two equivalent Docker run methods below. Both use the
@@ -222,7 +222,7 @@ host's LAN address. Run the entire Docker command on one line.
 No `.env` file or Admin password is needed for this trusted-LAN example.
 
 ```powershell
-docker run -d --name ipfire-threatmap --restart unless-stopped --stop-timeout 30 --read-only --cap-drop ALL --security-opt no-new-privileges:true -p 192.168.1.10:514:1514/udp -p 192.168.1.10:8098:8098/tcp -e THREATMAP_IP=192.168.1.10 -e GEOIP_AUTO_UPDATE=true -v threatmap-data:/data -v threatmap-history:/history -v threatmap-demo-history:/demo-history ghcr.io/raffe1234/ipfire-threatmap:1.18.0
+docker run -d --name ipfire-threatmap --restart unless-stopped --stop-timeout 30 --read-only --cap-drop ALL --security-opt no-new-privileges:true -p 192.168.1.10:514:1514/udp -p 192.168.1.10:8098:8098/tcp -e THREATMAP_IP=192.168.1.10 -e GEOIP_AUTO_UPDATE=true -v threatmap-data:/data -v threatmap-history:/history -v threatmap-demo-history:/demo-history ghcr.io/raffe1234/ipfire-threatmap:1.18.1
 ```
 
 Without an Admin password, anyone who can reach the app can change Settings
@@ -252,7 +252,7 @@ host LAN address. Run the entire `docker run` command as one line from
 the folder containing the file.
 
 ```powershell
-docker run -d --name ipfire-threatmap --restart unless-stopped --stop-timeout 30 --read-only --cap-drop ALL --security-opt no-new-privileges:true -p 192.168.1.10:514:1514/udp -p 192.168.1.10:8098:8098/tcp --env-file .env -v threatmap-data:/data -v threatmap-history:/history -v threatmap-demo-history:/demo-history ghcr.io/raffe1234/ipfire-threatmap:1.18.0
+docker run -d --name ipfire-threatmap --restart unless-stopped --stop-timeout 30 --read-only --cap-drop ALL --security-opt no-new-privileges:true -p 192.168.1.10:514:1514/udp -p 192.168.1.10:8098:8098/tcp --env-file .env -v threatmap-data:/data -v threatmap-history:/history -v threatmap-demo-history:/demo-history ghcr.io/raffe1234/ipfire-threatmap:1.18.1
 ```
 
 ### Verify startup (both options)
@@ -295,7 +295,7 @@ Use the prebuilt Docker image for a normal installation (no local build).
 Choose a version with verified image availability in
 [GitHub Releases](https://github.com/raffe1234/ipfire-threatmap/releases)
 and use the Compose configuration from its Git tag. The worked example below
-uses 1.18.0; if you choose a different published version, use its tag and
+uses 1.18.1; if you choose a different published version, use its tag and
 matching image reference. If no suitable published image is available, use the
 source-build alternative.
 
@@ -324,7 +324,7 @@ For the published-image example, use the matching Git tag (Compose v2.26 or newe
 recommended):
 
 ```sh
-git clone --branch v1.18.0 --depth 1 https://github.com/raffe1234/ipfire-threatmap.git
+git clone --branch v1.18.1 --depth 1 https://github.com/raffe1234/ipfire-threatmap.git
 cd ipfire-threatmap
 ```
 
@@ -352,7 +352,7 @@ For a published-image installation, explicitly select the version in the same pr
 `.env` file:
 
 ```dotenv
-THREATMAP_IMAGE=ghcr.io/raffe1234/ipfire-threatmap:1.18.0
+THREATMAP_IMAGE=ghcr.io/raffe1234/ipfire-threatmap:1.18.1
 ```
 
 If IPFire logs inbound Internet drops on a WAN interface other than

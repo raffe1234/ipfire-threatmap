@@ -24,7 +24,7 @@ Compose provides separate named volumes at `/history` and `/demo-history`. For a
 docker volume create threatmap-demo-history
 docker run --rm --name threatmap-demo --read-only --cap-drop ALL \
   --security-opt no-new-privileges:true -e DEMO_MODE=true -e HISTORY_ENABLED=true \
-  -v threatmap-demo-history:/history -p 127.0.0.1:8099:8098 ghcr.io/raffe1234/ipfire-threatmap:1.18.0
+  -v threatmap-demo-history:/history -p 127.0.0.1:8099:8098 ghcr.io/raffe1234/ipfire-threatmap:1.18.1
 ```
 
 The demo reset button resets only session counters and the recent ring; stored synthetic history remains until expiry or explicit offline removal. Demo-only mode still never starts UDP or loads GeoIP. History is off by default for both modes.

@@ -496,16 +496,17 @@
   const read=k=>prefs.read(prefSource,k,'');
   const save=(k,v)=>prefs.write(prefSource,k,v);
   const saved=prefs.read('general','destination','LU');if(countries.has(saved))select.value=saved;else if(countries.has('LU'))select.value='LU';
-  const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
-  const savedMotion=read('animate');
-  animate.checked=savedMotion==='true'?true:savedMotion==='false'?false:!motion.matches;
+  // Reduced motion supplies the initial default only. The resolved per-view
+  // preference (including a saved profile) controls all map/event effects.
+  animate.checked=prefs.read(prefSource,'animate',String(!window.matchMedia('(prefers-reduced-motion: reduce)').matches))==='true';
   let previous=null, current=[], currentIPS=[], currentBlocklists=[], active=[], view=[0,0,1000,500];
   const MAX_ARCS=20, LIFETIME=4200, DNS_TRAVEL=1300, DNS_LIFETIME=3000;
   function removeArc(item){clearTimeout(item.timer);item.stopMotion();item.node.remove();}
   function clearArcs(){for(const item of active)removeArc(item);active=[];}
   function destination(){return displayPoint(select.value);}
   function renderTarget(){
-    map.classList.toggle('motion-off',!animate.checked||motion.matches);
+    map.classList.toggle('motion-off',!animate.checked);
+    document.documentElement.dataset.mapMotion=animate.checked?'on':'off';
     target.replaceChildren();
     if(tactical)for(const [code,shape] of shapes){if(code===select.value)shape.setAttribute('data-tactical-destination','');else shape.removeAttribute('data-tactical-destination');}
     const p=destination();if(!p)return;
@@ -683,7 +684,7 @@
     const a=destination();
     // Coalesce bursts without a queue or displacing mapped events. No DOM
     // marker or data-dependent geographic destination is created for DNS.
-    if(!fresh||previous===null||!a||!animate.checked||motion.matches||document.hidden||active.length>=MAX_ARCS||active.some(item=>item.dns))return;
+    if(!fresh||previous===null||!a||!animate.checked||document.hidden||active.length>=MAX_ARCS||active.some(item=>item.dns))return;
     const {d,b,barrier}=globe?globeDNS(a):dnsGeometry(a), color=eventColors.DNS, group=svg('g',{class:'dns-effect'});
     const title=svg('title');title.textContent='DNS logged rule hit (symbolic local effect, not a network route)';
     const glow=svg('path',{d,stroke:color,class:'event-glow'}), path=svg('path',{d,stroke:color,class:'event-arc'});
@@ -708,7 +709,7 @@
       markerRecency.observe('blocklists',mapInboundPeers(freshBlocklists),now);
       renderHeat(now);
     }
-    if(!reset && previous!==null && animate.checked && !motion.matches && !document.hidden && destination()){
+    if(!reset && previous!==null && animate.checked && !document.hidden && destination()){
       const additions=[...(fresh??freshEvents(previous,current)),...mapPeers(freshIPS).filter(e=>countries.has(e.location.country)).map(e=>({...e,rule:'IPS'})),...mapPeers(freshBlocklists).filter(e=>countries.has(e.location.country)).map(e=>({...e,rule:'BLOCKLIST'}))].sort((a,b)=>Date.parse(a.time)-Date.parse(b.time));
       if(roomView){for(const e of additions.reverse())addArc(e);}else for(const e of additions.slice(-MAX_ARCS))addArc(e);
     }
@@ -718,7 +719,6 @@
   select.addEventListener('change',()=>{prefs.write('general','destination',select.value);applyDestination();});
   if(!prefs.isolated)window.addEventListener('storage',e=>{if(e.key!=='ipfire-threatmap.v1.destination'&&e.key!==null)return;const value=prefs.read('general','destination','LU');if(countries.has(value)&&value!==select.value){select.value=value;applyDestination();}});
   animate.addEventListener('change',()=>{save('animate',String(animate.checked));clearArcs();renderTarget();});
-  motion.addEventListener?.('change',()=>{clearArcs();renderTarget();});
   function renderUrbanLights(){
     const group=el('ops-night-lights');group.replaceChildren();
     if(!nightClip)return;

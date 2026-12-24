@@ -45,7 +45,7 @@
     if(f==='blocklists')window.threatMapBlocklists.render(latest.blocklists,reset);
     if(f==='dns')window.threatMapDNS.render(latest.dns,reset);
   }
-  const canPulse=()=>!document.hidden&&el('map-animate').checked&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const canPulse=()=>!document.hidden&&el('map-animate').checked;
   function rows(f,pulse=false){
     const body=el('overview-'+f+'-rows'), values=previewRows(f,latest,minutes),key=JSON.stringify([values,f==='dns'?minutesAvailable:null]);
     if(lastRendered.get(f)===key&&!pulse)return;
