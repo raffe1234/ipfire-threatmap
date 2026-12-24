@@ -11,7 +11,6 @@
     if(!shiftInterval&&!dimInterval)return;
     const strength=Number(prefs.read('general','dimmingStrength','30'));
     const blackout=dimInterval>0&&strength===100;
-    const motion=win.matchMedia('(prefers-reduced-motion: reduce)');
     const map=doc.getElementById('map-panel');
     const now=()=>win.performance.now();
     const held=new Set();
@@ -24,7 +23,7 @@
     function dimmed(value){
       if(rotation){rotation.isDimmed=value;rotation.onProtectionChange?.(value);}
     }
-    const canShift=()=>shiftInterval>0&&!motion.matches;
+    const canShift=()=>shiftInterval>0;
     const surface=()=>map&&doc.fullscreenElement===map?map:doc.body;
     function clearShift(){
       if(!target)return;
@@ -168,10 +167,6 @@
       if(dimInterval&&now()-lastActivity>=dimInterval)dim();
       schedule();
     }
-    function motionChanged(){
-      index=0;nextShift=now()+shiftInterval;
-      renderShift();schedule();
-    }
     function fullscreenChanged(){
       if(!active)return;
       renderShift();
@@ -189,8 +184,6 @@
     doc.addEventListener('visibilitychange',()=>{if(doc.hidden)pause();else resume();});
     win.addEventListener('pagehide',()=>{pageAway=true;pause();});
     win.addEventListener('pageshow',()=>{pageAway=false;resume();});
-    if(motion.addEventListener)motion.addEventListener('change',motionChanged);
-    else motion.addListener?.(motionChanged);
     resume();
   }
   if(typeof module!=='undefined'&&module.exports){module.exports={startScreenProtection};return;}

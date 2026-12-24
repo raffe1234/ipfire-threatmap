@@ -5,7 +5,7 @@ const {preferences}=require('../web/preferences.js');
 const {startSkin,aurora,snowySize,snowfall}=require('../web/skins.js');
 function fixture({source='live',view='situationroom',feel='command-center',selected='aurora',style='subtle',motion='slow',snow='true',hidden=false,reduced=false,forced=false,context=true,headerWidth=1920,headerHeight=80,colorMix=true,tone}={}){
  const entries=new Map(), prefs=preferences({getItem:k=>entries.get(k),setItem:(k,v)=>entries.set(k,v),removeItem:k=>entries.delete(k)},new Set());
- prefs.write('room-'+source,'skin',selected);prefs.write('room-'+source,'skinStyle',style);prefs.write('room-'+source,'skinMotion',motion);prefs.write('room-'+source,'skinSnow',snow);
+ prefs.write('room-'+source,'skin',selected);prefs.write('room-'+source,'skinStyle',style);if(motion!==null)prefs.write('room-'+source,'skinMotion',motion);prefs.write('room-'+source,'skinSnow',snow);
  let paints=0,strokes=0,arcs=0;
  function ctx(){return {createLinearGradient:()=>({addColorStop:(offset,color)=>{assert.ok(offset>=0&&offset<=1);assert.doesNotMatch(color,/NaN|Infinity/);}}),beginPath(){},moveTo(x,y){assert.ok(Number.isFinite(x)&&Number.isFinite(y))},lineTo(x,y){assert.ok(Number.isFinite(x)&&Number.isFinite(y))},closePath(){},fill(){paints++},stroke(){strokes++},arc(x,y,r){assert.ok([x,y,r].every(Number.isFinite)&&r>0);arcs++}};}
  const node=()=>({children:[],attrs:{},append(n){this.children.push(n)},prepend(n){this.children.unshift(n)},setAttribute(k,v){this.attrs[k]=v},getContext(){return (typeof context==='function'?context(this.attrs['data-skin-layer']):context)?ctx():null}});
@@ -57,15 +57,16 @@ test('All current Feels and both sources share the same bounded art and never ch
   }
  }
 });
-test('Static mode, hidden tab, reduced motion, contrast, map fullscreen and navigation pause without repainting',()=>{
+test('Explicit skin motion survives OS changes; static, hidden, fullscreen and page lifecycle still pause',()=>{
  for(const selected of ['aurora','winter','christmas']){
  const f=fixture({selected});f.start();const n=f.paints(),strokes=f.strokes();assert.equal(f.root.dataset.skinMotion,'slow');
  f.doc.hidden=true;f.doc.handlers.visibilitychange();assert.equal(f.root.dataset.skinMotion,'still');f.doc.hidden=false;f.doc.handlers.visibilitychange();assert.equal(f.root.dataset.skinMotion,'slow');
- f.reducedMedia.matches=true;f.reducedMedia.change();assert.equal(f.root.dataset.skinMotion,'still');f.reducedMedia.matches=false;f.reducedMedia.change();
- f.forcedMedia.matches=true;f.forcedMedia.change();assert.equal(f.root.dataset.skinMotion,'still');f.forcedMedia.matches=false;f.forcedMedia.change();
+ f.reducedMedia.matches=true;f.reducedMedia.change?.();assert.equal(f.root.dataset.skinMotion,'slow');f.reducedMedia.matches=false;f.reducedMedia.change?.();
+ f.forcedMedia.matches=true;f.forcedMedia.change?.();assert.equal(f.root.dataset.skinMotion,'slow');f.forcedMedia.matches=false;f.forcedMedia.change?.();
  f.doc.fullscreenElement={};f.doc.handlers.fullscreenchange();assert.equal(f.root.dataset.skinMotion,'still');f.doc.fullscreenElement=null;f.doc.handlers.fullscreenchange();assert.equal(f.root.dataset.skinMotion,'slow');
  f.win.handlers.pagehide();assert.equal(f.root.dataset.skinMotion,'still');f.win.handlers.pageshow();assert.equal(f.root.dataset.skinMotion,'slow');assert.equal(f.paints(),n);assert.equal(f.strokes(),strokes);
- for(const opts of [{motion:'still'},{hidden:true},{reduced:true},{forced:true}]){const s=fixture({...opts,selected});s.start();assert.equal(s.root.dataset.skinMotion,'still');}
+ for(const opts of [{motion:'still'},{hidden:true},{motion:null,reduced:true}]){const s=fixture({...opts,selected});s.start();assert.equal(s.root.dataset.skinMotion,'still');}
+ for(const opts of [{reduced:true},{forced:true},{motion:null,reduced:false}]){const s=fixture({...opts,selected});s.start();assert.equal(s.root.dataset.skinMotion,'slow');}
  }
 });
 test('Unavailable Canvas 2D keeps the lightweight CSS fallback',()=>{
@@ -108,7 +109,7 @@ test('Snowfall is deterministic and tiles seamlessly with constant drawing work'
 test('Skin assets are local, opt-in, decorative and present in the Situation Room only',()=>{
  const room=fs.readFileSync('web/situationroom.html','utf8'),dashboard=fs.readFileSync('web/index.html','utf8'),css=fs.readFileSync('web/skins.css','utf8');
  assert.match(room,/href="\/assets\/skins.css"/);assert.match(room,/src="\/assets\/skins.js"/);assert.doesNotMatch(dashboard,/\/assets\/skins\./);
- assert.match(css,/pointer-events:none/);assert.match(css,/z-index:-1/);assert.match(css,/skin-header-ceiling,\.32/);assert.match(css,/prefers-reduced-motion:reduce/);assert.match(css,/forced-colors:active/);assert.doesNotMatch(css,/https?:|@import|filter:|mix-blend-mode|--security-|#world-map|#map-motion-layer|\.country-shape/);
+ assert.match(css,/pointer-events:none/);assert.match(css,/z-index:-1/);assert.match(css,/skin-header-ceiling,\.32/);assert.doesNotMatch(css,/prefers-reduced-motion|forced-colors/);assert.match(css,/@media print/);assert.doesNotMatch(css,/https?:|@import|filter:|mix-blend-mode|--security-|#world-map|#map-motion-layer|\.country-shape/);
  assert.match(css,/@keyframes skin-aurora-drift\{from\{transform:/);
  assert.match(css,/\[data-skin-snow\] \.skin-header-art canvas\[data-skin-layer="1"\]/);assert.match(css,/\[data-skin=christmas\]/);assert.match(css,/top:-100%;height:200%/);assert.match(css,/@keyframes skin-snowfall\{from\{transform:translateY\(0\)\}to\{transform:translateY\(50%\)\}/);
  assert.match(fs.readFileSync('Dockerfile','utf8'),/web\/skins.css web\/skins.js/);
@@ -132,8 +133,8 @@ test('Skin style extends surfaces without multiplying header canvases or changin
   }
   const before=f.paints();f.doc.hidden=true;f.doc.handlers.visibilitychange();assert.equal(f.root.dataset.skinMotion,'still');f.doc.hidden=false;f.doc.handlers.visibilitychange();
   f.doc.fullscreenElement={};f.doc.handlers.fullscreenchange();assert.equal(f.root.dataset.skinMotion,'still');f.doc.fullscreenElement=null;f.doc.handlers.fullscreenchange();
-  f.forcedMedia.matches=true;f.forcedMedia.change();assert.equal(f.root.dataset.skinStyle,'subtle');assert.equal(f.root.dataset.skinMotion,'still');
-  f.forcedMedia.matches=false;f.forcedMedia.change();assert.equal(f.root.dataset.skinStyle,style);assert.equal(f.paints(),before);
+  f.forcedMedia.matches=true;f.forcedMedia.change?.();assert.equal(f.root.dataset.skinStyle,style);assert.equal(f.root.dataset.skinMotion,'slow');
+  f.forcedMedia.matches=false;f.forcedMedia.change?.();assert.equal(f.root.dataset.skinStyle,style);assert.equal(f.paints(),before);
  }
 });
 test('Extreme snowfall follows settings, static mode and the CSS-only fallback',()=>{
@@ -141,7 +142,7 @@ test('Extreme snowfall follows settings, static mode and the CSS-only fallback',
   const off=fixture({selected,style:'extreme',snow:'false'});off.start();assert.equal(off.body.children.length,0);assert.equal(off.header.children[0].children.length,0);assert.equal(off.root.dataset.skinMotion,'still');
   const still=fixture({selected,style:'extreme',motion:'still'});still.start();assert.equal(still.body.children.length,1);assert.equal(still.root.dataset.skinMotion,'still');
   const unavailable=fixture({selected,style:'extreme',context:false});unavailable.start();assert.equal(unavailable.body.children.length,0);assert.equal(unavailable.root.dataset.skinStyle,'extreme');
-  const contrast=fixture({selected,style:'extreme',forced:true});contrast.start();assert.equal(contrast.root.dataset.skinStyle,'subtle');assert.equal(contrast.root.dataset.skinMotion,'still');
+  const contrast=fixture({selected,style:'extreme',forced:true});contrast.start();assert.equal(contrast.root.dataset.skinStyle,'extreme');assert.equal(contrast.root.dataset.skinMotion,'slow');
  }
 });
 test('Enhanced CSS shares panel paint, respects Sentinel shape and stale states, and excludes fullscreen map',()=>{
@@ -152,7 +153,7 @@ test('Enhanced CSS shares panel paint, respects Sentinel shape and stale states,
  assert.match(css,/\.map-panel:not\(:fullscreen\)/);assert.doesNotMatch(css,/\.map-panel:fullscreen\s*\{/);
  assert.match(css,/:not\(\.map-panel \*\)/);assert.match(css,/border-inline-color:var\(--skin-frame\)/);assert.doesNotMatch(css,/border-top-color:/);
  assert.match(css,/\[data-skin-style=extreme\] \.skin-atmosphere\{display:block\}/);assert.match(css,/\[data-skin-atmosphere=aurora\] canvas/);assert.match(css,/\[data-skin-atmosphere=snow\] canvas/);
- assert.match(css,/@media\(forced-colors:active\),print\{\.skin-atmosphere\{display:none!important\}\}/);
+ assert.match(css,/@media print\{\.skin-atmosphere\{display:none!important\}\}/);
 });
 
 test('Extreme scene replaces hidden header work; unsupported or light Feels retain original art',()=>{
@@ -208,5 +209,21 @@ test('Medium scene stays peripheral and only selected instrument faces reveal ar
  assert.doesNotMatch(css,/[^{}]*\[data-skin-style=medium\][^{}]*\.map-panel:not\(:fullscreen\)[^{}]*\{/);
  for(const selected of ['aurora','winter','christmas'])for(const opts of [{},{colorMix:false},{tone:'light'},{reduced:true},{forced:true}]){
   const f=fixture({selected,style:'medium',...opts});f.start();assert.equal(f.header.children[0].children.length,2);assert.equal(f.body.children.length,0);
+ }
+});
+
+test('all Skin styles, sources and Feels keep their chosen appearance under both system accessibility flags',()=>{
+ for(const source of ['live','demo'])for(const feel of ['command-center','security-operations','sentinel','tactical'])
+ for(const selected of ['aurora','winter','christmas'])for(const style of ['subtle','medium','extreme']){
+  for(const [motion,snow,expected] of [['slow','true','slow'],['still','true','still'],[null,'true','still'],['slow','false',selected==='aurora'?'slow':'still']]){
+   const f=fixture({source,feel,selected,style,motion,snow,reduced:true,forced:true});f.start();
+   assert.equal(f.root.dataset.skinStyle,style);
+   assert.equal(f.root.dataset.skinMotion,expected);
+   assert.equal(f.root.dataset.skin,selected);
+   if(selected!=='aurora')assert.equal(f.root.dataset.skinSnow,snow==='true'?'on':'off');
+   if(style==='extreme'&&(selected==='aurora'||snow==='true'))assert.equal(f.body.children.length,1);
+   f.reducedMedia.matches=false;f.reducedMedia.change?.();f.forcedMedia.matches=false;f.forcedMedia.change?.();
+   assert.equal(f.root.dataset.skinStyle,style);assert.equal(f.root.dataset.skinMotion,expected);
+  }
  }
 });

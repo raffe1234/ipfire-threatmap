@@ -159,7 +159,6 @@
     return null;
   }
   function transitionMode(win,requested){
-    if(win.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return 'direct';
     if(requested==='crossfade'&&!('onpageswap' in win&&'onpagereveal' in win&&win.CSS?.supports?.('view-transition-name','root')))return 'fade';
     return ['direct','fade','crossfade','dramatic'].includes(requested)?requested:'direct';
   }

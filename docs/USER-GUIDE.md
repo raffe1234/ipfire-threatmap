@@ -109,7 +109,8 @@ after 15 minutes, and 30% dimming strength. At 100%, the view is intentionally
 black until pointer movement, touch or a key press wakes it; the wake gesture
 is consumed so it does not activate a hidden control. Data collection and
 display updates continue. These are browser-level effects, not hardware
-brightness or sleep controls. Pixel shift is disabled with reduced motion.
+brightness or sleep controls. Pixel shift and dimming follow their selected
+settings independently of system reduced motion.
 
 Neither option guarantees protection against image retention or burn-in.
 Use the display's own protection and sleep settings too. ThreatMap does not
@@ -169,8 +170,8 @@ is Luxembourg; the destination is a visual setting, not a firewall address.
 | Skin | None | Optional decorative theme, independent of Feel. |
 | Skin style | Subtle | Subtle decorates the header and outer edges; Medium adds peripheral artwork and selected panels; Extreme uses a full themed scene visible through translucent panels. |
 | Skin intensity | 60% | Relative strength of the chosen style: 20%, 40%, 60%, 80% or 100%. |
-| Skin motion | Slow drift | Choose Slow drift or Static. Independent of map animations; reduced-motion preferences still apply. |
-| Snowfall | On | Available for Winter and Christmas. Off removes decorative snow and disables motion for those Skins. |
+| Skin motion | Slow drift, or Static with reduced motion when no preference is saved | Choose Slow drift or Static. Independent of map animations; a saved selection takes precedence over system reduced motion. |
+| Snowfall | On | Available for Winter and Christmas. On shows snow (animated with Slow drift, still with Static); Off removes decorative snow and disables motion for those Skins. |
 
 With Skin set to None, decorative options are unavailable. Snowfall is
 specific to Winter and Christmas. For a clearly visible change, try
@@ -266,8 +267,14 @@ firewall configuration just to test visual effects.
 
 If animations remain Off, report the exact header text, source, Feel,
 whether a profile or rotation is active, the application version and the Map animations setting.
-Skin motion and automatic rotation transitions are separate controls and
-still respect reduced motion independently of Map animations.
+From version 1.18.2, ThreatMap also honors the chosen Skin style, Skin
+motion, Snowfall, screen protection and rotation transition settings.
+The system's reduced-motion preference provides initial defaults for
+unset Map animations and Skin motion only; it does not override a saved
+choice. Choose Off / Static / Direct switch for less motion. Color theme
+follows the operating system only when System is selected. Browser-level
+accessibility rendering (such as forced colours) can still change
+displayed colours, and native browser capability limits still apply.
 
 ### Feels and Skins
 
@@ -334,9 +341,11 @@ Try Security Operations with Winter, Subtle, 60% for a restrained display;
 or Sentinel with Christmas, Extreme, 100% for a festive TV. If parts of
 the interface become difficult to read, reduce intensity or choose
 Subtle. Protection-family colours remain data-driven. Skins are local
-artwork, not network events or live weather. Decorations are disabled
-in forced-colour mode; motion respects reduced-motion settings and
-pauses when hidden or in map-only fullscreen.
+artwork, not network events or live weather. The selected style is not
+replaced and decoration is not switched off by ThreatMap in forced-colour
+mode; the browser may still adjust colours or backgrounds. Motion follows
+the saved choice and pauses while hidden or in map-only fullscreen.
+Decorations are omitted in print.
 
 ### Display rotation
 
@@ -382,7 +391,8 @@ Choose **Transition** independently of **Playback order**, for both Feel and Dis
 - **Dramatic – Situation Room Rotating:** quickly fade out, briefly show the
   title, then fade in the new view.
 
-Reduced motion uses a direct switch. The effects apply only to automatic
+The selected transition takes precedence over system reduced motion.
+The effects apply only to automatic
 changes, not ordinary links. No second live map or data stream is created.
 
 Each automatic change reloads the wallboard using its existing source and

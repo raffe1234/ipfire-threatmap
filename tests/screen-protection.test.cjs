@@ -167,13 +167,15 @@ test('visibility and page lifecycle clear state and resume once with fresh deadl
   f.doc.fire('visibilitychange');assert.equal(f.timers.size,0);f.win.fire('pageshow');f.win.fire('pageshow');
   assert.equal(f.timers.size,1);assert.deepEqual(f.offset(),['0px','0px']);assert.equal(f.dimmed(),false);
 });
-test('reduced motion suppresses shift, not dimming; change takes effect without duplicates',()=>{
-  const f=fixture({shift:'1',dim:'1',reduced:true});assert.equal(f.body.attrs.size,0);
-  f.advance(60000);assert.equal(f.dimmed(),true);assert.equal(f.body.attrs.size,0);
-  f.motion.matches=false;f.motion.fire('change');assert.deepEqual(f.offset(),['0px','0px']);
-  f.advance(60000);assert.deepEqual(f.offset(),['3px','0px']);
-  f.motion.matches=true;f.motion.fire('change');assert.equal(f.body.attrs.size,0);assert.equal(f.dimmed(),true);
-  assert.equal(f.timers.size,0);
+test('pixel shift and dimming follow their explicit settings regardless of OS motion preferences',()=>{
+  const f=fixture({shift:'1',dim:'1',reduced:true});
+  assert.deepEqual(f.offset(),['0px','0px']);
+  f.advance(60000);assert.equal(f.dimmed(),true);assert.deepEqual(f.offset(),['3px','0px']);
+  f.motion.matches=false;f.motion.fire('change');assert.deepEqual(f.offset(),['3px','0px']);
+  f.advance(60000);assert.deepEqual(f.offset(),['3px','3px']);
+  f.motion.matches=true;f.motion.fire('change');assert.deepEqual(f.offset(),['3px','3px']);assert.equal(f.dimmed(),true);
+  assert.equal(f.timers.size,1);assert.equal(f.motion.listeners.size,0);
+  const off=fixture({shift:'0',dim:'1',reduced:true});off.advance(60000);assert.equal(off.body.attrs.size,0);assert.equal(off.dimmed(),true);
 });
 test('document entry points load the same controller, Settings does not',()=>{
   const fs=require('node:fs');

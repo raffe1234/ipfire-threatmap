@@ -1094,10 +1094,8 @@
 [data-feel=tactical] .room-origin .tactical-glyph{stroke:currentColor;stroke-width:.7}
 
 /* One live document; the browser may retain a static snapshot for crossfade. */
-@media(prefers-reduced-motion:no-preference){
-  @view-transition{navigation:auto}
-  ::view-transition-old(root),::view-transition-new(root){animation-duration:800ms}
-}
+@view-transition{navigation:auto}
+::view-transition-old(root),::view-transition-new(root){animation-duration:800ms}
 #rotation-curtain{display:none;position:fixed;inset:-4px;z-index:2147483646;background:#000;color:#f4f4f4;align-items:center;justify-content:center;flex-direction:column;pointer-events:none;opacity:0}
 #rotation-curtain strong{font-size:clamp(1.3rem,4vw,3rem);font-weight:550;letter-spacing:.08em;text-transform:uppercase;visibility:hidden}
 #rotation-curtain small{display:none;position:absolute;top:24px;right:24px;color:#ffdf92;font-size:1rem}
@@ -1111,7 +1109,3 @@
 @keyframes rotation-darken{from{opacity:0}to{opacity:1}}
 @keyframes rotation-reveal{from{opacity:1}to{opacity:0;visibility:hidden}}
 @keyframes rotation-message{from{visibility:visible}to{visibility:hidden}}
-@media(prefers-reduced-motion:reduce){
-  [data-rotation-phase] #rotation-curtain{display:none}
-  ::view-transition-old(root),::view-transition-new(root){animation-duration:0s}
-}

@@ -72,8 +72,7 @@
 /* A future light Feel can opt into a lower artwork ceiling without duplicating
    the skin. Fullscreen map is intentionally free of decorative overlays. */
 :root[data-skin-tone=light]{--skin-header-ceiling:.14}
-@media(prefers-reduced-motion:reduce){.skin-header-art canvas{animation:none!important}}
-@media (forced-colors:active), print{
+@media print{
   :root[data-view=situationroom][data-skin] body::before,.skin-header-art{display:none!important}
 }
 
@@ -263,5 +262,4 @@
   animation:skin-aurora-drift 62s ease-in-out infinite alternate;animation-play-state:paused;
 }
 [data-skin-motion=slow] .skin-atmosphere canvas{animation-play-state:running!important}
-@media(prefers-reduced-motion:reduce){.skin-atmosphere canvas{animation:none!important}}
-@media(forced-colors:active),print{.skin-atmosphere{display:none!important}}
+@media print{.skin-atmosphere{display:none!important}}

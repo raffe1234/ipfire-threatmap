@@ -53,7 +53,8 @@ test('Settings renders controls, saves per source and does not open event stream
  const sourcePicker=el('display-source');sourcePicker.options=['0','1','3','demo'].map(value=>({value}));sourcePicker.value='0';
  let savedSource='0',storageBlocked=false;
  const location={hash:'#system'},listeners={};
- const window={threatMapPreferences:()=>p,threatMapSaveDisplaySource:value=>{if(storageBlocked)return false;savedSource=value;return true},matchMedia:()=>({matches:false}),scrollTo(){},addEventListener(k,v){listeners[k]=v}};
+ const motion={matches:false};
+ const window={threatMapPreferences:()=>p,threatMapSaveDisplaySource:value=>{if(storageBlocked)return false;savedSource=value;return true},matchMedia:()=>motion,scrollTo(){},addEventListener(k,v){listeners[k]=v}};
  const requests=[];
  let anySender=false;
  let diag={datagrams:15,accepted:12,suricata_messages:4,ips_parsed:1,suricata_unrecognized:3,unmatched:7,wan_mismatches:[{firewall_id:1,observed:'ppp0',configured:'red0',count:2}],rejected_unknown_sender:2,rejected_oversized:1,max_datagram_bytes:8192,last_unknown_sender:'192.0.2.99',last_unknown_at:'2026-12-23T12:00:00Z'},statusFailed=false;
@@ -166,6 +167,17 @@ test('Settings renders controls, saves per source and does not open event stream
  // Return to a static Feel without disturbing the other appearance settings.
  feel.children[1].value='security-operations';feel.children[1].handlers.change();assert.equal(rotationPanel.hidden,true);assert.equal(skin.children[1].disabled,false);assert.equal(thermal.children[1].disabled,false);
  assert.equal(style.children[1].value,'extreme');el('reset-room-live').handlers.click();assert.equal(style.children[1].value,'subtle');assert.equal(style.children[1].disabled,true);assert.equal(skin.children[1].value,'none');assert.equal(intensity.children[1].value,'60');assert.equal(intensity.children[1].disabled,true);assert.equal(skinMotion.children[1].value,'slow');assert.equal(snow.hidden,true);assert.equal(snow.children[1].value,'true');assert.equal(thermal.children[1].value,'300');assert.equal(marker.children[1].value,'15');assert.equal(solar.children[1].value,'shade');assert.equal(feel.children[1].value,'command-center');
+ motion.matches=true;el('reset-room-live').handlers.click();
+ assert.equal(skinMotion.children[1].value,'still');
+ assert.equal(map.children[1].children[1].value,'false');
+ skin.children[1].value='winter';skin.children[1].handlers.change();
+ skinMotion.children[1].value='slow';skinMotion.children[1].handlers.change();
+ map.children[1].children[1].value='true';map.children[1].children[1].handlers.change();
+ assert.equal(p.snapshot('live',true).situationroom.skinMotion,'slow');
+ assert.equal(p.snapshot('live',true).situationroom.animate,'true');
+ motion.matches=false;el('reset-room-live').handlers.click();
+ assert.equal(skinMotion.children[1].value,'slow');assert.equal(map.children[1].children[1].value,'true');
+
  const shift=el('pixel-shift'),dim=el('idle-dimming'),strength=el('dimming-strength');assert.equal(shift.value,'0');assert.equal(dim.value,'0');assert.equal(strength.value,'30');
  shift.value='5';shift.handlers.change();dim.value='15';dim.handlers.change();strength.value='100';strength.handlers.change();
  assert.equal(p.read('general','pixelShift','0'),'5');assert.equal(p.read('general','idleDimming','0'),'15');assert.equal(p.read('general','dimmingStrength','30'),'100');

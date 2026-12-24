@@ -170,19 +170,20 @@ test('shuffle skips unavailable profiles, checks round membership and preserves 
   assert.equal(next.get('rotation-profiles').split(',')[0],'night');
   assert.equal(rotationStep(cfg,{...dataset,rotationResult:'ready',displayProfile:'wall'},params('/?rotation-order=wall,wall,day&rotation-profiles=wall,night,day')).pending,true);
 });
-test('transitions respect reduced motion and detect native crossfade fallback',()=>{
+test('transitions respect the selected effect regardless of reduced motion and detect native crossfade fallback',()=>{
   const {transitionMode}=require('../web/display-rotation.js');
   const win={matchMedia:()=>({matches:false})};
   assert.equal(transitionMode(win,'crossfade'),'fade');
   Object.assign(win,{onpageswap:null,onpagereveal:null,CSS:{supports:()=>true}});
   assert.equal(transitionMode(win,'crossfade'),'crossfade');
   assert.equal(transitionMode(win,'dramatic'),'dramatic');
-  win.matchMedia=()=>({matches:true});assert.equal(transitionMode(win,'fade'),'direct');
+  win.matchMedia=()=>({matches:true});for(const mode of ['direct','fade','crossfade','dramatic'])assert.equal(transitionMode(win,mode),mode);
+  delete win.onpageswap;assert.equal(transitionMode(win,'crossfade'),'fade');
 });
 test('dramatic curtain waits, cancels and restarts when hidden; retains source and cleans marker',()=>{
   const {win,doc,tick}=clock(),status={},phases=[],replaced=[],clean=[];
   const path='/?view=situationroom&source=2&rotation-feel=tactical&rotation-order=tactical,sentinel&rotation-transition=dramatic',url=new URL(path,'http://lan');
-  Object.assign(win,{location:{href:url.href,pathname:url.pathname,search:url.search,replace:path=>replaced.push(path)},history:{replaceState:(state,title,path)=>clean.push(path)},matchMedia:()=>({matches:false})});
+  Object.assign(win,{location:{href:url.href,pathname:url.pathname,search:url.search,replace:path=>replaced.push(path)},history:{replaceState:(state,title,path)=>clean.push(path)},matchMedia:()=>({matches:true})});
   doc.getElementById=()=>status;
   const state={entry:feel[0],transition:'dramatic',url:after=>rotationURL('2',config('feel'),after)};
   const visual={phase:v=>phases.push(v),reveal(){},beforeNavigation(){}};
@@ -201,7 +202,7 @@ test('Tactical reserves two bounded lines for both briefing texts',()=>{
 
 test('incoming curtain is initialized before reveal and native animation is restricted to automatic transitions',()=>{
   const {prepareTransitions}=require('../web/display-rotation.js');
-  const handlers={},doc={documentElement:{dataset:{}}},win={location:{search:'?rotation-feel=tactical&rotation-transition=fade'},matchMedia:()=>({matches:false}),addEventListener:(name,fn)=>handlers[name]=fn};
+  const handlers={},doc={documentElement:{dataset:{}}},win={location:{search:'?rotation-feel=tactical&rotation-transition=fade'},matchMedia:()=>({matches:true}),addEventListener:(name,fn)=>handlers[name]=fn};
   let skips=0;const event={viewTransition:{skipTransition(){skips++;}}};
   const visual=prepareTransitions(win,doc);
   assert.equal(doc.documentElement.dataset.rotationPhase,'arrival');visual.reveal();assert.equal(doc.documentElement.dataset.rotationPhase,'reveal');

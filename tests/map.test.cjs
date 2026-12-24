@@ -194,7 +194,9 @@ test('map and wallboard visual effects obey the resolved preference, not the OS 
  assert.match(room,/function canPulse\(\)\{return !document.hidden&&el\('map-animate'\).checked/);
  const css=fs.readFileSync('web/situationroom.css','utf8'),theme=fs.readFileSync('web/theme.css','utf8');
  assert.doesNotMatch(theme,/prefers-reduced-motion/);
- assert.equal((css.match(/prefers-reduced-motion/g)||[]).length,2,'only separate rotation transitions');
+ assert.doesNotMatch(css,/prefers-reduced-motion/);
+ assert.match(css,/@view-transition\{navigation:auto\}/);
+ const dashboard=fs.readFileSync('web/index.html','utf8');assert.doesNotMatch(dashboard,/prefers-reduced-motion/);assert.match(dashboard,/data-map-motion=off[^{}]*\.new-hit/);
  for(const cls of ['counter-pulse','period-change','room-arrived','briefing-headsup','sentinel-impact-rings','sentinel-port-pulse','tactical-ring-flash','watch-new'])assert.match(css,new RegExp('data-map-motion=off[^{}]*'+cls));
 });
 

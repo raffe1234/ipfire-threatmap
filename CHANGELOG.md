@@ -1,5 +1,10 @@
 # Changelog
 
+## Patch 022a-fix2 — User-controlled appearance and screen protection (1.18.2)
+
+- Honor explicit Skin motion, Snowfall, Skin style, pixel shift and rotation transition preferences regardless of system reduced-motion or forced-colour signals; remove the remaining Dashboard event-highlight media override.
+- For unset map animation and Skin motion, use reduced motion as the initial default, including in profile/rotation snapshots. Retain the browser-native crossfade capability fallback, hidden/fullscreen safeguards, print styling and browser-managed contrast rendering.
+
 ## Patch 022a-fix1 — Explicit map animation preferences (1.18.1)
 
 - Use reduced motion only as the initial default when no map-animation preference is saved. Explicit On or Off, including saved profiles and rotations, controls map paths, local DNS effects, event highlights and Feel-specific map effects without a second operating-system veto.

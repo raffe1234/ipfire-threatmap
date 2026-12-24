@@ -193,7 +193,7 @@
     function snapshot(source,reducedMotion=false){
       if(!['live','demo'].includes(source))throw Error('Invalid profile source');
       const scopes={general:'general',dashboard:source,situationroom:'room-'+source};
-      return Object.fromEntries(Object.entries(scopes).map(([target,scope])=>[target,Object.fromEntries(Object.entries(defaults[scope]).filter(([field])=>target!=='general'||field!=='destination').map(([field,fallback])=>[field,read(scope,field,field==='animate'?String(!reducedMotion):fallback)]))]));
+      return Object.fromEntries(Object.entries(scopes).map(([target,scope])=>[target,Object.fromEntries(Object.entries(defaults[scope]).filter(([field])=>target!=='general'||field!=='destination').map(([field,fallback])=>[field,read(scope,field,field==='animate'?String(!reducedMotion):field==='skinMotion'&&reducedMotion?'still':fallback)]))]));
     }
     return {isolated:!!storage.isolated,read,write,reset,snapshot,readRotation,writeRotation,feelChoices,rotationMinutes,rotationOptions,validWallboardLabel,skinChoices,skinStyles,skinIntensities,skinHasSnow};
   }

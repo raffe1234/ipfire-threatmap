@@ -198,22 +198,19 @@
         if(ctx){spec.paint(ctx,canvas.width,canvas.height);atmosphere.append(canvas);doc.body.prepend(atmosphere);}
       }catch{ /* Same CSS-only fallback as the header. */ }
     }
-    const moving=(!snowy||snowOn)&&prefs.read(room,'skinMotion','slow')==='slow';
-    const motion=win.matchMedia('(prefers-reduced-motion: reduce)');
-    const contrast=win.matchMedia('(forced-colors: active)');
+    // Reduced motion supplies an initial default only, just as for map
+    // animation. A saved style or motion preference is never overridden.
+    const fallback=win.matchMedia('(prefers-reduced-motion: reduce)').matches?'still':'slow';
+    const moving=(!snowy||snowOn)&&prefs.read(room,'skinMotion',fallback)==='slow';
+    root.dataset.skinStyle=style;
     let away=false;
     function update(){
-      root.dataset.skinStyle=contrast.matches?'subtle':style;
-      root.dataset.skinMotion=moving&&!doc.hidden&&!away&&!motion.matches&&!contrast.matches&&!doc.fullscreenElement?'slow':'still';
+      root.dataset.skinMotion=moving&&!doc.hidden&&!away&&!doc.fullscreenElement?'slow':'still';
     }
     doc.addEventListener('visibilitychange',update);
     doc.addEventListener('fullscreenchange',update);
     win.addEventListener('pagehide',()=>{away=true;update();});
     win.addEventListener('pageshow',()=>{away=false;update();});
-    for(const media of [motion,contrast]){
-      if(media.addEventListener)media.addEventListener('change',update);
-      else media.addListener?.(update);
-    }
     update();
   }
   if(typeof module!=='undefined'&&module.exports){module.exports={startSkin,aurora,winter,christmas,snowySize,snowfall};return;}

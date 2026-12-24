@@ -729,9 +729,11 @@ pixels, excluding browser overhead). Each uses layered, translucent vertical
 rays and a folded curve. CSS moves the textures slowly with `transform` only;
 there are no redraw loops, timers or extra requests. Canvas failures leave a
 static CSS glow. Intensity is relative to the safe visual ceiling; it is not
-an unrestricted opacity overlay. Static mode, reduced motion, forced colours,
-visibility, fullscreen and page lifecycle suppress animation. Forced colours
-and print suppress decoration. The fullscreen map stays unskinned.
+an unrestricted opacity overlay. Static mode, visibility, fullscreen and
+page lifecycle suppress animation. Print suppresses decoration. As of
+022a-fix2, reduced motion supplies only an unset motion default; forced
+colours no longer switch off decorations or override the Skin style.
+The fullscreen map stays unskinned.
 
 To add a Skin, extend the catalogue, register a bounded painter and supply
 its decorative CSS variables and optional transform animation. Reuse the
@@ -819,8 +821,8 @@ wallboard content: a 960×192 Aurora curtain, or for Winter and Christmas
 with Snowfall on, a bounded 640×720 snow texture (96 flakes per tile,
 48-second CSS translation). Panels remain static. Other styles keep the
 two original bounded header textures. Snowfall off omits both
-snow layers, static mode retains still imagery, and hidden/fullscreen,
-reduced-motion and forced-colour rules use the shared lifecycle. Print
+snow layers, static mode retains still imagery, and hidden/fullscreen
+rules use the shared lifecycle (see 022a-fix2 for explicit preferences). Print
 and map-only fullscreen do not receive the new decorative surfaces.
 No external assets, JS animation loop, per-panel canvases, new API traffic,
 server configuration or new dependencies. The expanded Skin surfaces must
@@ -884,7 +886,7 @@ checks enforce structure and resource limits, not perceptual contrast.
 
 ### 017a — Persistent display profiles
 
-The five preference scopes in `web/preferences.js` are captured with validated defaults, including the browser's reduced-motion preference for unset map animation. The server independently validates allowed scopes, fields and values before persisting a versioned JSON file at `/data/display-profiles.json`. IDs use lowercase ASCII letters, digits and single internal hyphens (1–40 characters). The store is bounded to 32 profiles, 8 KiB per management request, and 128 KiB on disk. Writes use same-directory private temporary files, flush and atomic rename. Failure to load existing data prevents profile edits rather than overwriting it; ordinary displays are unaffected.
+The five preference scopes in `web/preferences.js` are captured with validated defaults, including the browser's reduced-motion preference for unset map animation and Skin motion (Skin motion since 022a-fix2). The server independently validates allowed scopes, fields and values before persisting a versioned JSON file at `/data/display-profiles.json`. IDs use lowercase ASCII letters, digits and single internal hyphens (1–40 characters). The store is bounded to 32 profiles, 8 KiB per management request, and 128 KiB on disk. Writes use same-directory private temporary files, flush and atomic rename. Failure to load existing data prevents profile edits rather than overwriting it; ordinary displays are unaffected.
 
 `GET /api/display-profiles` lists profiles for Admin; `POST /api/display-profiles` accepts explicit create/replace/delete commands and requires the non-simple `X-ThreatMap-Profiles: 1` header and the existing Admin/origin boundary. Viewing a profile through `settings=<id>` embeds escaped, non-executable JSON in the HTML before preference initialization, so no additional network request, browser storage access or server update is required. Each page uses a disposable in-memory preference store. Missing fields use existing display defaults. Invalid or unavailable profile links fail explicitly. The source and view query parameters remain independent; existing browser-local settings and links are unchanged.
 
@@ -963,3 +965,16 @@ local half-loop crosses the inner two rings and retains its local barrier;
 no DNS geography is inferred. Existing animation caps, reduced motion,
 source resets, page visibility and fullscreen controls still apply.
 No new runtime dependencies or external services.
+
+### 022a-fix2 — User-controlled display preferences
+
+The resolved map and Skin motion preferences are initialized once per
+document from a saved value or, only when unset, the reduced-motion
+default. Profile snapshots and Feel rotations preserve the same resolved
+values. All display-specific animation rules follow the chosen state,
+including inline Dashboard highlights. Skin style, snowfall, pixel shift
+and rotation transitions are not vetoed by operating-system preferences.
+Browser-managed forced colours and native View Transition availability
+remain outside the application's control; unsupported crossfade uses fade.
+Retain existing print suppression, idle/input safety and hidden/fullscreen
+lifecycle rules. No change to source streams, storage or capture limits.

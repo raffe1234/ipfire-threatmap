@@ -21,6 +21,7 @@ test('snapshot captures selected source settings in three source-independent sco
   assert.equal(snapshot.situationroom.feel,'sentinel');
   assert.equal(snapshot.situationroom.destination,'FI');
   assert.equal(snapshot.situationroom.animate,'false');
+  assert.equal(snapshot.situationroom.skinMotion,'still');
   assert.equal(snapshot.situationroom.skinStyle,'medium');
   assert.equal(snapshot.situationroom.thermalDuration,'900');
   assert.equal(snapshot.dashboard.period,'24h');
@@ -41,13 +42,16 @@ test('profile snapshots preserve explicit animation preferences on devices with 
  for(const source of ['live','demo']){
   prefs.write(source,'animate','false');
   prefs.write('room-'+source,'animate','true');
+  prefs.write('room-'+source,'skinMotion','slow');prefs.write('room-'+source,'skinStyle','extreme');prefs.write('room-'+source,'skinSnow','true');prefs.write('general','pixelShift','5');
   const snapshot=prefs.snapshot(source,true);
   assert.equal(snapshot.dashboard.animate,'false');
   assert.equal(snapshot.situationroom.animate,'true');
+  assert.equal(snapshot.situationroom.skinMotion,'slow');assert.equal(snapshot.situationroom.skinStyle,'extreme');assert.equal(snapshot.situationroom.skinSnow,'true');assert.equal(snapshot.general.pixelShift,'5');
   for(const viewSource of ['live','demo']){
    const p=preferences(profileStorage(snapshot),countries);
    assert.equal(p.snapshot(viewSource,false).dashboard.animate,'false');
    assert.equal(p.snapshot(viewSource,true).situationroom.animate,'true');
+   assert.equal(p.snapshot(viewSource,true).situationroom.skinMotion,'slow');assert.equal(p.snapshot(viewSource,true).situationroom.skinStyle,'extreme');assert.equal(p.snapshot(viewSource,true).general.pixelShift,'5');
   }
  }
 });
