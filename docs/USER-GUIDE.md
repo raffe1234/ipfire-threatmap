@@ -11,6 +11,12 @@ version-specific Git tag.
 - [General and Demo controls](#general)
 - [Dashboard](#dashboard)
 - [Situation Room: Feels, Skins and map options](#situation-room)
+  - [Appearance](#appearance)
+  - [Map & animation](#map--animation)
+  - [Statistics & information](#statistics--information)
+  - [Troubleshooting map animations](#troubleshooting-map-animations)
+  - [Display rotation](#display-rotation)
+  - [Skin gallery](#skin-gallery)
 - [Display Profiles and TV links](#display-profiles)
 - [Saved Rotations and TV links](#save-a-rotation-for-a-tv)
 - [Understanding the statistics](#understanding-the-statistics)
@@ -59,7 +65,9 @@ change server configuration, profiles or history.
 
 ### Choosing data sources
 
-- **All firewalls** combines observations from all configured Live senders.
+- **All firewalls** combines all accepted Live observations, including
+  unassigned observations in multi-firewall installations when any-sender
+  reception is enabled.
 - A numbered firewall shows only observations attributed to that configured
   slot. Administrators define its name and sender IP at container creation,
   not in Settings. Up to ten slots can be configured.
@@ -135,6 +143,11 @@ Use history for longer windows. If history is disabled, use the live
 recent lists and in-memory activity; historical queries cannot reconstruct
 events received while storage was disabled.
 
+The **Animate** checkbox beside the Dashboard map changes the Dashboard
+Map animations preference for that Live/Demo scope. It does not change
+Situation Room animations. If enabled animations are not visible, see
+[Troubleshooting map animations](#troubleshooting-map-animations).
+
 **Reset Dashboard preferences** restores this source's display defaults
 without deleting data. Reload the open Dashboard after changes.
 
@@ -142,7 +155,11 @@ without deleting data. Reload the open Dashboard after changes.
 
 Open **Settings → Situation Room**. It is designed primarily for a large
 16:9 screen or TV. Changes apply after reloading the display. Data source
-selection and ordinary browser preferences work as for Dashboard.
+selection and ordinary browser preferences work as for Dashboard. The
+Situation Room has its own animation and activity settings, independent
+of the Dashboard. Use **Settings → General → Destination country** to
+choose the representative location for both ordinary views. The default
+is Luxembourg; the destination is a visual setting, not a firewall address.
 
 ### Appearance
 
@@ -150,10 +167,110 @@ selection and ordinary browser preferences work as for Dashboard.
 | --- | --- | --- |
 | Feel | Command Center | Choose a static wallboard layout or automatic display rotation. |
 | Skin | None | Optional decorative theme, independent of Feel. |
-| Skin style | Subtle | Select how much of the wallboard is decorated. |
+| Skin style | Subtle | Subtle decorates the header and outer edges; Medium adds peripheral artwork and selected panels; Extreme uses a full themed scene visible through translucent panels. |
 | Skin intensity | 60% | Relative strength of the chosen style: 20%, 40%, 60%, 80% or 100%. |
-| Skin motion | Slow drift | Slow decorative motion or Static. Independent of map animations. |
+| Skin motion | Slow drift | Choose Slow drift or Static. Independent of map animations; reduced-motion preferences still apply. |
 | Snowfall | On | Available for Winter and Christmas. Off removes decorative snow and disables motion for those Skins. |
+
+With Skin set to None, decorative options are unavailable. Snowfall is
+specific to Winter and Christmas. For a clearly visible change, try
+Winter or Christmas with **Extreme** style and **100%** intensity.
+Reload the wallboard. Skin decoration and map activity are independent.
+
+### Map & animation
+
+These settings control the Situation Room map for the selected Live or
+Demo scope. Select your source in General before changing them.
+
+| Setting | Default | Options and effect |
+| --- | --- | --- |
+| Map animations | On, unless reduced motion is requested | **On:** show moving event paths and transient effects for eligible new events. **Off:** stop those effects while the live map, counters and event lists continue to update. The operating system or browser's reduced-motion preference can override On. |
+| Thermal memory duration | 5 minutes | Off, 1 minute, 5 minutes, 15 minutes, 30 minutes or 1 hour. Recent mapped inbound firewall, IPS and blocklist activity leaves a fading country heat colour. Longer durations retain activity visually for longer. Off disables this heat layer. The colour reflects relative recent observations, not severity, risk or geographic attribution of DNS traffic. |
+| Origin marker fade duration | 15 seconds | 15 seconds, 30 seconds, 1 minute, 5 minutes, 15 minutes, 30 minutes or 1 hour. Controls how long newly observed inbound origin markers persist and fade on the map. This does not change the duration of moving event paths or the retention of logs. |
+| Day & Night Earth | Subtle shading | Off disables day/night lighting; Terminator only draws the day/night boundary; Subtle shading also shades the night side. Illustrative astronomical lighting is separate from traffic heat and does not show real weather or live satellite imagery. |
+
+With animations enabled, a moving symbol and coloured path can represent
+a newly received firewall drop, blocklist drop or IPS alert with a known
+peer country. Inbound paths travel toward the selected destination;
+eligible outbound protection events are shown in the opposite direction.
+DNS rule hits use a symbolic local effect, not a path to another country.
+A shield represents a logged blocking action, not proof of an attack
+or successful protection. Colours and symbols refer to the event family
+(see the map legend), not a threat rating. Paths are illustrative country
+estimates, not actual network routes. Depending on the Feel, selected
+events also produce transient panel highlights or radar echoes.
+
+Thermal memory and origin markers are display effects, not historical
+storage or activity aggregation settings. They can still show recent
+observations with event-path animation switched off. Try a 15-minute
+thermal memory and a 60-second marker fade on a quiet network. Shorter
+durations are useful on busy networks where old markers could obscure
+new activity.
+
+Zoom in/out, use Reset map to return to the original view, or open map
+fullscreen for an undecorated map. The map can be panned with mouse,
+touch or keyboard. Fullscreen depends on the browser's support.
+
+### Statistics & information
+
+| Setting | Default | Options and effect |
+| --- | --- | --- |
+| Activity period | Last hour | Last hour, Last 24 hours or Last 7 days. Changes the observation window used for activity totals, rates and applicable charts. It does not change collection or retention. Recent lists remain bounded samples; Tactical's Watch Ring always represents twelve completed five-minute UTC buckets. |
+| Activity rate display | Automatic | Automatic selects a suitable rate unit; Per second, Per minute, Per hour or Per day fixes the unit. Rates are calculated over observed time, not simply divided by the entire selected period when coverage is incomplete. Changing the unit does not change the collected event count. |
+| Intelligence briefing interval | 10 seconds | Off, 10 seconds, 20 seconds, 30 seconds or 1 minute. Sets how often available factual summaries rotate. Off disables the briefing; this does not disable IPS, blocklists, DNS or firewall collection. Placement and presentation depend on the Feel. |
+
+**Reset Situation Room preferences** restores the ordinary display defaults
+and removes the browser-local rotation selections for the selected Live or
+Demo scope. It does not reset General settings (including the destination
+country), Dashboard preferences, stored profiles or saved rotations,
+statistics or history. Reload the open Situation Room afterward.
+
+See [Understanding the statistics](#understanding-the-statistics) for
+coverage, rate and chart meanings.
+
+### Troubleshooting map animations
+
+If the Situation Room header says **Map animation: Off**, even though
+Map animations is set to On, check these items:
+
+1. Open **Settings → General** and select the source you are viewing
+   (Live or Demo). In **Settings → Situation Room → Map & animation**,
+   set **Map animations** to On. Dashboard has a separate setting.
+2. Reload the open Situation Room or use Open Situation Room in Settings.
+   Test the ordinary display, without a `settings=` profile or
+   `rotation=` saved rotation in its URL. For example,
+   `/?view=situationroom&source=0` opens the ordinary All firewalls
+   view; use a fixed Feel for this test. Saved profiles and profile
+   rotations use their own saved animation preferences.
+3. Check whether your system or browser requests reduced motion.
+   On Windows 11, open **Settings → Accessibility → Visual effects →
+   Animation effects**. If it is Off and you want motion, enable it
+   and reload the display. See [Microsoft's accessibility guidance](https://support.microsoft.com/en-us/accessibility/windows/make-it-easier-to-focus-on-tasks).
+   ThreatMap intentionally respects the browser's
+   `prefers-reduced-motion: reduce` accessibility preference even if
+   Map animations is On. If you prefer reduced motion, keep it enabled;
+   event information remains available without animations.
+4. Keep the display visible. The enabled header reports Quiet, Normal
+   or High Activity with selected events (limited during high activity).
+   This indicates animation is allowed, not that there is an event
+   moving right now. Wait for fresh eligible events. Historical log
+   entries and the initial snapshot are not replayed as animations,
+   entries without mapped peers may not produce paths, and activity
+   limits prevent every event from being animated during bursts.
+
+To see an example without waiting for real firewall traffic, switch to
+Demo in General, resume the generator if paused, enable Map animations
+for the Demo Situation Room and reload it. Wait for newly generated
+observations. Demo controls are shared across viewers: pause it afterward
+only if appropriate, and select Live again when finished. Do not change
+firewall configuration just to test visual effects.
+
+If animations remain Off, report the exact header text, source, Feel,
+whether a profile or rotation is active, and the system animation setting.
+Skin motion and automatic rotation transitions are separate controls and
+also respect reduced motion.
+
+### Feels and Skins
 
 **Feels**
 
@@ -407,36 +524,6 @@ not the incoming activity, determines the decoration.
 For a permanent display choose the level and intensity that keep the
 data readable. [Artwork and capture credits](screenshots/README.md).
 
-### Map & animation
-
-| Setting | Default | What it does |
-| --- | --- | --- |
-| Map animations | On, unless reduced motion is requested | Enable animated event paths and effects. The wallboard still updates when disabled. |
-| Thermal memory duration | 5 minutes | Keep recent mapped inbound activity visible as country heat; Off, 1m, 5m, 15m, 30m or 1h. This is a relative recency effect, not a severity score. |
-| Origin marker fade duration | 15 seconds | Keep origin markers visible for 15s, 30s, 1m, 5m, 15m, 30m or 1h. |
-| Day & Night Earth | Subtle shading | Off, Terminator only (day/night boundary), or shading. An illustrative astronomical lighting effect, not current weather. |
-
-Try a 15-minute thermal memory and a 60-second marker fade on a quiet
-network. Shorter durations are useful on busy networks where old
-markers could obscure new activity.
-
-Zoom in/out, use Reset map to return to the original view, or open map
-fullscreen for an undecorated map. The map can be panned with mouse,
-touch or keyboard. Fullscreen depends on the browser's support.
-
-### Statistics & information
-
-| Setting | Default | What it does |
-| --- | --- | --- |
-| Activity period | Last hour | Select 1h, 24h or 7d for activity counters and charts. |
-| Activity rate display | Automatic | Select automatic units or force per second, minute, hour or day. |
-| Intelligence briefing interval | 10 seconds | Rotate the available factual briefing cards every 10s, 20s, 30s or 60s, or disable the briefing (the card reports that it is disabled). |
-
-Reset Situation Room preferences restores display defaults for the selected
-Live/Demo scope. It does not reset statistics or modify a saved profile.
-See [Understanding the statistics](#understanding-the-statistics) for
-chart meanings.
-
 ## Display Profiles
 
 Profiles make it easy to configure a display from your computer and use the
@@ -459,8 +546,8 @@ heading to open this part of the guide.
 1. In **Settings → General**, select the source whose current preferences
    you want to capture (Live or Demo).
 2. Configure **General**, **Dashboard** and **Situation Room** as desired.
-   For example, choose Sentinel, Christmas, Medium, Finland and a
-   15-minute thermal memory in Situation Room.
+   For example, choose Finland in General, and Sentinel, Christmas, Medium
+   and a 15-minute thermal memory in Situation Room.
 3. Open **Display Profiles**. Confirm that the displayed source
    (Using Live settings / Using Demo settings) is the intended one.
 4. Give the profile a name, for example `christmas-tv`, and choose
@@ -578,8 +665,9 @@ configuration; Settings cannot change it.
 | Write error | A reported write problem that warrants checking logs and storage. |
 
 All numbered Live firewalls share one Live database and retention limits;
-Demo has separate storage. Preserve the data volume for GeoIP and display
-profiles and both history volumes if you want to keep their contents.
+Demo has separate storage. Preserve the data volume for GeoIP, display
+profiles and saved rotations, and both history volumes if you want to
+keep their contents.
 For changing retention, backup/restore, upgrades and recovery see
 [History and privacy](HISTORY.md) and [Installation guide](INSTALL.md).
 

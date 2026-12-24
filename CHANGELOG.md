@@ -1,5 +1,11 @@
 # Changelog
 
+## Patch 022a-docs — Display preferences and animation troubleshooting (main only)
+
+- Make Situation Room map, statistics and appearance settings easier to find and explain all available values, visual effects and reset behavior.
+- Document separate Dashboard and Situation Room preferences, Live/Demo scopes, saved profiles and rotations, and reduced-motion accessibility troubleshooting, including Windows 11.
+- Documentation only; the published 1.18.0 image and tag are unchanged.
+
 ## Patch 022a — Shared destination and receiver diagnostics (1.18.0)
 
 - Move Destination country to General, shared by ordinary Dashboard and Situation Room in Live and Demo, with Luxembourg as the default. Keep the Dashboard quick selector synchronized across ordinary open tabs. Migrate existing valid choices; saved profiles and named rotations retain their own settings.
