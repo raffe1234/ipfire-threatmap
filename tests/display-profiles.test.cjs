@@ -52,6 +52,16 @@ test('profile page uses a single disposable store and never accesses localStorag
   assert.equal(window.threatMapPreferences().read('demo','period','24h'),'7d');
   assert.equal(JSON.parse(dataset.displayPreferences).demo,undefined);
 });
+test('old saved profiles keep distinct destinations on actual Dashboard and Situation Room pages',()=>{
+ const snapshot=JSON.stringify({dashboard:{destination:'DE'},situationroom:{destination:'FI'}});
+ for(const [view,expected] of [[undefined,'DE'],['situationroom','FI']]){
+   const dataset={view,source:'live',displayProfile:'legacy',displayPreferences:snapshot};
+   const document={documentElement:{dataset}},window={matchMedia:()=>({matches:false})};
+   const forbidden=()=>{throw Error('localStorage accessed');};
+   vm.runInNewContext(fs.readFileSync('web/preferences.js','utf8'),{window,document,location:{search:''},URLSearchParams,localStorage:{getItem:forbidden,setItem:forbidden,removeItem:forbidden},threatMapWorld:[['DE','Germany'],['FI','Finland'],['LU','Luxembourg']]});
+   assert.equal(window.threatMapPreferences().read('general','destination','LU'),expected);
+ }
+});
 test('link uses explicit scope and validated name',()=>{
   assert.equal(displayLink('http://lan:8098','saved','dashboard','0'),'http://lan:8098/?view=dashboard&source=0&settings=saved');
   assert.equal(displayLink('http://lan:8098','christmas-tv','situationroom','demo'),'http://lan:8098/?view=situationroom&source=demo&settings=christmas-tv');

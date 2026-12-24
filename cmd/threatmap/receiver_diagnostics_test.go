@@ -213,3 +213,29 @@ func TestAnySenderDoesNotRelayUnconfigured(t *testing.T) {
 		t.Fatal(s.snapshot(), r.status())
 	}
 }
+
+func TestReceiverDiagnosticFormatsAndWAN(t *testing.T) {
+	live := &store{}
+	fw := firewallConfig{id: 1, wan: "red0"}
+	for _, line := range []string{
+		sampleIPS, "<172>suricata-reporter[12]: Reloading...",
+		"Dec 24 12:00:00 ipfire suricata[15]: different format",
+		"other: suricata-reporter[12]: text",
+		strings.Replace(testDrop, "IN=red0", "IN=ppp0", 1),
+		strings.Replace(testDrop, "IN=red0", "IN=green0", 1),
+		testDrop,
+	} {
+		live.add(line, fw)
+	}
+	r := live.receiverDiagnosticSnapshot()
+	if r.Accepted != 7 || r.SuricataMessages != 3 || r.IPSParsed != 1 || r.SuricataUnrecognized != 2 || r.Unmatched != 5 {
+		t.Fatal(r)
+	}
+	if len(r.WANMismatches) != 1 || r.WANMismatches[0] != (wanMismatch{FirewallID: 1, Configured: "red0", Observed: "ppp0", Count: 1}) {
+		t.Fatal(r.WANMismatches)
+	}
+	live.add(strings.Replace(testDrop, "IN=red0", "IN=ppp0", 1), firewallConfig{})
+	if r := live.receiverDiagnosticSnapshot(); r.WANMismatches[0].Count != 1 {
+		t.Fatal(r)
+	}
+}

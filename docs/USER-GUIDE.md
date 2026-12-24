@@ -39,6 +39,7 @@ Open **Settings → General**. These options apply to both displays.
 | Setting | Default | What it does |
 | --- | --- | --- |
 | Data source | Live / all firewalls, or Demo when Live is unavailable | Select the aggregate Live feed, a numbered firewall or synthetic Demo. |
+| Destination country | Luxembourg | Shared visual map destination and representative local clock for ordinary Live and Demo displays. Choose your country here or from the Dashboard map. Not a WAN or GeoIP configuration. |
 | Color theme | Dark | Dark, Light or System (matches the operating system). The map retains its dark canvas. |
 | Situation Room label | IPFire | A plain-text label of 1–10 characters, shared by every Feel and source in this browser. Leave blank for IPFire. |
 | Pixel shift | Off | Move display content by up to 3 CSS pixels while idle, every 1, 5 or 10 minutes. |
@@ -46,8 +47,14 @@ Open **Settings → General**. These options apply to both displays.
 | Dimming strength | 30% | Opacity of the black overlay, from 10% to 100% in 10% steps. Has no effect unless dimming is enabled. |
 
 Preferences save automatically in this browser for this server address.
-Reload other open displays to apply changes. **Reset general preferences**
-restores the defaults and selects the first available source. It does not
+Ordinary open tabs synchronize destination changes; reload other displays
+for other changes. On upgrade, the first valid old destination is migrated
+in this order: Live Dashboard, Live Situation Room, Demo Dashboard, Demo
+Situation Room. A browser-local Feel rotation picks up shared changes at
+its next step. Saved profiles and named rotations keep their saved
+destination; older profiles may have different destinations for each view.
+**Reset general preferences**
+restores the defaults (including Luxembourg) and selects the first available source. It does not
 change server configuration, profiles or history.
 
 ### Choosing data sources
@@ -62,7 +69,7 @@ change server configuration, profiles or history.
   links in the browser. Explicit `source=` links override that choice for
   the opened document without changing it.
 - Ordinary browser display preferences are shared among Live firewalls but
-  separate from Demo. General appearance and screen protection are common
+  separate from Demo. Destination, General appearance and screen protection are common
   to both. See [Display Profiles](#display-profiles) for reusable appearances.
 
 In a single-firewall installation, use the available Live source. A slot not
@@ -85,7 +92,7 @@ protected, you must sign in to change it.
 Changes affect everyone viewing Demo on this server. Each session uses
 fictional weighted country selection from a set of 100 countries. A busy
 country in Demo is not a real-world threat ranking. Set the destination
-country separately in the display's preferences.
+country in General (shared with Live).
 
 ### Screen protection
 
@@ -108,7 +115,6 @@ editing. All Live firewalls share Live display preferences; Demo has its own.
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| Destination country | Choose country (unset) | Set the map's illustrative destination and destination clock context where applicable. Choose your firewall's country, or the desired country for Demo. This is not a firewall WAN or GeoIP configuration. |
 | Map animations | On, unless reduced motion is requested | Draw animated paths and effects for eligible events. Turn off on a slower browser or for less movement. |
 | Recent event rows | 10 | Choose 1, 3, 5, 10, 25, 50 or 100 rows for the recent firewall event display. |
 | Default history period | Last 24 hours | Initial period for stored history and period statistics: 1h, 24h, 7d or 30d. Requires enabled history for persisted results. |
@@ -405,7 +411,6 @@ data readable. [Artwork and capture credits](screenshots/README.md).
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| Destination country | Choose country (unset) | Select the illustrative destination and its representative local clock. |
 | Map animations | On, unless reduced motion is requested | Enable animated event paths and effects. The wallboard still updates when disabled. |
 | Thermal memory duration | 5 minutes | Keep recent mapped inbound activity visible as country heat; Off, 1m, 5m, 15m, 30m or 1h. This is a relative recency effect, not a severity score. |
 | Origin marker fade duration | 15 seconds | Keep origin markers visible for 15s, 30s, 1m, 5m, 15m, 30m or 1h. |
@@ -596,7 +601,11 @@ snapshot. This page is read-only and does not request event history.
   import existing IPFire IPS logs.
 - **Receiver diagnostics:** Live session UDP datagrams, accepted syslog,
   unconfigured-sender acceptances, combined-only counts, strict-mode unknown-sender and oversized rejections, latest observation times and transport addresses. These are read-only,
-  in-memory Admin diagnostics. No rejected message enters parsing,
+  in-memory Admin diagnostics. Suricata-tagged messages, parsed IPS alerts,
+  other/unrecognized Suricata messages and accepted messages without a
+  recognized event help distinguish format and delivery issues. Possible
+  RED/PPP WAN mismatches are hints for attributed firewalls, not automatic
+  changes. No rejected message enters parsing,
   history or relay. Sender addresses are not authenticated; default acceptance is for trusted LANs, not an identity verification. See [how to interpret the counters](INSTALL.md#receiver-diagnostics).
 - **Protected networks:** Check the configured WAN interface, WAN
   addresses and internal networks per slot. The observed WAN

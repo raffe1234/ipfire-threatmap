@@ -11,7 +11,7 @@ test('wallboard feeds omit private addresses and DNS names and keep observed min
  assert.equal(totals(d).received,5);assert.doesNotMatch(JSON.stringify(recentRows('matched',d,[])),/192\.0\.2/);assert.doesNotMatch(JSON.stringify(recentRows('dns',d,[])),/secret|192\.0\.2/);
  d.dns.domain_details=d.dns.client_details=false;assert.match(recentRows('dns',d,[{start:'2026-01-01T00:00:00Z',dns:0}])[0][1],/^0 logged/);
 });
-test('room preferences independent and reset isolated',()=>{const m=new Map(),p=preferences({getItem:k=>m.get(k),setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k)},new Set(['SE','US']));p.write('live','destination','SE');p.write('room-live','destination','US');p.write('room-demo','destination','SE');assert.equal(p.read('live','destination',''),'SE');assert.equal(p.read('room-live','destination',''),'US');p.reset('room-live');assert.equal(p.read('room-live','destination',''),'');assert.equal(p.read('room-demo','destination',''),'SE');});
+test('destination shared while room resets leave General intact',()=>{const m=new Map(),p=preferences({getItem:k=>m.get(k),setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k)},new Set(['SE','US','LU']));p.write('live','destination','SE');p.write('room-live','destination','US');assert.equal(p.read('live','destination',''),'US');assert.equal(p.read('room-demo','destination',''),'US');p.reset('room-live');assert.equal(p.read('room-live','destination',''),'US');p.reset('general');assert.equal(p.read('room-demo','destination',''),'LU');});
 
 test('session mix excludes receiver counts, handles no records and missing data',()=>{
  const counts={received:155,matched:57,blocklists:4,ips:36,dns:7};const mix=protectionMix(counts);

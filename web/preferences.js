@@ -106,31 +106,35 @@
   const skinHasSnow=skin=>skin==='winter'||skin==='christmas';
   const validWallboardLabel=value=>typeof value==='string'&&value.length<=10&&value===value.trim()&&/^[\p{L}\p{N}][\p{L}\p{M}\p{N} ._-]*$/u.test(value);
   // Retain the 009/010 keys as the compatibility schema. New keys are versioned.
-  const dashboardDefaults={destination:'',animate:'true',rows:'10',period:'24h',activityPeriod:'1h',rateUnit:'auto',statisticsInterval:'300',overviewExpanded:'0'};
-  const roomDefaults={destination:'',animate:'true',activityPeriod:'1h',rateUnit:'auto',thermalDuration:'300',markerDuration:'15',briefingInterval:'10',dayNight:'shade',feel:'command-center',skin:'none',skinStyle:'subtle',skinIntensity:'60',skinMotion:'slow',skinSnow:'true'};
-  const defaults={general:{theme:'dark',wallboardLabel:'IPFire',pixelShift:'0',idleDimming:'0',dimmingStrength:'30'},live:dashboardDefaults,demo:dashboardDefaults,'room-live':roomDefaults,'room-demo':roomDefaults};
+  const dashboardDefaults={destination:'LU',animate:'true',rows:'10',period:'24h',activityPeriod:'1h',rateUnit:'auto',statisticsInterval:'300',overviewExpanded:'0'};
+  const roomDefaults={destination:'LU',animate:'true',activityPeriod:'1h',rateUnit:'auto',thermalDuration:'300',markerDuration:'15',briefingInterval:'10',dayNight:'shade',feel:'command-center',skin:'none',skinStyle:'subtle',skinIntensity:'60',skinMotion:'slow',skinSnow:'true'};
+  const defaults={general:{destination:'LU',theme:'dark',wallboardLabel:'IPFire',pixelShift:'0',idleDimming:'0',dimmingStrength:'30'},live:dashboardDefaults,demo:dashboardDefaults,'room-live':roomDefaults,'room-demo':roomDefaults};
   const owns=(obj,k)=>Object.prototype.hasOwnProperty.call(obj,k);
   const key=(source,field)=>{
     if(!owns(defaults,source)||!owns(defaults[source],field))throw Error('Invalid preference scope or field');
+    if(field==='destination')return 'ipfire-threatmap.v1.destination';
     if(source==='general')return 'ipfire-threatmap.v1.'+field;
     if(source.startsWith('room-'))return 'ipfire-threatmap.v1.'+source+'.'+field;
     const demo=source==='demo';
     if(field==='rows')return 'ipfire-threatmap.row-limit'+(demo?'.demo':'');
-    if(field==='destination'||field==='animate')return 'ipfire-threatmap.map.'+(demo?'demo.':'')+field;
+    if(field==='animate')return 'ipfire-threatmap.map.'+(demo?'demo.':'')+field;
     return 'ipfire-threatmap.v1.'+source+'.'+field;
   };
   // A profile document has its own disposable preference store. Quick controls
   // can still work, but never change localStorage or the server snapshot.
-  function profileStorage(profile){
+  function profileStorage(profile,view='situationroom'){
     const values=new Map();
     for(const [scope,fields] of Object.entries(defaults)){
       for(const field of Object.keys(fields)){
         const profileScope=scope==='general'?'general':scope.startsWith('room-')?'situationroom':'dashboard';
+        if(field==='destination')continue;
         const value=profile?.[profileScope]?.[field];
         if(typeof value==='string')values.set(key(scope,field),value);
       }
     }
-    return {getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v),removeItem:k=>values.delete(k)};
+    const destination=[profile?.[view]?.destination,profile?.[view==='dashboard'?'situationroom':'dashboard']?.destination].find(v=>typeof v==='string'&&/^[A-Z]{2}$/.test(v));
+    values.set(key('general','destination'),destination||'LU');
+    return {isolated:true,getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v),removeItem:k=>values.delete(k)};
   }
   function preferences(storage, countries) {
     function valid(field,value){
@@ -157,9 +161,25 @@
       if(field==='markerDuration')return ['15','30','60','300','900','1800','3600'].includes(value);
       if(field==='thermalDuration')return ['0','60','300','900','1800','3600'].includes(value);
       if(field==='animate')return value==='true'||value==='false';
-      return field==='destination'&&(value===''||countries.has(value));
+      return field==='destination'&&countries.has(value);
     }
-    function read(source,field,fallback){const k=key(source,field);try{const v=storage.getItem(k);return valid(field,v)?v:fallback;}catch{return fallback;}}
+    function read(source,field,fallback){
+      const k=key(source,field);
+      if(field==='destination'){
+        try{
+          const current=storage.getItem(k);
+          if(valid(field,current))return current;
+          if(!storage.isolated&&!current){
+            for(const legacy of ['ipfire-threatmap.map.destination','ipfire-threatmap.v1.room-live.destination','ipfire-threatmap.map.demo.destination','ipfire-threatmap.v1.room-demo.destination']){
+              const value=storage.getItem(legacy);
+              if(valid(field,value)){try{storage.setItem(k,value);}catch{}return value;}
+            }
+          }
+        }catch{}
+        return 'LU';
+      }
+      try{const v=storage.getItem(k);return valid(field,v)?v:fallback;}catch{return fallback;}
+    }
     function write(source,field,value){const k=key(source,field);if(!valid(field,value))return false;try{storage.setItem(k,value);return true;}catch{return false;}}
     function readRotation(scope){
       const k=rotationKey(scope);
@@ -169,13 +189,13 @@
       const k=rotationKey(scope);
       try{storage.setItem(k,JSON.stringify(rotationConfig(config)));return true;}catch{return false;}
     }
-    function reset(source){if(!owns(defaults,source))throw Error('Invalid preference source');let ok=true;for(const field of Object.keys(defaults[source])){const k=key(source,field);try{storage.removeItem(k);}catch{ok=false;}}if(source.startsWith('room-'))try{storage.removeItem(rotationKey(source));}catch{ok=false;}return ok;}
+    function reset(source){if(!owns(defaults,source))throw Error('Invalid preference source');let ok=true;for(const field of Object.keys(defaults[source])){const k=key(source,field);try{if(field==='destination'){if(source==='general')storage.setItem(k,'LU');}else storage.removeItem(k);}catch{ok=false;}}if(source.startsWith('room-'))try{storage.removeItem(rotationKey(source));}catch{ok=false;}return ok;}
     function snapshot(source,reducedMotion=false){
       if(!['live','demo'].includes(source))throw Error('Invalid profile source');
       const scopes={general:'general',dashboard:source,situationroom:'room-'+source};
-      return Object.fromEntries(Object.entries(scopes).map(([target,scope])=>[target,Object.fromEntries(Object.entries(defaults[scope]).map(([field,fallback])=>[field,read(scope,field,field==='animate'?String(!reducedMotion):fallback)]))]));
+      return Object.fromEntries(Object.entries(scopes).map(([target,scope])=>[target,Object.fromEntries(Object.entries(defaults[scope]).filter(([field])=>target!=='general'||field!=='destination').map(([field,fallback])=>[field,read(scope,field,field==='animate'?String(!reducedMotion):fallback)]))]));
     }
-    return {read,write,reset,snapshot,readRotation,writeRotation,feelChoices,rotationMinutes,rotationOptions,validWallboardLabel,skinChoices,skinStyles,skinIntensities,skinHasSnow};
+    return {isolated:!!storage.isolated,read,write,reset,snapshot,readRotation,writeRotation,feelChoices,rotationMinutes,rotationOptions,validWallboardLabel,skinChoices,skinStyles,skinIntensities,skinHasSnow};
   }
   // The server fixes the scope for the lifetime of the document. Never
   // substitute an aggregate response if a numbered firewall is selected.
@@ -226,7 +246,7 @@
   if(dataset.displayProfile&&(!dataset.rotationResult||rotation?.profile)){
     let profile;
     try{profile=JSON.parse(document.documentElement.dataset.displayPreferences);}catch{}
-    storage=profileStorage(profile);
+    storage=profileStorage(profile,dataset.view==='situationroom'?'situationroom':'dashboard');
   }
   window.threatMapPreferences=()=>preferences(storage,new Set(typeof threatMapWorld==='undefined'?[]:threatMapWorld.map(c=>c[0]).filter(Boolean)));
   window.threatMapSourceScope=()=>sourceScope(document.documentElement.dataset);

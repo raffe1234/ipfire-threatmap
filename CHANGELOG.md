@@ -1,5 +1,10 @@
 # Changelog
 
+## Patch 022a — Shared destination and receiver diagnostics (1.18.0)
+
+- Move Destination country to General, shared by ordinary Dashboard and Situation Room in Live and Demo, with Luxembourg as the default. Keep the Dashboard quick selector synchronized across ordinary open tabs. Migrate existing valid choices; saved profiles and named rotations retain their own settings.
+- Add Admin-only session counters for Suricata-tagged messages, parsed IPS alerts and accepted messages without recognized events; report possible RED/PPP WAN interface mismatches per attributed firewall. No raw syslog storage or change to accepted event formats.
+
 ## Patch 021b-docs — Installation and troubleshooting documentation (main only)
 
 - Record practical Windows 11 / Docker Desktop reception of real IPFire syslog in 1.17.2 with default any-sender mode.

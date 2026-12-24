@@ -101,7 +101,7 @@ Docker Desktop includes Compose. Its virtual network and host firewall can affec
 ### QNAP and other NAS devices
 
 Use Container Station or a compatible Docker engine. Check the CPU architecture and available ports.
-Choose a verified published version; for example, pull `ghcr.io/raffe1234/ipfire-threatmap:1.17.2` directly for a supported architecture and skip the local build. For source builds,
+Choose a verified published version; for example, pull `ghcr.io/raffe1234/ipfire-threatmap:1.18.0` directly for a supported architecture and skip the local build. For source builds,
 save NAS resources by building on another Linux machine matching the NAS architecture. For an amd64 NAS, run these commands from the cloned project on the build host:
 
 ```sh
@@ -131,7 +131,7 @@ available on GHCR for linux/amd64 and linux/arm64 only after both are verified.
 Follow the published-image steps in [Quick start](../README.md#3-check-and-start).
 `compose.release.yaml` uses Compose's `!reset` merge tag to clear the
 local build; use Compose v2.26 or newer, or direct Docker if your engine
-does not support the merge. The example overlay defaults to 1.17.2, never `latest`. Explicitly set `THREATMAP_IMAGE` to the selected release's versioned or immutable image in your private `.env`; use that release's matching configuration. The pull step is explicit and startup uses the
+does not support the merge. The example overlay defaults to 1.18.0, never `latest`. Explicitly set `THREATMAP_IMAGE` to the selected release's versioned or immutable image in your private `.env`; use that release's matching configuration. The pull step is explicit and startup uses the
 already pulled image. For reproducible deployments, set
 `THREATMAP_IMAGE` in `.env` to the exact `immutable_image` value in the
 release's `release.json` (an index digest). Inspect the selected native
@@ -154,7 +154,7 @@ This example starts Live and a paused Demo on a Linux bridge network. It assumes
 For the published-image example (no Git clone or local build required):
 
 ```sh
-docker pull ghcr.io/raffe1234/ipfire-threatmap:1.17.2
+docker pull ghcr.io/raffe1234/ipfire-threatmap:1.18.0
 ```
 
 Use the selected published version or its immutable release digest. Wait for
@@ -185,7 +185,7 @@ docker run -d --name ipfire-threatmap \
   -v threatmap-data:/data \
   -v threatmap-history:/history \
   -v threatmap-demo-history:/demo-history \
-  ghcr.io/raffe1234/ipfire-threatmap:1.17.2
+  ghcr.io/raffe1234/ipfire-threatmap:1.18.0
 docker logs --tail=30 ipfire-threatmap
 docker exec ipfire-threatmap /threatmap --check-config
 ```
@@ -395,6 +395,11 @@ snapshot distinguishes transport rejection from absence of UDP reads.
 | Oversized rejection counter increases | A datagram exceeded the 8192-byte receiver limit. The limit still applies before sender filtering or parsing; the message is not truncated and accepted. |
 | Accepted syslog increases, but matched firewall drops do not | Transport works. Check the IPFire log format, [WAN interface](#wan-interface-mismatch), protection family and rules. Not every accepted syslog message is a firewall drop. |
 
+| Suricata-tagged messages stays at zero | No recognized Suricata/Reporter transport tag was observed. This does not exclude other formats or prove that IPFire sent nothing. Check remote logging and newly generated IPS alerts. |
+| Suricata-tagged messages increase, but parsed IPS alerts do not | Suricata status messages or an unsupported alert format may be reaching the receiver. The difference is not necessarily lost alerts. IPS parsing does not require the WAN interface name; protected networks determine direction. |
+| Possible WAN interface mismatch | A recognized drop on a different RED/PPP-like interface was seen for an attributed firewall. Verify against the actual WAN interface in IPFire. The latest candidate and its count are shown, never applied automatically. |
+| Accepted · no recognized event | Accepted messages did not match any supported event parser; routine syslog messages are included. |
+
 These are in-memory session counters, reset on restart. They count
 datagrams handled by the UDP receive path; packets dropped upstream or
 in the OS socket queue cannot be measured here. Accepted plus both
@@ -427,7 +432,7 @@ and map paths may be missing.
    column for recent inbound Internet drops (for example, `DROP_INPUT`
    or `DROP_HOSTILE`). Use the actual external ingress interface, not
    simply the interface appearing most often in all logs.
-2. In ThreatMap, check **Settings → System Status → Protected networks**
+2. In ThreatMap, check **Settings → System Status → Receiver diagnostics** for a possible mismatch, and **Protected networks**
    for the configured WAN interface.
 3. If the two differ, keep your current Docker options and volumes and
    change only the interface setting. For example, if it is `ppp0`:

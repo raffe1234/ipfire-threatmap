@@ -187,6 +187,7 @@ func (s *store) addReceived(line string, fw firewallConfig, unconfigured netip.A
 	now := time.Now()
 	d, dnsOK := parseDNS(line, now, s.dnsPrivacy)
 	a, ipsOK := parseIPS(line, now)
+	suricataTagged := ipsOK || suricataDiagnosticTag.MatchString(line)
 	b, blocklistOK := parseBlocklist(line, wan, now)
 	var e event
 	var ok bool
@@ -204,6 +205,10 @@ func (s *store) addReceived(line string, fw firewallConfig, unconfigured netip.A
 			}
 		}
 	}
+	mismatch := ""
+	if !ok && !suricataTagged && !dnsOK && !blocklistOK {
+		mismatch = possibleWANMismatch(line, fw)
+	}
 	if ipsOK {
 		fw.protected.classify(&a, s.geo)
 	}
@@ -219,6 +224,23 @@ func (s *store) addReceived(line string, fw firewallConfig, unconfigured netip.A
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if suricataTagged {
+		s.udpDiagnostics.suricata++
+	}
+	if ipsOK {
+		s.udpDiagnostics.ipsParsed++
+	}
+	if !ok && !dnsOK && !ipsOK && !blocklistOK {
+		s.udpDiagnostics.unmatched++
+	}
+	if mismatch != "" {
+		hint := &s.udpDiagnostics.wanMismatches[fw.id-1]
+		if hint.Observed != mismatch {
+			hint.Count = 0
+		}
+		hint.FirewallID, hint.Configured, hint.Observed = fw.id, fw.wan, strings.Clone(mismatch)
+		hint.Count++
+	}
 	if unconfigured.IsValid() {
 		s.udpDiagnostics.acceptedUnconfigured++
 		s.udpDiagnostics.lastUnconfiguredSender = unconfigured.Unmap().WithZone("")

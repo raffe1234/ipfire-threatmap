@@ -3,5 +3,5 @@
 services:
   threatmap:
     build: !reset null
-    image: "${THREATMAP_IMAGE:-ghcr.io/raffe1234/ipfire-threatmap:1.17.2}"
+    image: "${THREATMAP_IMAGE:-ghcr.io/raffe1234/ipfire-threatmap:1.18.0}"
     pull_policy: never

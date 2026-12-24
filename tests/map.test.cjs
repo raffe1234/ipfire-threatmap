@@ -100,7 +100,7 @@ test('extreme synthetic corner and date-line chords remain bounded even when the
 
 // A small DOM/scheduler double checks the map's event lifecycle without
 // requiring a browser or adding a frontend dependency to the build.
-function mapHarness(room=false,thermalDuration='60',markerDuration='300',dayNight='shade',feel='command-center',extraWorld=[]){
+function mapHarness(room=false,thermalDuration='60',markerDuration='300',dayNight='shade',feel='command-center',extraWorld=[],destinationPrefs=null){
   function element(tag){
     const handlers=new Map(), classes=new Set();
     return {tag,children:[],attrs:{},dataset:{},style:{setProperty(){}},value:'',checked:true,
@@ -126,13 +126,25 @@ function mapHarness(room=false,thermalDuration='60',markerDuration='300',dayNigh
   }
   const document=Object.assign(element(),{hidden:false,documentElement:{dataset:{source:'demo',view:room?'situationroom':'',density:'High Activity'}},getElementById:name=>name==='sentinel-globe-background'?nodes.get(name)||null:el(name),querySelector:selector=>el(selector),createElementNS:(_ns,tag)=>element(tag),createElement:element});
   const motion=Object.assign(element(),{matches:false});
-  const window=Object.assign(element(),{threatMapPreferences:()=>({read:(source,key,fallback)=>key==='thermalDuration'?thermalDuration:key==='markerDuration'?markerDuration:key==='dayNight'?dayNight:key==='feel'?feel:fallback,write:()=>true}),matchMedia:()=>motion,requestAnimationFrame:fn=>{frames.set(++id,fn);return id;},cancelAnimationFrame:i=>frames.delete(i)});
+  const window=Object.assign(element(),{threatMapPreferences:()=>({isolated:destinationPrefs?.isolated,read:(source,key,fallback)=>key==='destination'&&destinationPrefs?destinationPrefs.value:key==='thermalDuration'?thermalDuration:key==='markerDuration'?markerDuration:key==='dayNight'?dayNight:key==='feel'?feel:fallback,write:(source,key,value)=>{if(key==='destination'&&destinationPrefs)destinationPrefs.value=value;return true;}}),matchMedia:()=>motion,requestAnimationFrame:fn=>{frames.set(++id,fn);return id;},cancelAnimationFrame:i=>frames.delete(i)});
   vm.runInNewContext(fs.readFileSync('web/map.js','utf8'),{document,window,performance:{now:()=>1000},requestAnimationFrame:window.requestAnimationFrame,cancelAnimationFrame:window.cancelAnimationFrame,threatMapWorld:[['DE','Germany',530,110,'M0,0'],['PL','Poland',550,110,'M0,0'],...extraWorld],localStorage:{getItem:()=>null,setItem(){}},setTimeout:(fn,delay)=>{fn.delay=delay;timers.set(++id,fn);return id;},clearTimeout:i=>timers.delete(i)});
-  el('map-destination').value='DE';el('map-destination').fire('change');
+  if(!destinationPrefs){el('map-destination').value='DE';el('map-destination').fire('change');}
   const e={location:{country:'PL'},rule:'DROP_INPUT'};
   const add=(n=1,reset=false)=>window.threatMapUpdate([e],Array(n).fill(e),reset);
   return {el,document,window,motion,frames,timers,add,arcs:el('map-arcs')};
 }
+test('default destination is available immediately and shared changes redraw only ordinary maps',()=>{
+ const countries=[['LU','Luxembourg',540,113,'M0,0']];
+ const pref={value:'LU'};
+ const h=mapHarness(false,'60','300','shade','command-center',countries,pref);
+ assert.equal(h.el('map-destination').value,'LU');
+ assert.ok(h.el('map-target').children.length);
+ h.el('map-destination').value='DE';h.el('map-destination').fire('change');assert.equal(pref.value,'DE');
+ pref.value='PL';h.window.fire('storage',{key:'ipfire-threatmap.v1.destination'});assert.equal(h.el('map-destination').value,'PL');
+ const isolated={value:'LU',isolated:true};
+ const saved=mapHarness(true,'60','300','shade','command-center',countries,isolated);
+ isolated.value='DE';saved.window.fire('storage',{key:'ipfire-threatmap.v1.destination'});assert.equal(saved.el('map-destination').value,'LU');
+});
 test('map lifecycle caps arcs, clears motion on reset, controls, hidden tab and pagehide',()=>{
   const h=mapHarness();
   const count=n=>{assert.equal(h.arcs.children.length,n);assert.equal(h.frames.size,n);assert.equal(h.timers.size,n);};

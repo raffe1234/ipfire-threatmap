@@ -495,7 +495,7 @@
   function clearHeat(){heat.clear();markerRecency.clear();renderHeat(0);}
   const read=k=>prefs.read(prefSource,k,'');
   const save=(k,v)=>prefs.write(prefSource,k,v);
-  const saved=read('destination');if(countries.has(saved))select.value=saved;
+  const saved=prefs.read('general','destination','LU');if(countries.has(saved))select.value=saved;else if(countries.has('LU'))select.value='LU';
   const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
   const savedMotion=read('animate');
   animate.checked=savedMotion==='true'?true:savedMotion==='false'?false:!motion.matches;
@@ -533,7 +533,7 @@
     renderedMarkers=reconcileMarkers(markers,renderedMarkers,items);
     if(roomView)renderMarkerOpacity(performance.now());
     const outboundCount=records=>mapPeers(records,'outbound').filter(e=>countries.has(e.location.country)).length;
-    const description=(globe?'Stylized circular full-world projection (distorted geography; illustrative Arctic ice). All mapped peers are included. ':'')+(destination()?(roomView?'Arcs: newly observed mapped records; fading origin markers: inbound only. ':'Geographic arcs show new mapped events; markers show the inbound recent snapshot. '):(roomView?'Choose a destination country in Settings → Situation Room to enable arcs. ':'Choose a destination country to enable arcs. '))+`${counts.size} mapped countries · ${unmapped} of ${events.length} recent packets not mapped. IPS: ${mappedIPS} inbound / ${outboundCount(ips)} outbound mapped of ${ips.length} recent alerts. Blocklists: ${mappedBlocklists} inbound / ${outboundCount(blocklists)} outbound mapped of ${blocklists.length} recent drops.`;
+    const description=(globe?'Stylized circular full-world projection (distorted geography; illustrative Arctic ice). All mapped peers are included. ':'')+(destination()?(roomView?'Arcs: newly observed mapped records; fading origin markers: inbound only. ':'Geographic arcs show new mapped events; markers show the inbound recent snapshot. '):(roomView?'Choose a destination country in Settings → General to enable arcs. ':'Choose a destination country to enable arcs. '))+`${counts.size} mapped countries · ${unmapped} of ${events.length} recent packets not mapped. IPS: ${mappedIPS} inbound / ${outboundCount(ips)} outbound mapped of ${ips.length} recent alerts. Blocklists: ${mappedBlocklists} inbound / ${outboundCount(blocklists)} outbound mapped of ${blocklists.length} recent drops.`;
     if(note.textContent!==description)note.textContent=description;
   }
   function trackArc(group,path,glow,dot,arrival,duration=1800,lifetime=LIFETIME,dnsWall=null,outbound=false,endFraction=1){
@@ -714,7 +714,9 @@
     }
     previous=current.slice();
   }
-  select.addEventListener('change',()=>{save('destination',select.value);if(globe&&globe.region!==globeRegion(countries.get(select.value)?.point)){setGlobeProjection();return;}clearArcs();renderTarget();renderMarkers(current,currentIPS,currentBlocklists);});
+  function applyDestination(){if(globe&&globe.region!==globeRegion(countries.get(select.value)?.point)){setGlobeProjection();return;}clearArcs();renderTarget();renderMarkers(current,currentIPS,currentBlocklists);}
+  select.addEventListener('change',()=>{prefs.write('general','destination',select.value);applyDestination();});
+  if(!prefs.isolated)window.addEventListener('storage',e=>{if(e.key!=='ipfire-threatmap.v1.destination'&&e.key!==null)return;const value=prefs.read('general','destination','LU');if(countries.has(value)&&value!==select.value){select.value=value;applyDestination();}});
   animate.addEventListener('change',()=>{save('animate',String(animate.checked));clearArcs();renderTarget();});
   motion.addEventListener?.('change',()=>{clearArcs();renderTarget();});
   function renderUrbanLights(){

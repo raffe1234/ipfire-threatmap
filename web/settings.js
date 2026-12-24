@@ -5,11 +5,17 @@
   const el=id=>document.getElementById(id), prefs=window.threatMapPreferences();
   const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
   const countries=threatMapWorld.filter(c=>c[0]).map(c=>[c[0],c[1]]).sort((a,b)=>a[1].localeCompare(b[1]));
-  const fields=[['destination','Destination country',[['','Choose country'],...countries],()=> ''],['animate','Map animations',[['true','On'],['false','Off']],()=>String(!motion.matches)],['rows','Recent event rows',['1','3','5','10','25','50','100'].map(v=>[v,v]),()=> '10'],['period','Default history period',[['1h','Last hour'],['24h','Last 24 hours'],['7d','Last 7 days'],['30d','Last 30 days']],()=> '24h'],['activityPeriod','Activity period',[['1h','Last hour'],['24h','Last 24 hours'],['7d','Last 7 days']],()=> '1h'],['rateUnit','Activity rate display',[['auto','Automatic'],['sec','Per second'],['min','Per minute'],['hour','Per hour'],['day','Per day']],()=> 'auto'],['thermalDuration','Thermal memory duration',[['0','Off'],['60','1 minute'],['300','5 minutes (default)'],['900','15 minutes'],['1800','30 minutes'],['3600','1 hour']],()=> '300'],['markerDuration','Origin marker fade duration',[['15','15 seconds (default)'],['30','30 seconds'],['60','1 minute'],['300','5 minutes'],['900','15 minutes'],['1800','30 minutes'],['3600','1 hour']],()=> '15'],['briefingInterval','Intelligence briefing interval',[['0','Off'],['10','10 seconds (default)'],['20','20 seconds'],['30','30 seconds'],['60','1 minute']],()=> '10'],['dayNight','Day & Night Earth',[['off','Off'],['line','Terminator only'],['shade','Subtle shading (default)']],()=> 'shade'],['feel','Feel',prefs.feelChoices,()=> 'command-center'],['statisticsInterval','Period statistics refresh',[['15','15 seconds'],['30','30 seconds'],['60','1 minute'],['300','5 minutes (default)'],['900','15 minutes'],['2700','45 minutes'],['7200','2 hours'],['21600','6 hours'],['43200','12 hours'],['86400','24 hours']],()=> '300']];
+  const fields=[['animate','Map animations',[['true','On'],['false','Off']],()=>String(!motion.matches)],['rows','Recent event rows',['1','3','5','10','25','50','100'].map(v=>[v,v]),()=> '10'],['period','Default history period',[['1h','Last hour'],['24h','Last 24 hours'],['7d','Last 7 days'],['30d','Last 30 days']],()=> '24h'],['activityPeriod','Activity period',[['1h','Last hour'],['24h','Last 24 hours'],['7d','Last 7 days']],()=> '1h'],['rateUnit','Activity rate display',[['auto','Automatic'],['sec','Per second'],['min','Per minute'],['hour','Per hour'],['day','Per day']],()=> 'auto'],['thermalDuration','Thermal memory duration',[['0','Off'],['60','1 minute'],['300','5 minutes (default)'],['900','15 minutes'],['1800','30 minutes'],['3600','1 hour']],()=> '300'],['markerDuration','Origin marker fade duration',[['15','15 seconds (default)'],['30','30 seconds'],['60','1 minute'],['300','5 minutes'],['900','15 minutes'],['1800','30 minutes'],['3600','1 hour']],()=> '15'],['briefingInterval','Intelligence briefing interval',[['0','Off'],['10','10 seconds (default)'],['20','20 seconds'],['30','30 seconds'],['60','1 minute']],()=> '10'],['dayNight','Day & Night Earth',[['off','Off'],['line','Terminator only'],['shade','Subtle shading (default)']],()=> 'shade'],['feel','Feel',prefs.feelChoices,()=> 'command-center'],['statisticsInterval','Period statistics refresh',[['15','15 seconds'],['30','30 seconds'],['60','1 minute'],['300','5 minutes (default)'],['900','15 minutes'],['2700','45 minutes'],['7200','2 hours'],['21600','6 hours'],['43200','12 hours'],['86400','24 hours']],()=> '300']];
   const skinFields=[['skin','Skin',prefs.skinChoices,()=> 'none'],['skinStyle','Skin style',prefs.skinStyles,()=> 'subtle'],['skinIntensity','Skin intensity',prefs.skinIntensities.map(v=>[v,v+'%'+(v==='60'?' (default)':'')]),()=> '60'],['skinMotion','Skin motion',[['still','Static'],['slow','Slow drift (default)']],()=> 'slow'],['skinSnow','Snowfall',[['true','On (default)'],['false','Off']],()=> 'true']];
   function message(ok){el('preference-message').textContent=ok?'Browser preferences saved. Reload other open views to apply changes.':'Could not save all preferences. Browser storage may be blocked or full.';}
   function theme(){el('theme').value=prefs.read('general','theme','dark');document.documentElement.dataset.theme=el('theme').value;}
   theme();el('theme').addEventListener('change',()=>{message(prefs.write('general','theme',el('theme').value));theme();});
+  const destinationSelect=el('destination-country');
+  for(const [code,name] of countries){const option=document.createElement('option');option.value=code;option.textContent=name;destinationSelect.append(option);}
+  function loadDestination(){destinationSelect.value=prefs.read('general','destination','LU');}
+  loadDestination();
+  destinationSelect.addEventListener('change',()=>{message(prefs.write('general','destination',destinationSelect.value));loadDestination();});
+  window.addEventListener('storage',e=>{if(e.key==='ipfire-threatmap.v1.destination'||e.key===null)loadDestination();});
   const label=el('wallboard-label'), sourcePicker=el('display-source');
   let selectedSource=sourcePicker.value;
   function loadLabel(){label.value=prefs.read('general','wallboardLabel','IPFire');}
@@ -27,7 +33,7 @@
     load();select.addEventListener('change',()=>{message(prefs.write('general',field,select.value));load();});
     return load;
   });
-  el('reset-general').addEventListener('click',()=>{const ok=prefs.reset('general');chooseSource(sourcePicker.options[0]?.value||selectedSource,ok);theme();loadLabel();protectionControls.forEach(load=>load());});
+  el('reset-general').addEventListener('click',()=>{const ok=prefs.reset('general');chooseSource(sourcePicker.options[0]?.value||selectedSource,ok);theme();loadLabel();loadDestination();protectionControls.forEach(load=>load());});
   const rotationEditors=new Map();
   for(const source of ['live','demo','room-live','room-demo']){
     const controls=[],skinControls=new Map(),roomControls=new Map();
@@ -36,9 +42,9 @@
     // Group actual controls, not just headings inserted into a flat list.
     const definitions=room?[
       ['Appearance',['feel',...skinFields.map(([field])=>field)]],
-      ['Map & animation',['destination','animate','thermalDuration','markerDuration','dayNight']],
+      ['Map & animation',['animate','thermalDuration','markerDuration','dayNight']],
       ['Statistics & information',['activityPeriod','rateUnit','briefingInterval']]
-    ]:[['',['destination','animate','rows','period','activityPeriod','rateUnit','statisticsInterval']]];
+    ]:[['',['animate','rows','period','activityPeriod','rateUnit','statisticsInterval']]];
     const allFields=new Map([...fields,...skinFields].map(field=>[field[0],field]));
     const applicable=[],groups=new Map();
     for(const [title,keys] of definitions){
@@ -109,6 +115,11 @@
     list('receiver-diagnostics',rx?[
       ['UDP datagrams processed',rx.datagrams],
       ['Accepted syslog messages',rx.accepted],
+      ['Suricata-tagged messages',rx.suricata_messages??0],
+      ['Parsed IPS alerts',rx.ips_parsed??0],
+      ['Accepted · no recognized event',rx.unmatched??0],
+      ['Other / unrecognized Suricata messages',rx.suricata_unrecognized??0],
+      ...(rx.wan_mismatches||[]).map(m=>['#'+m.firewall_id+' · Possible WAN interface mismatch',m.observed+' (configured '+m.configured+'; '+m.count+' observations)']),
       ['Accepted · unconfigured sender',rx.accepted_unconfigured??0],
       ['Accepted · combined only',rx.unattributed??0],
       ['Last accepted unconfigured IP',rx.last_unconfigured_sender||'Not observed'],
