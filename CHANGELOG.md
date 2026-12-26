@@ -1,5 +1,10 @@
 # Changelog
 
+## Patch 022a-ips-docs — IPS Reporter troubleshooting (main only)
+
+- Explain how to check the IPFire Reporter syslog configuration, distinguish Suricata status messages from IPS alerts, and re-save existing IPS settings if Reporter syslog is disabled. Record the reported Core Update 207 configuration recovery without claiming verified alert delivery.
+- Documentation only; no application, version, image or tag changes.
+
 ## Patch 022a-fix2 — User-controlled appearance and screen protection (1.18.2)
 
 - Honor explicit Skin motion, Snowfall, Skin style, pixel shift and rotation transition preferences regardless of system reduced-motion or forced-colour signals; remove the remaining Dashboard event-highlight media override.

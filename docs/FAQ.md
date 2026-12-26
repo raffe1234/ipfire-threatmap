@@ -60,7 +60,12 @@ Blocklist counts can increase even if the configured interface is wrong.
 ThreatMap receives new syslog messages; it does not import old IPFire
 logs. Wait for a fresh IPS alert after startup and check whether it is
 counted in Live. A WAN interface mismatch does not prevent supported IPS
-Reporter alerts from being counted. See [IPS troubleshooting](INSTALL.md#ips-alerts-not-counted).
+Reporter alerts from being counted. If fresh alerts are visible in IPFire
+but ThreatMap only receives Suricata status messages, check that the
+separate Reporter syslog output is enabled. Saving the existing IPS
+settings in IPFire can regenerate that configuration without manually
+editing it. See [IPS troubleshooting](INSTALL.md#ips-alerts-not-counted)
+for the read-only check and verification steps.
 
 ## What do the arcs and origin countries mean?
 
