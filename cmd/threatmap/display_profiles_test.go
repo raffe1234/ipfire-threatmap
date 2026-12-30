@@ -26,6 +26,9 @@ func sampleProfile() displayPreferences {
 }
 
 func TestDisplayProfileValidation(t *testing.T) {
+	if !validDisplayPreferences(displayPreferences{"situationroom": {"feel": "threat-wall"}}) {
+		t.Fatal("Minimal must persist in source-independent profiles")
+	}
 	if !validDisplayPreferences(displayPreferences{"situationroom": {"feel": "tactical"}}) {
 		t.Fatal("Tactical must persist in source-independent profiles")
 	}

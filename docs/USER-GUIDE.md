@@ -311,6 +311,13 @@ displayed colours, and native browser capability limits still apply.
   inner rings crossed by the symbolic local DNS half-loop. They are not distance measurements or
   additional detections; the DNS effect retains its local barrier and
   does not indicate a geographic endpoint.
+- **Threat Wall / Minimal:** black dotted world map, fading incoming paths,
+  quiet counters and top five countries without flags. The four smooth
+  activity lines share a count scale for firewall, blocklist, IPS and DNS
+  observations over the selected period. Incomplete or missing buckets
+  are left blank; observed zeros remain at the baseline. Map controls and
+  explanations are available on hover, keyboard focus or touch. The
+  destination clock is the only clock, and Demo stays explicitly marked.
 
 <details>
 <summary>Threat Operations / Tactical — real Demo capture</summary>

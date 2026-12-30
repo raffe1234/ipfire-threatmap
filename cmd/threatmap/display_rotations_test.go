@@ -26,6 +26,11 @@ func sampleRotation(mode string) displayRotation {
 }
 
 func TestSavedRotationValidation(t *testing.T) {
+	r := sampleRotation("feel")
+	r.Config.Feel = append(r.Config.Feel, rotationEntry{"threat-wall", 5}, rotationEntry{"command-center", 5}, rotationEntry{"security-operations", 5})
+	if !r.valid() {
+		t.Fatal("rotation must accept all five Feels")
+	}
 	for _, mode := range []string{"feel", "profiles"} {
 		if !sampleRotation(mode).valid() {
 			t.Fatal(mode)

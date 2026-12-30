@@ -168,7 +168,7 @@ test('map lifecycle caps arcs, clears motion on reset, controls, hidden tab and 
 
 
 test('explicit animation settings win over reduced motion in all four display scopes and Feels',()=>{
- for(const source of ['live','demo'])for(const room of [false,true])for(const feel of room?['command-center','security-operations','sentinel','tactical']:['command-center']){
+ for(const source of ['live','demo'])for(const room of [false,true])for(const feel of room?['command-center','security-operations','sentinel','tactical','threat-wall']:['command-center']){
   const scope=room?'room-'+source:source;
   for(const [saved,reduced,expected] of [[undefined,true,false],[undefined,false,true],['true',true,true],['false',false,false],['false',true,false]]){
    const config={source,reduced,saved:saved===undefined?{}:{[scope]:saved}};
@@ -787,4 +787,20 @@ test('Tactical DNS uses fading dashes, flashes only crossed rings and retains th
  flash()[0].fire('animationend');assert.equal(flash().length,1);
  frameAt(1300);assert.ok(g.classList.contains('dns-arrived'));assert.equal(flash().length,1);
  h.document.hidden=true;h.document.fire('visibilitychange');assert.equal(h.arcs.children.length,0);assert.equal(h.timers.size,0);
+});
+
+test('Minimal incoming trajectories fade before arrival and retain bounded lifecycle',()=>{
+ const {minimalHeadOpacity}=require('../web/map.js');
+ assert.equal(minimalHeadOpacity(0),1);
+ assert.ok(minimalHeadOpacity(.85)>0&&minimalHeadOpacity(.85)<1);
+ assert.equal(minimalHeadOpacity(.96),0);
+ assert.equal(minimalHeadOpacity(1),0);
+ const h=mapHarness(true,'60','300','shade','threat-wall');
+ h.add();h.add();
+ const g=h.arcs.children[0],gradient=g.querySelector('linearGradient');
+ assert.ok(gradient);
+ assert.equal(gradient.children.at(-1).attrs['stop-opacity'],'0');
+ assert.match(g.querySelector('.event-arc').attrs.stroke,/^url\(#minimal-arc-/);
+ h.add(0,true);
+ assert.equal(h.arcs.children.length,0);
 });

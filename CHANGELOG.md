@@ -1,5 +1,11 @@
 # Changelog
 
+## Patch 019b — Threat Wall / Minimal (1.19.0)
+
+- Add a fifth Situation Room Feel with a dark dotted atlas, quiet counters, top five countries, a destination clock, and four smooth activity curves on a shared count scale.
+- Fade inbound paths before the estimated destination; retain local DNS symbols and outbound direction, without counter or rank pulses. Keep incomplete chart buckets as gaps, and map details and controls accessible on hover or focus.
+- Integrate with existing Live/Demo preferences, profiles, rotations, skins and screen protection. No new API, storage or external dependencies.
+
 ## Patch 022a-ips-docs — IPS Reporter troubleshooting (main only)
 
 - Explain how to check the IPFire Reporter syslog configuration, distinguish Suricata status messages from IPS alerts, and re-save existing IPS settings if Reporter syslog is disabled. Record the reported Core Update 207 configuration recovery without claiming verified alert delivery.

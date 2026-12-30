@@ -279,3 +279,22 @@ test('Tactical receiver lights require a valid current transport and unpaused De
   assert.deepEqual(tacticalStatusLights(s,true),{connected:false,receiver:false});
  }
 });
+
+test('Minimal curves share a scale, preserve zero and split missing and partial buckets',()=>{
+ const {minimalActivityPaths}=require('../web/situationroom.js');
+ const bucket=(matched,observed=60)=>({matched,observed_seconds:observed,blocklists:2,ips:4,protection_observed_seconds:observed,dns:0,dns_observed_seconds:observed});
+ const paths=minimalActivityPaths({requested_seconds:300,buckets:[bucket(10),bucket(0),bucket(7,30),bucket(1,0),bucket(5)]});
+ assert.deepEqual(paths.map(x=>x.family),['matched','blocklists','ips','dns']);
+ assert.equal(paths[0].runs.length,2);
+ assert.match(paths[0].runs[0].line,/^M109.6 9C.* 91$/);
+ assert.match(paths[0].runs[1].line,/ 50h1$/);
+ assert.equal(paths[0].runs[1].area,'');
+ assert.match(paths[3].runs[0].line,/^M109.6 91C.* 91$/);
+ assert.ok(minimalActivityPaths(null).every(s=>!s.runs.length));
+});
+test('Minimal is a source-specific Feel available in profile snapshots',()=>{
+ const m=new Map(),p=preferences({getItem:k=>m.get(k),setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k)},new Set(['LU']));
+ assert.equal(p.write('room-live','feel','threat-wall'),true);
+ assert.equal(p.snapshot('live').situationroom.feel,'threat-wall');
+ assert.equal(p.snapshot('demo').situationroom.feel,'command-center');
+});
