@@ -1,5 +1,10 @@
 # Changelog
 
+## Patch 019b-fix1 — Threat Wall refinements (1.19.1)
+
+- Move the fading rear of geographic trails along the curve and clear inbound light before arrival, instead of leaving a fixed illuminated origin.
+- Show compact live session counters in Minimal; retain selected-period rates and chart, with explicit scope. Enlarge the country ranking and place each bar underneath its name and count.
+
 ## Patch 019b — Threat Wall / Minimal (1.19.0)
 
 - Add a fifth Situation Room Feel with a dark dotted atlas, quiet counters, top five countries, a destination clock, and four smooth activity curves on a shared count scale.

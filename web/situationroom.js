@@ -339,6 +339,11 @@
   }
   // A common count scale; no interpolated extrema or connection across
   // missing/partial buckets. Cubic controls stay within adjacent values.
+  function useMinimalSessionCounter(total,session){
+    // Keep the period node available to activity.js; only the live session
+    // counter is visible in Minimal. Both writers retain their own DOM IDs.
+    total.hidden=true;total.after(session);
+  }
   function minimalActivityPaths(report){
     const series=activitySeries(report),length=series[0].points.length;
     const peak=Math.max(1,...series.flatMap(s=>s.points.filter(p=>p.full).map(p=>p.count)));
@@ -441,7 +446,7 @@
     function stop(){if(active){active=false;observer.disconnect();boxes.clear();}}
     observer.observe(popup);observer.observe(target);return stop;
   }
-  if(typeof module!=='undefined'&&module.exports){module.exports={minimalActivityPaths,densityTracker,recentRows,totals,protectionMix,newProtectionRecord,observationClock,observationAge,portNodes,countryNodes,briefingFacts,briefingRotation,destinationClock,countryFlag,activitySeries,receiverCoverage,watchRing,watchOpacity,gaugeBand,tacticalStatusLights,watchCountdown,watchSector,mergedRows,metricTrend,displayMetricTrend,restartPulse,clearPulse,observeBriefingFlight,briefingFlightGeometry,reconcileChildren,setText,setAttr,setCountryLabel,svgSpec,syncSvg};return;}
+  if(typeof module!=='undefined'&&module.exports){module.exports={useMinimalSessionCounter,minimalActivityPaths,densityTracker,recentRows,totals,protectionMix,newProtectionRecord,observationClock,observationAge,portNodes,countryNodes,briefingFacts,briefingRotation,destinationClock,countryFlag,activitySeries,receiverCoverage,watchRing,watchOpacity,gaugeBand,tacticalStatusLights,watchCountdown,watchSector,mergedRows,metricTrend,displayMetricTrend,restartPulse,clearPulse,observeBriefingFlight,briefingFlightGeometry,reconcileChildren,setText,setAttr,setCountryLabel,svgSpec,syncSvg};return;}
   const el=id=>document.getElementById(id),source=document.documentElement.dataset.source;
   const observation=observationClock(),rotation=briefingRotation();let lastBriefing=-Infinity,headsupTimer=null,stopHeadsupFlight=null;
   const tracker=densityTracker();
@@ -595,14 +600,14 @@
     const left=document.createElement('div'),center=document.createElement('div');
     left.className='minimal-left';center.className='minimal-center';
     const coverage=document.createElement('p');coverage.id='minimal-coverage';coverage.setAttribute('role','status');
-    coverage.textContent='Waiting for activity…';
+    coverage.textContent='Session totals · Waiting for period rates…';
     left.append(cards,coverage,countries);
     const trend=document.querySelector('.ops-trend');trend.hidden=false;
     el('ops-trend-chart').setAttribute('viewBox','0 0 1000 112');
     center.append(map,trend);
     main.prepend(left,center);
     document.querySelectorAll('.wall-side,.flows,.ops-spectrum').forEach(n=>n.hidden=true);
-    map.querySelector('.map-details small').textContent='Country estimates, not routes. Dot colours show recent country activity, not severity. Pink: firewall; amber: blocklists; cyan: IPS; violet: symbolic local DNS rule hits. Outbound chevrons identify estimated peers, not delivered traffic. The chart uses one count scale and UTC buckets for all four protection families; missing and partial buckets are omitted.';
+    map.querySelector('.map-details small').textContent='Country estimates, not routes. Dot colours show recent country activity, not severity. Pink: firewall; amber: blocklists; cyan: IPS; violet: symbolic local DNS rule hits. Outbound chevrons identify estimated peers, not delivered traffic. Large counters show the current source session; rates and the chart use the selected activity period. The chart uses one count scale and UTC buckets for all four protection families; missing and partial buckets are omitted.';
     // Keep controls reachable on focus/touch; in map-only fullscreen DEMO
     // remains visible independently of the page header.
     el('world-map').setAttribute('aria-label','Estimated country-level observations, not network routes. Dots are decorative; DNS is a symbolic local hit.');
@@ -611,7 +616,8 @@
       heading.title=definition.textContent;
       const label={received:source==='demo'?'Simulated messages':'Received messages',matched:'Firewall drops',blocklists:'Blocklist drops',ips:'IPS alerts',dns:'DNS rule hits'}[f];
       heading.replaceChildren(document.createTextNode(label));
-      metric.title=definition.textContent;
+      useMinimalSessionCounter(el('activity-'+f+'-total'),el('session-'+f));
+      metric.title=definition.textContent+' · Session total; rate for selected activity period.';
     }
   }
   write('brand-text',wallboardLabel);
@@ -939,7 +945,7 @@
   function renderMinimalActivity(d){
     const coverage=el('minimal-coverage'),svg=el('ops-trend-chart');
     const name=({'1h':'Last hour','24h':'Last 24 hours','7d':'Last 7 days'})[period];
-    coverage.textContent=d?`${name} · ${fmt(d.observed_seconds/60)}/${fmt(d.requested_seconds/60)} min observed`:`${name} · Activity unavailable`;
+    coverage.textContent=d?`Session totals · Rates/chart: ${name} · ${fmt(d.observed_seconds/60)}/${fmt(d.requested_seconds/60)} min observed`:`Session totals · ${name} rates/chart unavailable`;
     coverage.title=el('activity-coverage').textContent;
     const key=JSON.stringify([d?.from,d?.to,d?.requested_seconds,d?.buckets]);
     if(rendered.get('minimal-chart')===key)return;

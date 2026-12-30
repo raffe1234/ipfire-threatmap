@@ -298,3 +298,16 @@ test('Minimal is a source-specific Feel available in profile snapshots',()=>{
  assert.equal(p.snapshot('live').situationroom.feel,'threat-wall');
  assert.equal(p.snapshot('demo').situationroom.feel,'command-center');
 });
+
+test('Minimal promotes the live session node without replacing the period writer',()=>{
+ const {useMinimalSessionCounter}=require('../web/situationroom.js');
+ const parent=[],period={textContent:'100',after(node){parent.splice(parent.indexOf(this)+1,0,node);}},session={textContent:'123'};
+ parent.push(period);
+ useMinimalSessionCounter(period,session);
+ assert.equal(period.hidden,true);
+ assert.deepEqual(parent,[period,session]);
+ period.textContent='105';
+ session.textContent='124';
+ assert.equal(parent[1].textContent,'124');
+ assert.equal(parent[0].textContent,'105');
+});

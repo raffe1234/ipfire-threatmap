@@ -399,7 +399,7 @@
     return Math.max(0,Math.min(1,(.96-progress)/.23));
   }
   // Start each event on its own clock, independent of the SVG document timeline.
-  function startArcMotion(path,glow,dot,schedule,cancel,onArrival=()=>{},duration=1800,onProgress,outbound=false,endFraction=1,geometry=arcGeometry(path.getAttribute('d')),tail=null,fade=false) {
+  function startArcMotion(path,glow,dot,schedule,cancel,onArrival=()=>{},duration=1800,onProgress,outbound=false,endFraction=1,geometry=arcGeometry(path.getAttribute('d')),tail=null,fade=false,trailGradient=null) {
     const {length,at}=geometry;
     let frame=null,start=null,stopped=false;
     if(!tail)for(const line of [path,glow]){
@@ -410,13 +410,24 @@
     function draw(progress){
       const distance=length*progress*endFraction,point=at(distance);
       if(tail)tacticalTrail(geometry,distance).forEach((d,i)=>tail[i].setAttribute('d',d));
-      else for(const line of [path,glow])line.setAttribute('stroke-dashoffset',String(length-distance));
+      else if(trailGradient){
+        // Move a bounded visible section along the curve. The previous
+        // origin is fully erased as the transparent rear follows the head.
+        const trailLength=Math.min(180,length*endFraction*.48),rear=Math.max(0,distance-trailLength),visible=distance-rear;
+        const a=at(rear),b=point;
+        for(const [key,value] of Object.entries({x1:a.x,y1:a.y,x2:b.x,y2:b.y}))trailGradient.setAttribute(key,String(value));
+        for(const line of [path,glow]){
+          line.setAttribute('stroke-dasharray',`${visible} ${length+1}`);
+          line.setAttribute('stroke-dashoffset',String(-rear));
+          line.setAttribute('stroke-opacity',String(visible>0?(fade?minimalHeadOpacity(progress):1):0));
+        }
+      }else for(const line of [path,glow])line.setAttribute('stroke-dashoffset',String(length-distance));
       if(fade){
         // Incoming head vanishes just before the symbolic destination.
         const opacity=String(minimalHeadOpacity(progress));
         dot.setAttribute('opacity',opacity);
         if(tail)tail.forEach(line=>line.setAttribute('opacity',opacity));
-        else if(!path.getAttribute('stroke')?.startsWith('url('))for(const line of [path,glow])line.setAttribute('stroke-opacity',opacity);
+        else if(!trailGradient&&!path.getAttribute('stroke')?.startsWith('url('))for(const line of [path,glow])line.setAttribute('stroke-opacity',opacity);
       }
       if(outbound){
         const before=at(Math.max(0,distance-1)),after=at(Math.min(length,distance+1));
@@ -557,18 +568,15 @@
       const stop=at(length*endFraction);
       arrival.setAttribute('transform',`translate(${stop.x} ${stop.y})`);
     }
+    let trailGradient=null;
     if(minimal&&!dnsWall){
-      // A disposable SVG gradient per bounded arc attenuates the line near
-      // its actual symbolic endpoint. A same-country loop uses the head fade
-      // instead (its identical endpoints cannot define a linear gradient).
-      const a=geometry.at(0),b=geometry.at(geometry.length*endFraction);
-      if(Math.hypot(a.x-b.x,a.y-b.y)>1){
-        const id='minimal-arc-'+(++minimalArcID),color=path.getAttribute('stroke');
-        const gradient=svg('linearGradient',{id,gradientUnits:'userSpaceOnUse',x1:a.x,y1:a.y,x2:b.x,y2:b.y});
-        for(const [offset,opacity] of [[0,1],[.55,.82],[.75,.45],[.96,0],[1,0]])gradient.append(svg('stop',{offset,'stop-color':color,'stop-opacity':opacity}));
-        const defs=svg('defs');defs.append(gradient);group.insertBefore(defs,group.firstChild);
-        path.setAttribute('stroke',`url(#${id})`);glow.setAttribute('stroke',`url(#${id})`);
-      }
+      // A gradient travels with the head, not with the whole geographic arc.
+      // Its transparent end sits at the moving rear of the visible segment.
+      const id='minimal-arc-'+(++minimalArcID),color=path.getAttribute('stroke');
+      trailGradient=svg('linearGradient',{id,gradientUnits:'userSpaceOnUse',x1:0,y1:0,x2:0,y2:0});
+      for(const [offset,opacity] of [[0,0],[.22,.08],[.5,.36],[.78,.78],[1,1]])trailGradient.append(svg('stop',{offset,'stop-color':color,'stop-opacity':opacity}));
+      const defs=svg('defs');defs.append(trailGradient);group.insertBefore(defs,group.firstChild);
+      path.setAttribute('stroke',`url(#${id})`);glow.setAttribute('stroke',`url(#${id})`);
     }
     // Tactical DNS uses the same fading trail, but remains a local symbol
     // with its own barrier rather than a geographical observation.
@@ -604,7 +612,7 @@
       if(sentinel&&arrival.classList.contains('glyph-shield'))group.classList.add('sentinel-blocked');
       if(dnsWall)group.classList.add('dns-arrived');
       else if(roomView){group.style.setProperty('--arc-fade',Math.max(0,lifetime-duration)+'ms');group.classList.add('room-arrived');}
-    },duration,onProgress,outbound,endFraction,geometry,tail,minimal&&!dnsWall&&!outbound);
+    },duration,onProgress,outbound,endFraction,geometry,tail,minimal&&!dnsWall&&!outbound,trailGradient);
     arcs.append(group);
     const item={node:group,stopMotion,dns:Boolean(dnsWall),family:group.dataset.family,timer:setTimeout(()=>{removeArc(item);active=active.filter(x=>x!==item);},lifetime)};active.push(item);
   }

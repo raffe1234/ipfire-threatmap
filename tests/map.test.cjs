@@ -799,8 +799,31 @@ test('Minimal incoming trajectories fade before arrival and retain bounded lifec
  h.add();h.add();
  const g=h.arcs.children[0],gradient=g.querySelector('linearGradient');
  assert.ok(gradient);
- assert.equal(gradient.children.at(-1).attrs['stop-opacity'],'0');
+ assert.equal(gradient.children[0].attrs['stop-opacity'],'0');
+ assert.equal(gradient.children.at(-1).attrs['stop-opacity'],'1');
  assert.match(g.querySelector('.event-arc').attrs.stroke,/^url\(#minimal-arc-/);
  h.add(0,true);
  assert.equal(h.arcs.children.length,0);
+});
+
+test('Minimal trail moves its transparent rear along the curve and clears before inbound arrival',()=>{
+ const node=()=>({attrs:{},setAttribute(k,v){this.attrs[k]=v;}});
+ const geo=arcGeometry('M0,0Q100,0 200,0'),path={...node(),getAttribute:()=> 'url(#trail)'},glow=node(),dot=node(),gradient=node();
+ let frame,arrivals=0;
+ startArcMotion(path,glow,dot,fn=>{frame=fn;return 1;},()=>{},()=>arrivals++,1000,undefined,false,1,geo,null,true,gradient);
+ assert.equal(path.attrs['stroke-opacity'],'0');
+ frame(1000);frame(1500);
+ assert.equal(Number(gradient.attrs.x1),4);
+ assert.equal(Number(gradient.attrs.x2),100);
+ assert.equal(Number(path.attrs['stroke-dashoffset']),-4);
+ frame(1800);
+ assert.equal(Number(gradient.attrs.x1),64);
+ assert.equal(Number(gradient.attrs.x2),160);
+ assert.equal(Number(glow.attrs['stroke-dashoffset']),-64);
+ assert.ok(Number(path.attrs['stroke-opacity'])<1);
+ frame(1960);
+ assert.equal(path.attrs['stroke-opacity'],'0');
+ assert.equal(dot.attrs.opacity,'0');
+ assert.equal(arrivals,0);
+ frame(2000);assert.equal(arrivals,1);
 });
