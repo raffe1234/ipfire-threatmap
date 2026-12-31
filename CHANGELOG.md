@@ -1,5 +1,10 @@
 # Changelog
 
+## Patch 019c-fix3 — Living Orbit (1.20.3)
+
+- Add a steady three-minute elliptical orbit with upright country clusters, more pronounced activity-based flag sizes and compact placement. Country footprints are checked across a complete turn; satellites are fitted in rolling, collision-checked windows with stable slots when possible. Dense displays may compact nodes or omit individual port bubbles to preserve space.
+- Add a faint decorative bidirectional heartbeat per visible link, replaced by a brighter family-coloured, double-ended fading event light while a selected observation is in flight. Draw actual curve segments rather than normalized CSS dash offsets; maintain outbound direction and local DNS. Pause the bounded browser animation when motion is disabled, hidden, stale or Demo is paused.
+
 ## Patch 019c-fix2 — Adaptive Orbit (1.20.2)
 
 - Pack up to 32 retained country groups across an adaptive outer and inner orbit, prioritizing visible country labels before allocating up to ten observed port satellites per country. Use bounded collision probes, preserve existing clear locations, vary port bubble size with relative frequency, and report excluded country records accurately. The safety limits are not guaranteed visible counts.

@@ -401,3 +401,48 @@ test('Nexus adaptive orbit grows to 32 countries and allocates up to ten ports w
  const noPorts=nexusLayout(groups.map(g=>({...g,ports:[]})),prior);check(noPorts);
  assert.ok(noPorts.every(p=>p.satellites.length===0));
 });
+
+test('Nexus living orbit keeps countries and rolling satellite windows clear for a full turn',()=>{
+ const {nexusLayout,nexusBoxes,nexusOverlap,nexusOrbitPoint,nexusTurnMs,nexusPortHorizon,nexusClearance}=require('../web/situationroom.js');
+ const names=['Poland','United States','Canada','Germany','United Kingdom','France','Netherlands','Singapore','Belgium','Bulgaria','Russia','Hong Kong','Pakistan','Vanuatu','India'];
+ const counts=[76,37,15,11,7,9,6,4,6,3,2,1,1,1,1];
+ const groups=names.map((label,i)=>({code:String(i),label,count:counts[i],ports:Array.from({length:Math.min(counts[i],10)},(_,j)=>[String(j+65520),1])}));
+ let previous=[];
+ for(let step=0;step<24;step++){
+  const phase=step*Math.PI/12,placed=nexusLayout(groups,previous,true,undefined,phase);
+  assert.equal(placed.length,15);
+  assert.ok(placed.reduce((sum,p)=>sum+p.ports.length,0)>48);
+  assert.ok(placed[0].r>placed.at(-1).r*1.5);
+  if(previous.length)assert.deepEqual(placed.map(p=>[p.code,p.x,p.y]),previous.map(p=>[p.code,p.x,p.y]));
+  for(const delta of [0,.5,1]){
+   const at=phase+delta*nexusPortHorizon/nexusTurnMs*2*Math.PI;
+   const projected=placed.map(p=>({...p,...nexusOrbitPoint(p,at)}));
+   for(const [i,p] of projected.entries()){
+    const boxes=nexusBoxes(p);
+    for(const [j,a] of boxes.entries()){
+     assert.ok(a.left>=8&&a.right<=992&&a.top>=8&&a.bottom<=692);
+     const x=Math.max(a.left,Math.min(500,a.right)),y=Math.max(a.top,Math.min(350,a.bottom));
+     assert.ok(Math.hypot(x-500,y-350)>=nexusClearance);
+     if(j>=3)for(const b of boxes.slice(0,j))assert.equal(nexusOverlap(a,b),0);
+     for(const q of projected.slice(0,i))for(const b of nexusBoxes(q))assert.equal(nexusOverlap(a,b),0);
+    }
+   }
+  }
+  previous=placed;
+ }
+ const p=previous[0],end=nexusOrbitPoint(p,2*Math.PI);
+ assert.ok(Math.abs(end.x-p.x)<.001&&Math.abs(end.y-p.y)<.001);
+ assert.equal(nexusTurnMs,180000);
+});
+
+test('Nexus lights are bounded curve segments, heartbeat stays on link and event covers both ends',()=>{
+ const {nexusCurve,nexusSegment,nexusLightSegments,nexusHeartbeat,nexusSignalMs,nexusTrailProfile}=require('../web/situationroom.js');
+ const c=nexusCurve({x:250,y:200,r:25});
+ assert.equal(nexusSegment(c,-1,0),'');assert.equal(nexusSegment(c,1,2),'');
+ assert.match(nexusSegment(c,.1,.2),/^M[-\d. ]+ Q[-\d. ]+$/);
+ assert.equal(nexusLightSegments(c,.5,nexusTrailProfile,.26).filter(Boolean).length,7);
+ assert.equal(nexusLightSegments(c,-.13,nexusTrailProfile,.26).filter(Boolean).length,0);
+ assert.equal(nexusLightSegments(c,1.13,nexusTrailProfile,.26).filter(Boolean).length,0);
+ for(let t=0;t<20000;t+=100)assert.ok(nexusHeartbeat('PL',t)>=.1&&nexusHeartbeat('PL',t)<=.9);
+ assert.equal(nexusSignalMs,2100);
+});

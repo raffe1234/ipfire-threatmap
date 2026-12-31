@@ -279,10 +279,10 @@
   const nexusOverlap=(a,b)=>Math.max(0,Math.min(a.right,b.right)-Math.max(a.left,b.left))*Math.max(0,Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top));
   const nexusPortBox=(p,s)=>nexusBox(p.x+s.x,p.y+s.y,2*s.r+6,2*s.r+6);
   function nexusBoxes(p){
-    const labelWidth=Math.max(36,Array.from(nexusDisplayName(p.label)).length*8.4);
+    const scale=p.scale??1,labelWidth=Math.max(36,Array.from(nexusDisplayName(p.label)).length*8.4)*scale;
     return [nexusBox(p.x,p.y,2*p.r+6,2*p.r+6),
-      nexusBox(p.x,p.y+p.r+10,labelWidth+6,18),
-      nexusBox(p.x,p.y+p.r+25,40,16),
+      nexusBox(p.x,p.y+p.r+10*scale,labelWidth+6,18*scale),
+      nexusBox(p.x,p.y+p.r+25*scale,40*scale,16*scale),
       ...p.satellites.map(s=>nexusPortBox(p,s))];
   }
   // A small fixed spatial grid bounds collision probes even in dense views.
@@ -322,24 +322,93 @@
     }
     return {fits,add,clearSpoke};
   }
+  // Every anchor follows the same phase on an ellipse. Its local boxes keep
+  // their screen orientation. Test the complete sweep, not just frame zero.
+  const nexusRX=402,nexusRY=274,nexusClearance=112,nexusTurnMs=180000;
+  function nexusOrbitPoint(p,phase){
+    const c=Math.cos(phase),s=Math.sin(phase),x=(p.x-500)/nexusRX,y=(p.y-350)/nexusRY;
+    return {x:500+nexusRX*(x*c-y*s),y:350+nexusRY*(x*s+y*c)};
+  }
+  function nexusSweepBox(b,p){
+    return {p,left:b.left-p.x,right:b.right-p.x,top:b.top-p.y,bottom:b.bottom-p.y};
+  }
+  function nexusEllipseHits(d2,l,r,t,b){
+    const nearest=(a,z)=>a>0?a:z<0?z:0;
+    const min=(nearest(l,r)/nexusRX)**2+(nearest(t,b)/nexusRY)**2;
+    const max=(Math.max(Math.abs(l),Math.abs(r))/nexusRX)**2+(Math.max(Math.abs(t),Math.abs(b))/nexusRY)**2;
+    return d2>=min&&d2<=max;
+  }
+  function nexusOrbitSpace(){
+    const occupied=[];
+    function fits(b,p){
+      const a=nexusSweepBox(b,p),x=(p.x-500)/nexusRX,y=(p.y-350)/nexusRY,d=Math.hypot(x,y);
+      if(500-nexusRX*d+a.left<8||500+nexusRX*d+a.right>992||
+         350-nexusRY*d+a.top<8||350+nexusRY*d+a.bottom>692)return false;
+      // The central circle is contained in this normalized ellipse; keeping
+      // the box outside it guarantees clearance at all angles.
+      const offset=Math.hypot(Math.max(Math.abs(a.left),Math.abs(a.right))/nexusRX,
+        Math.max(Math.abs(a.top),Math.abs(a.bottom))/nexusRY);
+      if(d-offset<nexusClearance/nexusRY)return false;
+      for(const q of occupied){
+        if(p.code===q.p.code){
+          if(a.left<q.right&&a.right>q.left&&a.top<q.bottom&&a.bottom>q.top)return false;
+          continue;
+        }
+        const dx=(p.x-q.p.x)/nexusRX,dy=(p.y-q.p.y)/nexusRY;
+        if(nexusEllipseHits(dx*dx+dy*dy,q.left-a.right,q.right-a.left,q.top-a.bottom,q.bottom-a.top))return false;
+      }
+      return true;
+    }
+    function add(b,p){occupied.push(nexusSweepBox(b,p));}
+    return {fits,add,clearSpoke:()=>true};
+  }
+  // Ports may select new slots as the orbit turns. Reserve their complete
+  // next short sweep, with a conservative sub-pixel curvature margin.
+  const nexusPortWindowMs=1200,nexusPortHorizon=1600;
+  function nexusWindowSpace(phase){
+    const occupied=[],end=phase+nexusPortHorizon/nexusTurnMs*2*Math.PI;
+    function project(b,p){
+      const a=nexusOrbitPoint(p,phase),z=nexusOrbitPoint(p,end),local=nexusSweepBox(b,p);
+      return {...local,x:a.x,y:a.y,dx:z.x-a.x,dy:z.y-a.y};
+    }
+    function fits(b,p){
+      const a=project(b,p),pad=.35;
+      const l=a.x+Math.min(0,a.dx)+a.left-pad,r=a.x+Math.max(0,a.dx)+a.right+pad,
+        t=a.y+Math.min(0,a.dy)+a.top-pad,z=a.y+Math.max(0,a.dy)+a.bottom+pad;
+      if(l<8||r>992||t<8||z>692||Math.hypot(Math.max(l,Math.min(500,r))-500,Math.max(t,Math.min(350,z))-350)<nexusClearance)return false;
+      for(const q of occupied){
+        let lo=0,hi=1;
+        for(const [origin,delta,min,max] of [[a.x-q.x,a.dx-q.dx,q.left-a.right-2*pad,q.right-a.left+2*pad],
+          [a.y-q.y,a.dy-q.dy,q.top-a.bottom-2*pad,q.bottom-a.top+2*pad]]){
+          if(Math.abs(delta)<.00001){if(origin<min||origin>max){lo=2;break;}continue;}
+          const u=(min-origin)/delta,v=(max-origin)/delta;lo=Math.max(lo,Math.min(u,v));hi=Math.min(hi,Math.max(u,v));
+        }
+        if(lo<=hi)return false;
+      }
+      return true;
+    }
+    return {fits,add:(b,p)=>occupied.push(project(b,p))};
+  }
   const nexusAngleDistance=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
   const nexusPortRadius=(count,max)=>max<=1?14:13+2*Math.round(2*Math.sqrt(count/max));
-  function nexusLayout(groups,previous=[]){
+  function nexusLayout(groups,previous=[],rotating=false,scaleOverride,phase=0){
     const bounded=groups.slice(0,nexusLimit),n=bounded.length;
     if(!n)return [];
-    const max=Math.max(...bounded.map(g=>g.count),1),base=n>24?16:n>16?18:n>9?21:28;
-    const items=bounded.map(g=>({...g,r:base+2*Math.round((n>16?5:n>9?7:10)*Math.sqrt(g.count/max)/2),
+    const max=Math.max(...bounded.map(g=>g.count),1),base=n>24?15:n>16?17:n>9?19:25,scale=scaleOverride??(previous.size===n&&previous.rotating===rotating?previous.scale:undefined)??(rotating?(n>24?.72:n>16?.82:n>9?.90:1):1);
+    const items=bounded.map(g=>({...g,r:Math.round((base+2*Math.round((n>24?14:n>16?18:n>9?22:24)*Math.sqrt(g.count/max)/2))*scale),
       portMax:Math.max(1,...g.ports.map(([,count])=>count))}));
     const byCode=new Map(items.map(g=>[g.code,g]));
-    const shape=JSON.stringify(items.map(g=>[g.code,g.label,g.r,g.ports.map(([port,count])=>[port,nexusPortRadius(count,g.portMax)])]));
+    const shape=JSON.stringify([rotating,rotating?phase:0,items.map(g=>[g.code,g.label,g.r,scale,g.ports.map(([port,count])=>[port,nexusPortRadius(count,g.portMax)])])]);
     // Reuse the entire packing when only displayed counts have changed.
     // The non-enumerable signature belongs to this snapshot, not global state.
-    function packed(positions){Object.defineProperty(positions,'shape',{value:shape});return positions;}
+    function packed(positions){Object.defineProperties(positions,{shape:{value:shape},scale:{value:scale},size:{value:n},rotating:{value:rotating}});return positions;}
     if(previous.shape===shape)return packed(previous.map(p=>{
       const g=byCode.get(p.code),counts=new Map(g.ports);
       return {...p,count:g.count,ports:p.ports.map(([port])=>[port,counts.get(port)])};
     }));
-    const old=new Map(previous.map(p=>[p.code,p])),space=nexusSpace(),placed=[];
+    const old=new Map(previous.map(p=>[p.code,p])),space=nexusSpace(),sweep=rotating?nexusOrbitSpace():null,placed=[];
+    const fits=(b,p)=>sweep?sweep.fits(b,p):space.fits(b);
+    const add=(b,p,owner)=>sweep?sweep.add(b,p):space.add(b,owner);
     // The outer orbit handles the first sixteen countries. Further countries
     // prefer the gaps of an inner orbit. Both may use the whole annular area.
     const outer=Math.min(n,16),inner=n-outer;
@@ -347,13 +416,13 @@
       const {r}=g;
       const prior=old.get(g.code);
       const want=i<outer?-Math.PI/2+i*2*Math.PI/outer:-Math.PI/2+(i-outer+.5)*2*Math.PI/inner;
-      const depth=i<outer?.84+.085*Math.sin(i*2.4)+.065*Math.sqrt(g.count/max):.58+.045*Math.sin(i*2.4);
-      const make=(angle,depth)=>({code:g.code,label:g.label,count:g.count,r,angle,depth,x:500+Math.cos(angle)*402*depth,y:350+Math.sin(angle)*274*depth,ports:[],satellites:[]});
+      const depth=i<outer?.76+.065*Math.sin(i*2.4)+.055*Math.sqrt(g.count/max):.56+.04*Math.sin(i*2.4);
+      const make=(angle,depth)=>({code:g.code,label:g.label,count:g.count,r,scale,angle,depth,x:500+Math.cos(angle)*nexusRX*depth,y:350+Math.sin(angle)*nexusRY*depth,ports:[],satellites:[]});
       let p=null;
       // Preserve previously clear locations, regardless of count/order changes.
       if(prior){
         const candidate={...make(prior.angle,prior.depth),x:prior.x,y:prior.y};
-        if(nexusBoxes(candidate).every(space.fits))p=candidate;
+        if(nexusBoxes(candidate).every(b=>fits(b,candidate)))p=candidate;
       }
       if(!p){
         const candidates=[];
@@ -367,47 +436,74 @@
         }
         candidates.sort((a,b)=>a.cost-b.cost);
         // Prefer breathing space for ports; fall back to the real node footprint.
-        for(const pad of [12,0]){
+        for(const pad of rotating?[4,0]:[12,0]){
           for(const {choice} of candidates){
             const boxes=nexusBoxes(choice);
-            if(boxes.every(b=>space.fits({left:b.left-pad,right:b.right+pad,top:b.top-pad,bottom:b.bottom+pad}))){p=choice;break;}
+            if(boxes.every(b=>fits({left:b.left-pad,right:b.right+pad,top:b.top-pad,bottom:b.bottom+pad},choice))){p=choice;break;}
           }
           if(p)break;
         }
       }
       // Never overlap to force a country into a full orbit. The scope reports
       // any excluded country records, including groups above the safety limit.
-      if(p){placed.push(p);nexusBoxes(p).forEach((b,j)=>space.add(b,j===0?p.code:undefined));}
+      if(p){placed.push(p);nexusBoxes(p).forEach((b,j)=>add(b,p,j===0?p.code:undefined));}
     }
+    if(rotating&&placed.length<n&&scale>.72)return nexusLayout(groups,previous,true,Math.max(.72,Math.round((scale-.09)*100)/100),phase);
+    const portSpace=rotating?nexusWindowSpace(phase):null;
+    if(portSpace)for(const p of placed)for(const b of nexusBoxes(p))portSpace.add(b,p);
     // Round-robin allocation gives each country a chance at its highest-ranked
     // observed port before spending space on another country's lower ranks.
     for(let i=0;i<nexusPortLimit;i++){
       for(const p of placed){
         const g=byCode.get(p.code),entry=g.ports[i];if(!entry)continue;
-        const radius=nexusPortRadius(entry[1],g.portMax),prior=old.get(p.code);
+        const radius=Math.round(nexusPortRadius(entry[1],g.portMax)*scale),prior=old.get(p.code);
         const candidates=[];
         const same=prior?.ports.findIndex(([port])=>port===entry[0]);
         if(same>=0&&prior.satellites[same])candidates.push({...prior.satellites[same],r:radius});
         if(prior?.satellites[i]&&same!==i)candidates.push({...prior.satellites[i],r:radius});
-        const outward=Math.atan2(p.y-350,p.x-500);
+        const point=rotating?nexusOrbitPoint(p,phase):p,outward=Math.atan2(point.y-350,point.x-500);
         // Try the close ring before the wider ring. Skip the downward label
         // sector so port spokes do not run through the name and count.
-        for(const distance of [p.r+radius+13,p.r+radius+39,p.r+radius+61]){
+        for(const distance of [p.r+radius+13*scale,p.r+radius+39*scale,p.r+radius+61*scale]){
           for(let j=0;j<32;j++){
             const angle=outward+(j%2?1:-1)*Math.ceil(j/2)*Math.PI/16;
             if(Math.sin(angle)>.48)continue;
             candidates.push({x:Math.cos(angle)*distance,y:Math.sin(angle)*distance,r:radius});
           }
         }
-        const s=candidates.find(s=>{const distance=Math.hypot(s.x,s.y);return distance>=p.r+s.r+7&&s.y/distance<=.48&&space.fits(nexusPortBox(p,s))&&space.clearSpoke(p,s);});
-        if(s){p.ports.push(entry);p.satellites.push(s);space.add(nexusPortBox(p,s),p.code);}
+        const s=candidates.find(s=>{const distance=Math.hypot(s.x,s.y);return distance>=p.r+s.r+7&&s.y/distance<=.48&&(portSpace?portSpace.fits(nexusPortBox(p,s),p):fits(nexusPortBox(p,s),p)&&space.clearSpoke(p,s));});
+        if(s){p.ports.push(entry);p.satellites.push(s);if(portSpace)portSpace.add(nexusPortBox(p,s),p);else add(nexusPortBox(p,s),p,p.code);}
       }
     }
     return packed(placed);
   }
-  // One moving impulse assembled from adjacent rounded segments. Both ends
-  // taper; the center is brightest. No JS animation loop or SVG filters.
+  // Draw actual quadratic sub-curves rather than relying on normalized SVG
+  // dash offsets; the same geometry serves both the heartbeat and event light.
   const nexusTrailProfile=[[.10,1.15],[.29,1.7],[.64,2.4],[1,3.3],[.64,2.4],[.29,1.7],[.10,1.15]];
+  const nexusSignalMs=2100;
+  function nexusCurve(p){
+    const dx=500-p.x,dy=350-p.y,len=Math.hypot(dx,dy),ux=dx/len,uy=dy/len;
+    const a=[p.x+ux*(p.r+2),p.y+uy*(p.r+2)],b=[500-ux*67,350-uy*67];
+    return {a,b,mid:[(a[0]+b[0])/2-uy*20,(a[1]+b[1])/2+ux*20]};
+  }
+  const nexusPath=({a,b,mid})=>{const pair=v=>v.map(x=>Math.round(x*10)/10).join(' ');return `M${pair(a)} Q${pair(mid)} ${pair(b)}`;};
+  function nexusSegment({a,b,mid},start,end){
+    const t=Math.max(0,start),u=Math.min(1,end);
+    if(u-t<.000001)return '';
+    const at=v=>a.map((x,i)=>(1-v)**2*x+2*v*(1-v)*mid[i]+v*v*b[i]);
+    const p=at(t),q=at(u),m=p.map((x,i)=>x+(u-t)*((1-t)*(mid[i]-a[i])+t*(b[i]-mid[i])));
+    const pair=v=>v.map(x=>Math.round(x*10)/10).join(' ');
+    return `M${pair(p)} Q${pair(m)} ${pair(q)}`;
+  }
+  function nexusLightSegments(curve,progress,profile,length){
+    const step=length/profile.length;
+    return profile.map((_,i)=>nexusSegment(curve,progress+(i-profile.length/2)*step,progress+(i+1-profile.length/2)*step));
+  }
+  function nexusHeartbeat(code,ms){
+    const seed=code.charCodeAt(0)*31+code.charCodeAt(1),period=7400+(seed%3200);
+    const t=((ms+seed*137)%period)/period;
+    return .1+.8*(1-Math.abs(2*t-1));
+  }
   function writeStatusLines(id,label,value){
     const node=el(id);
     if(node.children.length===2&&node.firstElementChild.className==='status-label'&&node.lastElementChild.className==='status-value'){
@@ -611,7 +707,7 @@
     function stop(){if(active){active=false;observer.disconnect();boxes.clear();}}
     observer.observe(popup);observer.observe(target);return stop;
   }
-  if(typeof module!=='undefined'&&module.exports){module.exports={nexusGroups,nexusLayout,nexusPeers,nexusBoxes,nexusOverlap,nexusTrailProfile,useMinimalSessionCounter,minimalActivityPaths,densityTracker,recentRows,totals,protectionMix,newProtectionRecord,observationClock,observationAge,portNodes,countryNodes,briefingFacts,briefingRotation,destinationClock,countryFlag,activitySeries,receiverCoverage,watchRing,watchOpacity,gaugeBand,tacticalStatusLights,watchCountdown,watchSector,mergedRows,metricTrend,displayMetricTrend,restartPulse,clearPulse,observeBriefingFlight,briefingFlightGeometry,reconcileChildren,setText,setAttr,setCountryLabel,svgSpec,syncSvg};return;}
+  if(typeof module!=='undefined'&&module.exports){module.exports={nexusGroups,nexusLayout,nexusPeers,nexusBoxes,nexusOverlap,nexusTrailProfile,nexusOrbitPoint,nexusTurnMs,nexusClearance,nexusPortWindowMs,nexusPortHorizon,nexusCurve,nexusSegment,nexusLightSegments,nexusHeartbeat,nexusSignalMs,useMinimalSessionCounter,minimalActivityPaths,densityTracker,recentRows,totals,protectionMix,newProtectionRecord,observationClock,observationAge,portNodes,countryNodes,briefingFacts,briefingRotation,destinationClock,countryFlag,activitySeries,receiverCoverage,watchRing,watchOpacity,gaugeBand,tacticalStatusLights,watchCountdown,watchSector,mergedRows,metricTrend,displayMetricTrend,restartPulse,clearPulse,observeBriefingFlight,briefingFlightGeometry,reconcileChildren,setText,setAttr,setCountryLabel,svgSpec,syncSvg};return;}
   const el=id=>document.getElementById(id),source=document.documentElement.dataset.source;
   const observation=observationClock(),rotation=briefingRotation();let lastBriefing=-Infinity,headsupTimer=null,stopHeadsupFlight=null;
   const tracker=densityTracker();
@@ -781,7 +877,7 @@
       const scope=document.createElement('p');scope.id='nexus-scope';scope.textContent='Waiting for observations';
       const controls=document.createElement('div');controls.className='nexus-controls';
       const details=document.createElement('details'),summary=document.createElement('summary'),note=document.createElement('p');
-      summary.textContent='Orbit details';note.textContent='Country estimates, not routes. Counts are retained mapped firewall, blocklist and IPS records (may overlap); ports are observed TCP/UDP destination ports. Up to 32 countries and 10 ports per country; visible nodes depend on available space. Port bubble size reflects relative port frequency within that country. DNS is local. Motion shows selected new records; not delivery or severity.';
+      summary.textContent='Orbit details';note.textContent='Country estimates, not routes. Counts are retained mapped firewall, blocklist and IPS records (may overlap); ports are observed TCP/UDP destination ports. Up to 32 countries and 10 ports per country; visible nodes depend on available space throughout the orbit. Port bubble size reflects relative port frequency within that country. The slow orbit and neutral heartbeat are decorative, not traffic; coloured lights represent selected new observations. DNS is local. Motion shows selected new records; not delivery or severity.';
       details.append(summary,note);
       const fullscreen=document.createElement('button');fullscreen.type='button';fullscreen.textContent='Fullscreen';fullscreen.addEventListener('click',()=>{if(document.fullscreenElement===stage)document.exitFullscreen();else stage.requestFullscreen?.().catch(()=>{});});
       controls.append(details,fullscreen);heading.append(scope,controls);
@@ -924,7 +1020,7 @@
     if(watchSweepAnimation&&next)watchSweepAnimation.currentTime=(next.asOf%5000+5000)%5000;
   }
   function tick(){const d=new Date(),now=performance.now();if(!nexus)window.threatMapSolarTick(d.getTime());renderDestination(d);write('utc-clock',clock(d,true));if(instruments)write('ops-date',d.toISOString().slice(0,10)+' UTC');mode(now);renderObservation(now);watchMotion(now);if(!document.documentElement.classList.contains('snapshot-stale')){updateAge();renderBriefing(now);if(!nexus)window.threatMapHeatTick(now);if(latest&&rankDirty)ranks(latest,false,now);for(const f of fields)flushPulse(f,now);}}
-  function clearEffects(keepActivity=false){if(nexus){nexusSignals=[];el('nexus-orbit').querySelectorAll('.nexus-trail,.nexus-dns-pulse').forEach(n=>n.remove());}if(tactical&&!keepActivity)renderWatch(null,performance.now());if(sentinel){document.documentElement.dataset.sentinelMotion='off';document.querySelectorAll('.sentinel-port-pulse').forEach(n=>n.remove());}hideHeadsup();window.threatMapClearRoomEffects();for(const f of fields){clearTimeout(deltaTimers[f]);write('delta-'+f,'');clearPulse(el('metric-'+f),'counter-pulse');delete lastPulse[f];delete pendingDelta[f];clearPulse(el('metric-'+f),'period-change');}tracker.reset();if(!keepActivity){previousActivity=null;updateMetricTrends(null);if(minimal||nexus)renderMinimalActivity(null);}}
+  function clearEffects(keepActivity=false){if(nexus)stopNexusMotion();if(tactical&&!keepActivity)renderWatch(null,performance.now());if(sentinel){document.documentElement.dataset.sentinelMotion='off';document.querySelectorAll('.sentinel-port-pulse').forEach(n=>n.remove());}hideHeadsup();window.threatMapClearRoomEffects();for(const f of fields){clearTimeout(deltaTimers[f]);write('delta-'+f,'');clearPulse(el('metric-'+f),'counter-pulse');delete lastPulse[f];delete pendingDelta[f];clearPulse(el('metric-'+f),'period-change');}tracker.reset();if(!keepActivity){previousActivity=null;updateMetricTrends(null);if(minimal||nexus)renderMinimalActivity(null);}}
   function canPulse(){return !document.hidden&&el('map-animate').checked;}
   function flushPulse(f,now){
     const delta=pendingDelta[f]||0;if(nexus||minimal||!canPulse()){delete pendingDelta[f];return;}
@@ -1096,6 +1192,7 @@
     write('sr-privacy',window.threatMapOverviewHelpers.privacyLabel(d.dns,source==='demo')+' · details hidden');
     const wasStale=document.documentElement.classList.contains('snapshot-stale');
     document.documentElement.classList.remove('snapshot-stale');
+    if(nexus)startNexusMotion();
     if(sentinel&&(reset||wasStale))updateMetricTrends(previousActivity);
     if(tactical)watchMotion(now);
   }
@@ -1125,56 +1222,109 @@
         if((sentinel||tactical)&&(i===1||i===2||i===3))td.setAttribute('aria-label',value);
         tr.append(td);});return tr;},()=>{});
   }
-  let nexusPositions=[],nexusSequence=0,nexusSignals=[];
-  function renderNexus(d,delta,reset){
-    const svg=el('nexus-orbit'),data=nexusGroups(d),key=JSON.stringify(data);
-    if(reset){nexusPositions=[];nexusSignals=[];}
-    const changed=reset||rendered.get('nexus-groups')!==key;
-    if(changed){nexusPositions=nexusLayout(data.nodes,nexusPositions);rendered.set('nexus-groups',key);}
-    const now=performance.now(),previousSignals=nexusSignals.map(s=>s.id).join(',');
-    nexusSignals=nexusSignals.filter(s=>now-s.time<1600);
-    if(!reset&&canPulse()){
-      const fresh=nexusPeers({events:delta.fresh,ips:{events:delta.freshIPS},blocklists:{events:delta.freshBlocklists}});
-      const unique=new Map(fresh.map(p=>[p.code+p.family+p.direction,p]));
-      for(const p of [...unique.values()].slice(0,8))nexusSignals.push({...p,id:++nexusSequence,time:now});
-      if(delta.freshDNS)nexusSignals.push({family:'dns',id:++nexusSequence,time:now});
-      nexusSignals=nexusSignals.slice(-16);
+  let nexusPositions=[],nexusSignals=[],nexusDrawables=[],nexusFrame=0,nexusPhase=0,nexusElapsed=0,nexusLastTick=null,nexusPainted=0,nexusDNS=null,nexusBucket=-1,nexusRotationMode=null;
+  const heartbeatProfile=[[.10,1.3],[.30,2.1],[.10,1.3]];
+  const nexusColors={matched:'var(--security-firewall)',blocklists:'var(--security-blocklists)',ips:'var(--security-ips)',dns:'var(--security-dns)'};
+  function nexusMotionAllowed(){return canPulse()&&!document.documentElement.classList.contains('snapshot-stale')&&!(source==='demo'&&latest?.demo?.paused);}
+  function stopNexusMotion(){
+    if(nexusFrame)cancelAnimationFrame(nexusFrame);
+    nexusFrame=0;nexusLastTick=null;nexusSignals=[];
+    for(const d of nexusDrawables){setAttr(d.idle,'visibility','hidden');setAttr(d.trail,'visibility','hidden');}
+    if(nexusDNS)setAttr(nexusDNS,'visibility','hidden');
+  }
+  function paintNexus(now,motion){
+    if(motion){
+      if(nexusLastTick!==null)nexusElapsed+=Math.min(120,Math.max(0,now-nexusLastTick));
+      nexusLastTick=now;nexusPhase=(nexusElapsed%nexusTurnMs)/nexusTurnMs*2*Math.PI;
     }
-    if(!changed&&previousSignals===nexusSignals.map(s=>s.id).join(','))return;
+    nexusSignals=nexusSignals.filter(s=>now-s.time<nexusSignalMs);
+    const active=new Map(nexusSignals.filter(s=>s.code).map(s=>[s.code,s]));
+    for(const d of nexusDrawables){
+      const p={...d.p,...nexusOrbitPoint(d.p,nexusPhase)},curve=nexusCurve(p);
+      const round=x=>Math.round(x*10)/10;
+      setAttr(d.contact,'transform',`translate(${round(p.x)} ${round(p.y)})`);
+      setAttr(d.link,'d',nexusPath(curve));
+      const signal=motion?active.get(p.code):null;
+      setAttr(d.idle,'visibility',motion&&!signal?'visible':'hidden');
+      setAttr(d.trail,'visibility',signal?'visible':'hidden');
+      if(!motion)continue;
+      if(signal){
+        const t=Math.max(0,Math.min(1,(now-signal.time)/nexusSignalMs)),progress=signal.direction==='outbound'?1.13-1.26*t:-.13+1.26*t;
+        const paths=nexusLightSegments(curve,progress,nexusTrailProfile,.26);
+        setAttr(d.trail,'style','stroke:'+nexusColors[signal.family]);
+        for(let i=0;i<paths.length;i++)setAttr(d.trail.children[i],'d',paths[i]);
+        setAttr(d.trail,'opacity',Math.min(1,t*12,(1-t)*12));
+      }else{
+        const paths=nexusLightSegments(curve,nexusHeartbeat(p.code,nexusElapsed),heartbeatProfile,.19);
+        for(let i=0;i<paths.length;i++)setAttr(d.idle.children[i],'d',paths[i]);
+      }
+    }
+    const dns=motion?nexusSignals.find(s=>s.family==='dns'):null;
+    if(nexusDNS){
+      setAttr(nexusDNS,'visibility',dns?'visible':'hidden');
+      if(dns){const t=(now-dns.time)/nexusSignalMs;setAttr(nexusDNS,'r',71+18*t);setAttr(nexusDNS,'opacity',Math.max(0,1-t));}
+    }
+  }
+  function nexusTick(now){
+    if(!nexusMotionAllowed()){stopNexusMotion();return;}
+    // Slow orbit needs no full-rate redraw. Bound DOM work to 25 fps.
+    if(now-nexusPainted>=40){
+      nexusPainted=now;paintNexus(now,true);
+      if(latest&&Math.floor(nexusElapsed/nexusPortWindowMs)!==nexusBucket){
+        renderNexus(latest,{fresh:[],freshIPS:[],freshBlocklists:[]},false);
+      }
+    }
+    if(nexusDrawables.length||nexusSignals.length)nexusFrame=requestAnimationFrame(nexusTick);else{nexusFrame=0;nexusLastTick=null;}
+  }
+  function startNexusMotion(){
+    if(!nexusMotionAllowed()||nexusFrame||(!nexusDrawables.length&&!nexusSignals.length))return;
+    nexusLastTick=null;nexusFrame=requestAnimationFrame(nexusTick);
+  }
+  function renderNexus(d,delta,reset){
+    const svg=el('nexus-orbit'),data=nexusGroups(d),rotating=el('map-animate').checked;
+    if(reset||nexusRotationMode!==rotating){nexusRotationMode=rotating;nexusPositions=[];nexusSignals=[];nexusPhase=0;nexusElapsed=0;nexusLastTick=null;}
+    nexusBucket=rotating?Math.floor(nexusElapsed/nexusPortWindowMs):0;
+    const phase=(nexusBucket*nexusPortWindowMs%nexusTurnMs)/nexusTurnMs*2*Math.PI,key=JSON.stringify([data,rotating,nexusBucket]);
+    const changed=reset||rendered.get('nexus-groups')!==key;
+    if(changed){nexusPositions=nexusLayout(data.nodes,nexusPositions,rotating,undefined,phase);rendered.set('nexus-groups',key);}
+    const now=performance.now();
+    nexusSignals=nexusSignals.filter(s=>now-s.time<nexusSignalMs);
+    if(!reset&&nexusMotionAllowed()){
+      const fresh=nexusPeers({events:delta.fresh,ips:{events:delta.freshIPS},blocklists:{events:delta.freshBlocklists}});
+      const visible=new Set(nexusPositions.map(p=>p.code)),active=new Set(nexusSignals.map(s=>s.code));
+      for(const p of fresh){
+        if(!visible.has(p.code)||active.has(p.code)||nexusSignals.length>=8)continue;
+        nexusSignals.push({...p,time:now});active.add(p.code);
+      }
+      if(delta.freshDNS&&!nexusSignals.some(s=>s.family==='dns'))nexusSignals.push({family:'dns',time:now});
+    }
+    if(!changed){startNexusMotion();return;}
     const node=svgSpec,children=[],defs=node('defs');
     const core=node('g',{class:'nexus-core'});core.key='core';
-    for(const r of [78,101,124])core.append(node('circle',{cx:500,cy:350,r,class:'nexus-ring'}));
+    for(const r of [78,94,110])core.append(node('circle',{cx:500,cy:350,r,class:'nexus-ring'}));
     core.append(node('circle',{cx:500,cy:350,r:64,class:'nexus-core-face'}),node('path',{d:'M500 307L520 315V331Q520 344 500 353Q480 344 480 331V315Z',class:'nexus-shield'}),node('text',{x:500,y:374,class:'nexus-core-name'},wallboardLabel),node('text',{x:500,y:393,class:'nexus-core-label'},'FIREWALL'));
-    const paths=new Map();
     for(const p of nexusPositions){
-      const dx=500-p.x,dy=350-p.y,len=Math.hypot(dx,dy),ux=dx/len,uy=dy/len;
-      const a=[p.x+ux*(p.r+2),p.y+uy*(p.r+2)],b=[500-ux*67,350-uy*67],mid=[(a[0]+b[0])/2-uy*25,(a[1]+b[1])/2+ux*25];
-      paths.set(p.code,{a,b,mid});
-      const line=node('path',{d:`M${a} Q${mid} ${b}`,class:'nexus-link'});line.key='link-'+p.code;children.push(line);
+      const group=node('g',{'data-nexus-link':p.code});group.key='link-'+p.code;
+      group.append(node('path',{class:'nexus-link',d:nexusPath(nexusCurve({...p,...nexusOrbitPoint(p,nexusPhase)}))}));
+      const idle=node('g',{class:'nexus-heartbeat',visibility:'hidden'}),trail=node('g',{class:'nexus-event-light',visibility:'hidden'});
+      for(const [opacity,width] of heartbeatProfile)idle.append(node('path',{'stroke-opacity':opacity,'stroke-width':width}));
+      for(const [opacity,width] of nexusTrailProfile)trail.append(node('path',{'stroke-opacity':opacity,'stroke-width':width*1.6}));
+      group.append(idle,trail);children.push(group);
     }
-    for(const signal of canPulse()?nexusSignals:[]){
-      if(signal.family==='dns'){
-        const pulse=node('circle',{cx:500,cy:350,r:71,class:'nexus-dns-pulse source-dns'});pulse.key='signal-'+signal.id;children.push(pulse);continue;
-      }
-      const path=paths.get(signal.code);if(!path)continue;
-      const {a,b,mid}=path,[start,end]=signal.direction==='outbound'?[b,a]:[a,b];
-      for(const [i,[opacity,width]] of nexusTrailProfile.entries()){
-        const trail=node('path',{d:`M${start} Q${mid} ${end}`,pathLength:1,class:'nexus-trail source-'+signal.family,style:`--trail-shift:${(nexusTrailProfile.length-1-i)*.029};--trail-opacity:${opacity};--trail-width:${width}`});trail.key='signal-'+signal.id+'-'+i;children.push(trail);
-      }
-    }
-    children.push(core);
+    const dns=node('circle',{cx:500,cy:350,r:71,class:'nexus-dns-pulse',visibility:'hidden'});dns.key='dns';children.push(dns,core);
     for(const p of nexusPositions){
-      const g=node('g',{class:'nexus-contact',style:`transform:translate(${p.x}px,${p.y}px)`});g.key=p.code;
+      const g=node('g',{class:'nexus-contact','data-nexus-contact':p.code,transform:`translate(${p.x} ${p.y})`});g.key=p.code;
       const clip=node('clipPath',{id:'nexus-flag-'+p.code});clip.key=p.code;clip.append(node('circle',{cx:0,cy:0,r:p.r-3}));defs.append(clip);
       g.append(node('circle',{r:p.r,class:'nexus-country-face'}));
       const flag=node('g',{'clip-path':`url(#nexus-flag-${p.code})`});flag.append(node('use',{href:countryFlag(p.code),x:-p.r*1.6,y:-p.r*1.6,width:p.r*3.2,height:p.r*3.2}));g.append(flag);
-      g.append(node('text',{x:0,y:p.r+15,class:'nexus-country-label'},nexusDisplayName(p.label)),node('text',{x:0,y:p.r+30,class:'nexus-country-count'},fmt(p.count)),node('title',{},p.label+': '+fmt(p.count)+' retained mapped records'));
+      const scale=p.scale??1;
+      g.append(node('text',{x:0,y:p.r+15*scale,class:'nexus-country-label',style:`font-size:${14*scale}px`},nexusDisplayName(p.label)),node('text',{x:0,y:p.r+30*scale,class:'nexus-country-count',style:`font-size:${13*scale}px`},fmt(p.count)),node('title',{},p.label+': '+fmt(p.count)+' retained mapped records'));
       const portLinks=[],portBubbles=[];
       p.ports.forEach(([port,count],i)=>{
         const {x:sy,y:ty,r}=p.satellites[i];
         const link=node('line',{x1:sy*p.r/Math.hypot(sy,ty),y1:ty*p.r/Math.hypot(sy,ty),x2:sy,y2:ty,class:'nexus-port-link'});link.key='port-link-'+port;
         const bubble=node('g',{class:'nexus-port',style:`transform:translate(${sy}px,${ty}px)`});bubble.key='port-'+port;
-        bubble.append(node('circle',{r,class:'nexus-port-face'}),node('text',{x:0,y:3,class:'nexus-port-label'},port),node('title',{},port+': '+count+' records'));
+        bubble.append(node('circle',{r,class:'nexus-port-face'}),node('text',{x:0,y:3*scale,class:'nexus-port-label',style:`font-size:${9*scale}px`},port),node('title',{},port+': '+count+' records'));
         portLinks.push(link);portBubbles.push(bubble);
       });
       g.append(...portLinks,...portBubbles);children.push(g);
@@ -1182,6 +1332,11 @@
     const shown=new Set(nexusPositions.map(p=>p.code)),omitted=data.omitted+data.nodes.filter(p=>!shown.has(p.code)).reduce((sum,p)=>sum+p.count,0);
     syncSvg(svg,[defs,...children]);write('nexus-scope',`Retained mapped records · ${nexusPositions.length}/${data.countries} countries${omitted?' · '+fmt(omitted)+' other records':''}`);
     setAttr(svg,'aria-label',nexusPositions.length?nexusPositions.map(p=>p.label+': '+p.count).join('; '):'No retained mapped records');
+    const links=new Map([...svg.querySelectorAll('[data-nexus-link]')].map(e=>[e.dataset.nexusLink,e]));
+    const contacts=new Map([...svg.querySelectorAll('[data-nexus-contact]')].map(e=>[e.dataset.nexusContact,e]));
+    nexusDrawables=nexusPositions.map(p=>{const [link,idle,trail]=links.get(p.code).children;return {p,link,idle,trail,contact:contacts.get(p.code)};});
+    nexusDNS=svg.querySelector('.nexus-dns-pulse');
+    paintNexus(now,nexusMotionAllowed());startNexusMotion();
   }
   function renderMinimalActivity(d){
     const coverage=el('minimal-coverage'),svg=el('ops-trend-chart');
@@ -1301,7 +1456,7 @@
   document.addEventListener('visibilitychange',()=>document.hidden?pause():start());
   window.addEventListener('pagehide',()=>{stopped=true;pause();});
   window.addEventListener('pageshow',e=>{if(e.persisted)location.reload();});
-  el('map-animate').addEventListener('change',()=>{if(nexus){nexusSignals=[];el('nexus-orbit').querySelectorAll('.nexus-trail,.nexus-dns-pulse').forEach(n=>n.remove());}if(sentinel)document.querySelectorAll('.sentinel-port-pulse').forEach(n=>n.remove());mode(performance.now());if(tactical)watchMotion(performance.now());});
+  el('map-animate').addEventListener('change',()=>{if(nexus){stopNexusMotion();if(latest)renderNexus(latest,{fresh:[],freshIPS:[],freshBlocklists:[]},true);}if(sentinel)document.querySelectorAll('.sentinel-port-pulse').forEach(n=>n.remove());mode(performance.now());if(tactical)watchMotion(performance.now());});
   document.addEventListener('fullscreenchange',()=>{hideHeadsup();if(tactical)watchMotion(performance.now());});
   window.addEventListener('resize',hideHeadsup);
   for(const id of ['map-zoom-in','map-zoom-out','map-reset','map-animate'])el(id).addEventListener('click',hideHeadsup);
