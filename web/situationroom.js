@@ -324,7 +324,7 @@
   }
   // Every anchor follows the same phase on an ellipse. Its local boxes keep
   // their screen orientation. Test the complete sweep, not just frame zero.
-  const nexusClearance=112,nexusTurnMs=180000;
+  const nexusClearance=112,nexusTurnMs=360000;
   // Expand in SVG units, rather than stretching circles or glyphs. Quantize
   // widths to avoid rebuilding the packing for every pixel of a resize.
   function nexusViewWidth(width,height){
@@ -427,7 +427,10 @@
       const {r}=g;
       const prior=old.get(g.code);
       const want=i<outer?-Math.PI/2+i*2*Math.PI/outer:-Math.PI/2+(i-outer+.5)*2*Math.PI/inner;
-      const depth=i<outer?.76+.065*Math.sin(i*2.4)+.055*Math.sqrt(g.count/max):.56+.04*Math.sin(i*2.4);
+      // Vary preferred radii substantially instead of lining countries up on
+      // one ellipse. Busy clusters get a modest outward bias for their ports.
+      // Actual radii still depend on full-sweep collision and edge clearance.
+      const depth=i<outer?.70+.18*Math.sin(i*2.4)+.075*Math.sqrt(g.count/max):.58+.09*Math.sin(i*2.4);
       const make=(angle,depth)=>({code:g.code,label:g.label,count:g.count,r,scale,angle,depth,x:500+Math.cos(angle)*geometry.rx*depth,y:350+Math.sin(angle)*geometry.ry*depth,ports:[],satellites:[]});
       let p=null;
       // Preserve previously clear locations, regardless of count/order changes.

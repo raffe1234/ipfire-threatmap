@@ -1,5 +1,9 @@
 # Changelog
 
+## Patch 019c-fix5 — Calmer, varied Nexus orbit (1.20.8)
+
+- Slow the living orbit to one revolution per six minutes and broaden the preferred country radii, with a modest outward bias for busy clusters. Preserve stable, collision-checked positions, the existing event light and heartbeat timing, and the responsive desktop grid. Test every port placement window across a complete turn.
+
 ## Patch 019c-fix4.1 — Nexus grid proportions (1.20.7)
 
 - Correct the desktop grid to use consistent 11:65:24 fractional shares for counters, orbit and recent panels. Preserve the responsive orbit, minimum counter width and stacked narrow-screen layout. Add a regression test for the column rule.

@@ -432,7 +432,7 @@ test('Nexus living orbit keeps countries and rolling satellite windows clear for
  }
  const p=previous[0],end=nexusOrbitPoint(p,2*Math.PI);
  assert.ok(Math.abs(end.x-p.x)<.001&&Math.abs(end.y-p.y)<.001);
- assert.equal(nexusTurnMs,180000);
+ assert.equal(nexusTurnMs,360000);
 });
 
 test('Nexus lights are bounded curve segments, heartbeat stays on link and event covers both ends',()=>{
@@ -497,4 +497,37 @@ test('Nexus desktop grid gives the orbit 65 of 100 fractional shares',()=>{
  // All three shares must use the same flex unit; 11fr beside 1fr
  // would reserve most of the available space for the counter column.
  assert.equal(rule[1],'minmax(10rem,11fr) minmax(0,65fr) minmax(0,24fr)');
+});
+
+test('Nexus six-minute orbit maintains varied radii and clear clusters through every port window',()=>{
+ const {nexusLayout,nexusGeometry,nexusOrbitPoint,nexusBoxes,nexusOverlap,nexusTurnMs,nexusPortWindowMs,nexusPortHorizon,nexusClearance}=require('../web/situationroom.js');
+ const names=['Poland','United States','Canada','United Kingdom','France','Germany','Netherlands','Singapore','Israel','Hong Kong','Ethiopia','Bulgaria','China','Andorra','South Korea','Brazil'];
+ const counts=[78,74,27,26,23,18,10,6,4,4,4,3,2,1,1,1];
+ const groups=names.map((label,i)=>({code:String(i),label,count:counts[i],ports:Array.from({length:Math.min(counts[i],10)},(_,j)=>[String(j+65520),1])}));
+ const geometry=nexusGeometry(1225);
+ let previous=[];
+ for(let ms=0;ms<nexusTurnMs;ms+=nexusPortWindowMs){
+  const phase=ms/nexusTurnMs*2*Math.PI;
+  const placed=nexusLayout(groups,previous,true,undefined,phase,geometry);
+  assert.equal(placed.length,groups.length);
+  assert.ok(Math.min(...placed.map(p=>p.depth))<=.65);
+  assert.ok(Math.max(...placed.map(p=>p.depth))>=.90);
+  assert.ok(placed.reduce((sum,p)=>sum+p.ports.length,0)>=80);
+  if(previous.length)assert.deepEqual(placed.map(p=>[p.code,p.x,p.y]),previous.map(p=>[p.code,p.x,p.y]));
+  for(const delta of [0,.5,1]){
+   const at=phase+delta*nexusPortHorizon/nexusTurnMs*2*Math.PI;
+   const projected=placed.map(p=>({...p,...nexusOrbitPoint(p,at,geometry)}));
+   for(const [i,p] of projected.entries()){
+    const boxes=nexusBoxes(p);
+    for(const [j,a] of boxes.entries()){
+     assert.ok(a.left>=geometry.left&&a.right<=geometry.right&&a.top>=8&&a.bottom<=692);
+     const x=Math.max(a.left,Math.min(500,a.right)),y=Math.max(a.top,Math.min(350,a.bottom));
+     assert.ok(Math.hypot(x-500,y-350)>=nexusClearance);
+     if(j>=3)for(const b of boxes.slice(0,j))assert.equal(nexusOverlap(a,b),0);
+     for(const q of projected.slice(0,i))for(const b of nexusBoxes(q))assert.equal(nexusOverlap(a,b),0);
+    }
+   }
+  }
+  previous=placed;
+ }
 });
