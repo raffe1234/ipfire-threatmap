@@ -57,6 +57,11 @@ test('the visual documentation covers every Skin and Feel, style comparisons and
   }
   assert.ok(guide.includes('screenshots/display-profiles-demo.webp'));
   assert.ok(guide.includes('screenshots/tactical-demo.webp'));
+  assert.ok(guide.includes('screenshots/threat-wall-live.webp'));
+  assert.match(guide, /Threat Wall \/ Minimal — real Live capture/);
+  const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
+  assert.ok(readme.includes('docs/screenshots/threat-wall-live.webp'));
+  assert.match(readme, /Threat Wall capture: Live, all firewalls/);
   assert.ok(fs.readFileSync(path.join(root, 'README.md'), 'utf8').includes('docs/screenshots/tactical-demo.webp'));
 });
 

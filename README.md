@@ -36,6 +36,12 @@ before installing.
 
 ## See it in action
 
+*New in [1.19.0](https://github.com/raffe1234/ipfire-threatmap/releases/tag/v1.19.0), refined in [1.19.1](https://github.com/raffe1234/ipfire-threatmap/releases/tag/v1.19.1) — Threat Wall / Minimal.* A black dotted atlas with moving fade trails, quiet live session counters, a top-five country ranking and a four-colour activity chart. Designed for a clean, full-screen TV wallboard.
+
+[![Threat Wall Minimal Situation Room showing a dotted world map, fading event trails, live session counters, country ranking and smooth activity curves.](docs/screenshots/threat-wall-live.webp)](docs/screenshots/threat-wall-live.webp)
+
+*Threat Wall capture: Live, all firewalls. Country associations are estimates, not actual network routes or threat rankings.*
+
 *Situation Room — Sentinel / Futuristic. Animated Demo recording (9-second loop), not a live feed.* [View the still image instead.](docs/screenshots/sentinel-demo.webp)
 
 [![Animated Sentinel Situation Room showing a satellite-style globe, simulated event paths, counters and activity charts.](docs/screenshots/sentinel-demo-preview.gif)](docs/screenshots/sentinel-demo.webp)
@@ -44,7 +50,7 @@ before installing.
 
 [![Threat Operations Tactical Situation Room showing the receiver coverage needle, dark maritime map with simulated event echoes, Watch Ring, rankings and observation telemetry.](docs/screenshots/tactical-demo.webp)](docs/screenshots/tactical-demo.webp)
 
-All captures show synthetic Demo activity, not real firewall data or country threat rankings.
+The other event captures on this page show synthetic Demo activity. No capture is a country threat ranking.
 
 ### Make it yours
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## Patch 019b-docs — Threat Wall / Minimal visual documentation (main only)
+
+- Showcase the maintainer’s real 1.19.1 Live capture in the README and User Guide, distinguishing it from synthetic Demo captures. Document moving fade trails, live session totals, selected-period rates and chart, and the country ranking. Update screenshot provenance, checksums and source-package inventory.
+- Documentation only; the published 1.19.1 image and tag are unchanged.
+
 ## Patch 019b-fix1 — Threat Wall refinements (1.19.1)
 
 - Move the fading rear of geographic trails along the curve and clear inbound light before arrival, instead of leaving a fixed illuminated origin.

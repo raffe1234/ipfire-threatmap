@@ -311,15 +311,21 @@ displayed colours, and native browser capability limits still apply.
   inner rings crossed by the symbolic local DNS half-loop. They are not distance measurements or
   additional detections; the DNS effect retains its local barrier and
   does not indicate a geographic endpoint.
-- **Threat Wall / Minimal:** black dotted world map, fading incoming paths,
-  quiet live session counters and top five countries without flags. Rates and
-  the chart use the selected activity period; bars sit below country names.
-  The four smooth
-  activity lines share a count scale for firewall, blocklist, IPS and DNS
-  observations over the selected period. Incomplete or missing buckets
-  are left blank; observed zeros remain at the baseline. Map controls and
-  explanations are available on hover, keyboard focus or touch. The
-  destination clock is the only clock, and Demo stays explicitly marked.
+- **Threat Wall / Minimal:** a black dotted world map with moving light trails.
+  Each trail fades from its moving rear towards its head; incoming light
+  fades before the estimated destination. The five large counters show
+  the current source session and update without pulses or counting animations.
+  Session totals reset when that session is reset or the container restarts.
+  The smaller rates and four smooth chart lines use the selected activity
+  period. Firewall, blocklist, IPS and DNS activity share a count scale;
+  incomplete or missing buckets remain blank and observed zeros remain at
+  the baseline. Top countries shows up to five groups from recent retained
+  firewall records, with country names, counts and relative bars underneath
+  each name. No flags or Top ports panel are displayed. Dot colours reflect
+  recent country activity, not severity; DNS effects are symbolic local hits.
+  Map controls and explanations are available on hover, keyboard focus or
+  touch. The destination clock is the only clock, and Demo stays explicitly
+  marked.
 
 <details>
 <summary>Threat Operations / Tactical — real Demo capture</summary>
@@ -327,6 +333,17 @@ displayed colours, and native browser capability limits still apply.
 [![Threat Operations Tactical with its coverage gauge, radar-style map, Watch Ring and recent events.](screenshots/tactical-demo.webp)](screenshots/tactical-demo.webp)
 
 Unskinned wallboard, synthetic Demo activity. [See the other Feels and Skins](#skin-gallery).
+
+</details>
+
+<details>
+<summary>Threat Wall / Minimal — real Live capture (1.19.1)</summary>
+
+[![Threat Wall Minimal showing live counters, dotted atlas with fading trails, country ranking and four smooth activity curves.](screenshots/threat-wall-live.webp)](screenshots/threat-wall-live.webp)
+
+Unskinned wallboard, Live (all firewalls). The large values are session totals;
+the rates and chart in this example cover the last hour. Country associations
+are estimates, not actual network routes or a threat ranking.
 
 </details>
 
@@ -460,8 +477,9 @@ Every Skin works with every Feel. The images below are real application
 captures of **synthetic Demo activity**; they do not represent real traffic,
 country threat rankings or live sky and weather conditions. All examples
 in the following three groups use the Extreme style and showcase the three
-original Feels. Tactical is shown separately above; its unskinned capture
-is also available in the [README gallery](../README.md#see-it-in-action).
+original Feels. Tactical and Threat Wall / Minimal are shown separately
+above without Skins; both are also available in the
+[README gallery](../README.md#see-it-in-action).
 Click a Skin image to open its full-size 1920 × 1080 capture.
 
 <details>

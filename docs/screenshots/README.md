@@ -3,8 +3,9 @@
 [Project overview](../../README.md) · [User guide and Skin gallery](../USER-GUIDE.md#skin-gallery) · [Licenses and credits](../LICENSES.md)
 
 These are screenshots and an animation of IPFire ThreatMap, not
-illustrative mockups. All event visualizations use synthetic Demo data and
-do not represent actual traffic or a country's real threat level. The
+illustrative mockups. Event visualizations use synthetic Demo data except
+for the explicitly labelled Threat Wall Live capture. Neither source
+represents a country's real threat level. The
 Display Profiles screenshot shows Demo preferences and the independent
 display-link source selector; no link address is visible.
 
@@ -39,6 +40,12 @@ text or UI were added or altered in the captures.
 The maintainer supplied `tactical-demo.webp` on 2026-12-22 for 019a-fix5.
 It is a real 2048 × 1152 Demo capture from 1.13.4, retained as supplied
 without re-encoding or modifying the UI.
+
+The maintainer supplied `threat-wall-live.webp` on 2026-12-31 for
+019b-docs. It is a real 2048 × 1152 Live (all firewalls) capture of
+Threat Wall / Minimal from 1.19.1, retained as supplied without re-encoding
+or modifying the UI. It shows aggregate counts, country-level associations
+and activity trends; no individual log records or addresses are visible.
 
 The exact bundled files are listed in [SHA256SUMS](SHA256SUMS); verify
 from this directory with `sha256sum -c SHA256SUMS`.

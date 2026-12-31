@@ -42,8 +42,8 @@ for creation details and exact file hashes.
 ## Documentation captures
 
 The README, User Guide and screenshot gallery show project-maintainer
-captures of the actual application using synthetic Demo data, or its
-display profile controls. They are documentation assets distributed with
+captures of the actual application using synthetic Demo data, explicitly
+labelled aggregate Live data, or its display profile controls. They are documentation assets distributed with
 the project; the underlying map, flags, satellite imagery and other artwork
 retain their original terms and attribution. See
 [the screenshot inventory](screenshots/README.md) for capture provenance,
