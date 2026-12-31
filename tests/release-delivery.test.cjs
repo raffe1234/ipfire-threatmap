@@ -167,7 +167,7 @@ test('source delivery preserves matching native libloc build records and base re
     assert.throws(() => preserveBuildRecords(evidence, target, 'amd64'), /ENOENT/);
 });
 
-const { releasePlan, exportRelease, checkMetadata, checkVersions, checkPackage, checkSource, retryRead,
+const { releasePlan, exportRelease, checkMetadata, checkVersions, checkPackage, checkSource, checkTag, retryRead, retryableStatus,
     localRef, withAuth, stage } = require('../tools/release-publish.cjs');
 
 test('stable export contains only exact approved source, index, release identity and checksums; rejects RC', async t => {
@@ -390,4 +390,61 @@ test('automated publication exports the explicitly selected new stable version w
         assert(item);
         return new Response(item.bytes || fs.readFileSync(path.join(f.dir, 'source-delivery.tar.gz')));
     });
+});
+
+test('GitHub metadata rate limiting retries the observed timeout then secondary 403 without adding credentials', async () => {
+    const revision = 'a'.repeat(40), release = { record: { git_tag: 'v1.20.4', revision } };
+    const waits = [];
+    let calls = 0;
+    await checkTag(release, async (_url, options) => {
+        assert(!options.headers.Authorization);
+        calls++;
+        if (calls === 1) throw new TypeError('simulated timeout', { cause: { code: 'ETIMEDOUT' } });
+        if (calls === 2) return Response.json({ message: 'You have exceeded a secondary rate limit.' }, { status: 403 });
+        return Response.json({ ref: 'refs/tags/v1.20.4', object: { type: 'commit', sha: revision } });
+    }, (label, action, _wait, visible) => retryRead(label, action, async ms => waits.push(ms), visible));
+    assert.equal(calls, 3);
+    assert.deepEqual(waits, [2000, 60000]);
+});
+
+test('GitHub rate-limit backoff honors primary reset and Retry-After, and refuses premature retries', async () => {
+    const now = 1000000;
+    const cases = [
+        { status: 403, headers: { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1100' }, waits: [101000], success: true },
+        { status: 403, headers: { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1100', 'retry-after': '200' }, waits: [200000], success: true },
+        { status: 429, headers: { 'retry-after': '90' }, waits: [90000], success: true },
+        { status: 403, headers: { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '4600' }, waits: [], success: false },
+        { status: 403, headers: { 'x-ratelimit-remaining': '0' }, waits: [], success: false },
+    ];
+    for (const scenario of cases) {
+        const waits = [];let calls = 0;
+        const run = retryRead('test metadata', async () => {
+            if (++calls === 1) await retryableStatus(new Response(null, scenario), false, true, now);
+            return 'verified';
+        }, async ms => waits.push(ms));
+        if (scenario.success) assert.equal(await run, 'verified');
+        else await assert.rejects(run, /rate limit/);
+        assert.equal(calls, scenario.success ? 2 : 1);
+        assert.deepEqual(waits, scenario.waits);
+    }
+});
+
+test('GitHub rate limiting is bounded and generic forbidden metadata fails immediately', async () => {
+    const waits = [];let attempts = 0;
+    await assert.rejects(retryRead('test metadata', async () => {
+        attempts++;
+        await retryableStatus(new Response(null, { status: 429 }), false, true);
+    }, async ms => waits.push(ms)), /rate limit/);
+    assert.equal(attempts, 4);
+    assert.deepEqual(waits, [60000, 120000, 240000]);
+    for (const response of [
+        Response.json({ message: 'Resource not accessible by integration' }, { status: 403 }),
+        new Response(null, { status: 403 }),
+    ]) {
+        let calls = 0;
+        await assert.rejects(checkTag({ record: { git_tag: 'v1.20.4', revision: 'a'.repeat(40) } }, async () => {
+            calls++;return response;
+        }, (label, action, _wait, visible) => retryRead(label, action, async () => assert.fail('generic 403 must not retry'), visible)), /metadata request failed: 403/);
+        assert.equal(calls, 1);
+    }
 });

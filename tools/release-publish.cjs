@@ -127,33 +127,94 @@ function apiHeaders(token = '') {
 // or a failed integrity assertion. Log only known labels/status/error codes,
 // never the signed asset URL, response body, token or fetch error message.
 class TemporaryReadError extends Error {
-    constructor(status) {
-        super('Temporary HTTP ' + status);
+    constructor(status, rateLimit = false, minimumDelay = 0) {
+        super('Temporary HTTP ' + status + (rateLimit ? ' (rate limit)' : ''));
         this.name = 'TemporaryReadError';
         this.status = status;
+        this.rateLimit = rateLimit;
+        this.minimumDelay = minimumDelay;
     }
 }
-async function retryableStatus(response, retryMissing = false) {
+// Only examine a bounded error prefix, and never print it. A generic 403
+// (permissions, policy, etc.) is not evidence of a rate limit.
+async function githubRateMessage(response) {
+    if (!response.body) return false;
+    const reader = response.body.getReader(), chunks = [];
+    let size = 0;
+    try {
+        while (size < 8192) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            const chunk = value.subarray(0, 8192 - size);
+            chunks.push(Buffer.from(chunk));
+            size += chunk.length;
+        }
+        const body = Buffer.concat(chunks).toString('utf8');
+        try {
+            const message = JSON.parse(body)?.message;
+            return typeof message === 'string' && /(?:rate limit (?:exceeded|reached)|secondary rate limit|abuse detection)/i.test(message);
+        } catch { return false; }
+    } catch { return false; }
+    finally { try { await reader.cancel(); } catch {} reader.releaseLock(); }
+}
+function retryAfterMs(value, now) {
+    if (!value) return null;
+    if (/^\d+$/.test(value)) return Number(value) * 1000;
+    const date = Date.parse(value);
+    return Number.isFinite(date) ? Math.max(0, date - now) : null;
+}
+async function retryableStatus(response, retryMissing = false, githubMetadata = false, now = Date.now()) {
+    if (githubMetadata && [403, 429].includes(response.status)) {
+        const exhausted = response.headers.get('x-ratelimit-remaining') === '0';
+        const after = retryAfterMs(response.headers.get('retry-after'), now);
+        const reset = response.headers.get('x-ratelimit-reset');
+        const limited = exhausted || after !== null || response.status === 429 || await githubRateMessage(response);
+        if (limited) {
+            // Do not retry a known exhausted primary quota before its reset.
+            // If the server supplies no valid reset, fail closed instead.
+            const resetDelay = exhausted
+                ? (reset && /^\d+$/.test(reset) ? Math.max(0, Number(reset) * 1000 - now) + 1000 : Infinity)
+                : 0;
+            const minimum = Math.max(resetDelay, after ?? 0);
+            try { await response.body?.cancel(); } catch {}
+            throw new TemporaryReadError(response.status, true, minimum);
+        }
+    }
     if ([408, 429, 500, 502, 503, 504].includes(response.status) || (retryMissing && response.status === 404)) {
         try { await response.body?.cancel(); } catch {}
         throw new TemporaryReadError(response.status);
     }
 }
 function readFailureKind(error) {
-    if (error instanceof TemporaryReadError) return 'HTTP ' + error.status;
+    if (error instanceof TemporaryReadError) return 'HTTP ' + error.status + (error.rateLimit ? ' (rate limit)' : '');
     const name = ['TypeError', 'TimeoutError', 'AbortError'].includes(error?.name) ? error.name : 'Error';
     const code = error?.cause?.code || error?.code;
     return name + (typeof code === 'string' && /^(?:UND_ERR_[A-Z_]+|ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|EPIPE)$/.test(code) ? ' (' + code + ')' : '');
 }
 // Newly published source metadata can remain temporarily invisible to
 // anonymous readers. Allow up to 170 seconds of backoff on HTTP 404 only.
-// Ordinary read failures keep the short four-attempt budget.
+// Ordinary read failures keep the short four-attempt budget. Confirmed
+// GitHub rate limits have a separate, bounded backoff that honors the server.
 const visibilityDelays = [5000, 10000, 20000, 30000, 45000, 60000];
+const rateDelays = [60000, 120000, 240000], rateBudget = 420000;
 async function retryRead(label, read, wait = ms => new Promise(resolve => setTimeout(resolve, ms)), retryVisibility = false) {
+    let rateRetries = 0, rateWaited = 0;
     for (let attempt = 1; ; attempt++) {
         try { return await read(); }
         catch (error) {
             if (!(error instanceof TemporaryReadError) && !['TypeError', 'TimeoutError', 'AbortError'].includes(error?.name)) throw error;
+            if (error instanceof TemporaryReadError && error.rateLimit) {
+                const delay = Math.max(rateDelays[rateRetries] ?? Infinity, error.minimumDelay);
+                if (rateRetries >= rateDelays.length || delay > rateBudget - rateWaited) {
+                    console.error(label + ': rate-limit retry budget exhausted (HTTP ' + error.status + '); stopping without another request');
+                    throw error;
+                }
+                rateRetries++;
+                rateWaited += delay;
+                console.error(label + ': HTTP ' + error.status + ' rate limit; waiting ' + Math.ceil(delay / 1000) + ' seconds (retry ' + rateRetries + '/' + rateDelays.length + ')');
+                await wait(delay);
+                continue;
+            }
             const delayedVisibility = retryVisibility && error instanceof TemporaryReadError && error.status === 404;
             const delays = delayedVisibility ? visibilityDelays : [2000, 4000, 8000];
             if (attempt > delays.length) {
@@ -171,7 +232,7 @@ async function api(url, token, request = fetch, retry = retryRead, retryMissing 
         const headers = apiHeaders(token);
         if (retryMissing) headers['Cache-Control'] = 'no-cache';
         const r = await request(url, { headers, redirect: 'error', signal: AbortSignal.timeout(60000) });
-        await retryableStatus(r, retryMissing);
+        await retryableStatus(r, retryMissing, true);
         assert.equal(r.status, 200, 'GitHub metadata request failed: ' + r.status);
         assert(!r.headers.get('link')?.includes('rel="next"'), 'Unexpected additional metadata pages');
         return r.json();

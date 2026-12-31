@@ -1,5 +1,10 @@
 # Changelog
 
+## Patch 019c-fix3.1 — Release metadata retry (1.20.4)
+
+- Preserve Living Orbit unchanged. The 1.20.3 attempt published its source release but stopped during anonymous source metadata verification (HTTP 403); no binary publication was attempted after that failure.
+- Distinguish evidenced GitHub API rate limits from ordinary forbidden responses. Respect Retry-After and primary quota reset headers, apply bounded exponential read backoff, and stop if the required wait exceeds the budget. Keep anonymous source verification, exact asset checks and the no-overwrite release guard intact.
+
 ## Patch 019c-fix3 — Living Orbit (1.20.3)
 
 - Add a steady three-minute elliptical orbit with upright country clusters, more pronounced activity-based flag sizes and compact placement. Country footprints are checked across a complete turn; satellites are fitted in rolling, collision-checked windows with stable slots when possible. Dense displays may compact nodes or omit individual port bubbles to preserve space.

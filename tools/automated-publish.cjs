@@ -131,7 +131,7 @@ async function checkDestination(token, request = fetch, retry = retryRead) {
     assert(token && !/\s/.test(token), 'GitHub Actions token required');
     await retry('Final package metadata', async () => {
         const metadata = await request('https://api.github.com/user/packages/container/ipfire-threatmap', options(token));
-        await retryableStatus(metadata);
+        await retryableStatus(metadata, false, true);
         assert.equal(metadata.status, 200, 'Cannot inspect final package');
         checkPublicPackage(await metadata.json());
     });
@@ -144,7 +144,7 @@ async function requireUnused(release, token, request = fetch, retry = retryRead)
     for (let page = 1; ; page++) {
         const more = await retry('Existing release metadata', async () => {
             const result = await request('https://api.github.com/repos/' + project + '/releases?per_page=100&page=' + page, options(token));
-            await retryableStatus(result);
+            await retryableStatus(result, false, true);
             assert.equal(result.status, 200, 'Cannot inspect existing releases');
             const releases = await result.json();
             assert(Array.isArray(releases) && releases.length <= 100);
