@@ -1,5 +1,9 @@
 # Changelog
 
+## Patch 019c-fix4 — Nexus layout refinement (1.20.6)
+
+- Narrow the Nexus counter column to approximately 11% on wide displays, retain the right-hand recent panels, and give the orbit and chart the released space. Adapt the SVG viewport and ellipse to available width, retaining round flags, upright text and collision-checked placement when resized or fullscreen. Keep other Feels and data handling unchanged.
+
 ## Patch 019c-fix3.2 — Isolated public source verification (1.20.5)
 
 - Avoid anonymous GitHub REST API quota failures in the automated release: resolve the exact public tag using isolated unauthenticated Git and read release metadata with the existing Actions token. Verify every source attachment anonymously by exact size and SHA-256, with no credential forwarding or change to the no-overwrite guard.

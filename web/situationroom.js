@@ -286,7 +286,7 @@
       ...p.satellites.map(s=>nexusPortBox(p,s))];
   }
   // A small fixed spatial grid bounds collision probes even in dense views.
-  function nexusSpace(){
+  function nexusSpace(geometry=nexusDefaultGeometry){
     const cells=new Map(),cell=48;
     function keys(b){
       const ids=[];
@@ -295,7 +295,7 @@
       return ids;
     }
     function fits(b){
-      if(b.left<8||b.right>992||b.top<8||b.bottom>692)return false;
+      if(b.left<geometry.left||b.right>geometry.right||b.top<8||b.bottom>692)return false;
       const x=Math.max(b.left,Math.min(500,b.right)),y=Math.max(b.top,Math.min(350,b.bottom));
       if(Math.hypot(x-500,y-350)<128)return false;
       for(const id of keys(b))for(const other of cells.get(id)||[])if(nexusOverlap(b,other)>0)return false;
@@ -324,38 +324,49 @@
   }
   // Every anchor follows the same phase on an ellipse. Its local boxes keep
   // their screen orientation. Test the complete sweep, not just frame zero.
-  const nexusRX=402,nexusRY=274,nexusClearance=112,nexusTurnMs=180000;
-  function nexusOrbitPoint(p,phase){
-    const c=Math.cos(phase),s=Math.sin(phase),x=(p.x-500)/nexusRX,y=(p.y-350)/nexusRY;
-    return {x:500+nexusRX*(x*c-y*s),y:350+nexusRY*(x*s+y*c)};
+  const nexusClearance=112,nexusTurnMs=180000;
+  // Expand in SVG units, rather than stretching circles or glyphs. Quantize
+  // widths to avoid rebuilding the packing for every pixel of a resize.
+  function nexusViewWidth(width,height){
+    return width>0&&height>0?Math.max(1000,Math.min(1500,Math.floor(width/height*700/25)*25)):1000;
+  }
+  function nexusGeometry(width=1000){
+    const extra=(width-1000)/2;
+    return {width,left:8-extra,right:992+extra,rx:402+extra,ry:274};
+  }
+  const nexusDefaultGeometry=nexusGeometry();
+  function nexusResizeGeometry(svg){return nexusGeometry(nexusViewWidth(svg.clientWidth,svg.clientHeight));}
+  function nexusOrbitPoint(p,phase,geometry=nexusDefaultGeometry){
+    const c=Math.cos(phase),s=Math.sin(phase),x=(p.x-500)/geometry.rx,y=(p.y-350)/geometry.ry;
+    return {x:500+geometry.rx*(x*c-y*s),y:350+geometry.ry*(x*s+y*c)};
   }
   function nexusSweepBox(b,p){
     return {p,left:b.left-p.x,right:b.right-p.x,top:b.top-p.y,bottom:b.bottom-p.y};
   }
-  function nexusEllipseHits(d2,l,r,t,b){
+  function nexusEllipseHits(d2,l,r,t,b,geometry){
     const nearest=(a,z)=>a>0?a:z<0?z:0;
-    const min=(nearest(l,r)/nexusRX)**2+(nearest(t,b)/nexusRY)**2;
-    const max=(Math.max(Math.abs(l),Math.abs(r))/nexusRX)**2+(Math.max(Math.abs(t),Math.abs(b))/nexusRY)**2;
+    const min=(nearest(l,r)/geometry.rx)**2+(nearest(t,b)/geometry.ry)**2;
+    const max=(Math.max(Math.abs(l),Math.abs(r))/geometry.rx)**2+(Math.max(Math.abs(t),Math.abs(b))/geometry.ry)**2;
     return d2>=min&&d2<=max;
   }
-  function nexusOrbitSpace(){
+  function nexusOrbitSpace(geometry){
     const occupied=[];
     function fits(b,p){
-      const a=nexusSweepBox(b,p),x=(p.x-500)/nexusRX,y=(p.y-350)/nexusRY,d=Math.hypot(x,y);
-      if(500-nexusRX*d+a.left<8||500+nexusRX*d+a.right>992||
-         350-nexusRY*d+a.top<8||350+nexusRY*d+a.bottom>692)return false;
+      const a=nexusSweepBox(b,p),x=(p.x-500)/geometry.rx,y=(p.y-350)/geometry.ry,d=Math.hypot(x,y);
+      if(500-geometry.rx*d+a.left<geometry.left||500+geometry.rx*d+a.right>geometry.right||
+         350-geometry.ry*d+a.top<8||350+geometry.ry*d+a.bottom>692)return false;
       // The central circle is contained in this normalized ellipse; keeping
       // the box outside it guarantees clearance at all angles.
-      const offset=Math.hypot(Math.max(Math.abs(a.left),Math.abs(a.right))/nexusRX,
-        Math.max(Math.abs(a.top),Math.abs(a.bottom))/nexusRY);
-      if(d-offset<nexusClearance/nexusRY)return false;
+      const offset=Math.hypot(Math.max(Math.abs(a.left),Math.abs(a.right))/geometry.rx,
+        Math.max(Math.abs(a.top),Math.abs(a.bottom))/geometry.ry);
+      if(d-offset<nexusClearance/geometry.ry)return false;
       for(const q of occupied){
         if(p.code===q.p.code){
           if(a.left<q.right&&a.right>q.left&&a.top<q.bottom&&a.bottom>q.top)return false;
           continue;
         }
-        const dx=(p.x-q.p.x)/nexusRX,dy=(p.y-q.p.y)/nexusRY;
-        if(nexusEllipseHits(dx*dx+dy*dy,q.left-a.right,q.right-a.left,q.top-a.bottom,q.bottom-a.top))return false;
+        const dx=(p.x-q.p.x)/geometry.rx,dy=(p.y-q.p.y)/geometry.ry;
+        if(nexusEllipseHits(dx*dx+dy*dy,q.left-a.right,q.right-a.left,q.top-a.bottom,q.bottom-a.top,geometry))return false;
       }
       return true;
     }
@@ -365,17 +376,17 @@
   // Ports may select new slots as the orbit turns. Reserve their complete
   // next short sweep, with a conservative sub-pixel curvature margin.
   const nexusPortWindowMs=1200,nexusPortHorizon=1600;
-  function nexusWindowSpace(phase){
+  function nexusWindowSpace(phase,geometry){
     const occupied=[],end=phase+nexusPortHorizon/nexusTurnMs*2*Math.PI;
     function project(b,p){
-      const a=nexusOrbitPoint(p,phase),z=nexusOrbitPoint(p,end),local=nexusSweepBox(b,p);
+      const a=nexusOrbitPoint(p,phase,geometry),z=nexusOrbitPoint(p,end,geometry),local=nexusSweepBox(b,p);
       return {...local,x:a.x,y:a.y,dx:z.x-a.x,dy:z.y-a.y};
     }
     function fits(b,p){
-      const a=project(b,p),pad=.35;
+      const a=project(b,p),pad=Math.max(.35,geometry.rx*1.04*((end-phase)**2)/8+.15);
       const l=a.x+Math.min(0,a.dx)+a.left-pad,r=a.x+Math.max(0,a.dx)+a.right+pad,
         t=a.y+Math.min(0,a.dy)+a.top-pad,z=a.y+Math.max(0,a.dy)+a.bottom+pad;
-      if(l<8||r>992||t<8||z>692||Math.hypot(Math.max(l,Math.min(500,r))-500,Math.max(t,Math.min(350,z))-350)<nexusClearance)return false;
+      if(l<geometry.left||r>geometry.right||t<8||z>692||Math.hypot(Math.max(l,Math.min(500,r))-500,Math.max(t,Math.min(350,z))-350)<nexusClearance)return false;
       for(const q of occupied){
         let lo=0,hi=1;
         for(const [origin,delta,min,max] of [[a.x-q.x,a.dx-q.dx,q.left-a.right-2*pad,q.right-a.left+2*pad],
@@ -391,22 +402,22 @@
   }
   const nexusAngleDistance=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
   const nexusPortRadius=(count,max)=>max<=1?14:13+2*Math.round(2*Math.sqrt(count/max));
-  function nexusLayout(groups,previous=[],rotating=false,scaleOverride,phase=0){
+  function nexusLayout(groups,previous=[],rotating=false,scaleOverride,phase=0,geometry=nexusDefaultGeometry){
     const bounded=groups.slice(0,nexusLimit),n=bounded.length;
     if(!n)return [];
     const max=Math.max(...bounded.map(g=>g.count),1),base=n>24?15:n>16?17:n>9?19:25,scale=scaleOverride??(previous.size===n&&previous.rotating===rotating?previous.scale:undefined)??(rotating?(n>24?.72:n>16?.82:n>9?.90:1):1);
     const items=bounded.map(g=>({...g,r:Math.round((base+2*Math.round((n>24?14:n>16?18:n>9?22:24)*Math.sqrt(g.count/max)/2))*scale),
       portMax:Math.max(1,...g.ports.map(([,count])=>count))}));
     const byCode=new Map(items.map(g=>[g.code,g]));
-    const shape=JSON.stringify([rotating,rotating?phase:0,items.map(g=>[g.code,g.label,g.r,scale,g.ports.map(([port,count])=>[port,nexusPortRadius(count,g.portMax)])])]);
+    const shape=JSON.stringify([geometry.width,rotating,rotating?phase:0,items.map(g=>[g.code,g.label,g.r,scale,g.ports.map(([port,count])=>[port,nexusPortRadius(count,g.portMax)])])]);
     // Reuse the entire packing when only displayed counts have changed.
     // The non-enumerable signature belongs to this snapshot, not global state.
-    function packed(positions){Object.defineProperties(positions,{shape:{value:shape},scale:{value:scale},size:{value:n},rotating:{value:rotating}});return positions;}
+    function packed(positions){Object.defineProperties(positions,{shape:{value:shape},scale:{value:scale},size:{value:n},rotating:{value:rotating},width:{value:geometry.width}});return positions;}
     if(previous.shape===shape)return packed(previous.map(p=>{
       const g=byCode.get(p.code),counts=new Map(g.ports);
       return {...p,count:g.count,ports:p.ports.map(([port])=>[port,counts.get(port)])};
     }));
-    const old=new Map(previous.map(p=>[p.code,p])),space=nexusSpace(),sweep=rotating?nexusOrbitSpace():null,placed=[];
+    const old=new Map(previous.map(p=>[p.code,p])),space=nexusSpace(geometry),sweep=rotating?nexusOrbitSpace(geometry):null,placed=[];
     const fits=(b,p)=>sweep?sweep.fits(b,p):space.fits(b);
     const add=(b,p,owner)=>sweep?sweep.add(b,p):space.add(b,owner);
     // The outer orbit handles the first sixteen countries. Further countries
@@ -417,11 +428,12 @@
       const prior=old.get(g.code);
       const want=i<outer?-Math.PI/2+i*2*Math.PI/outer:-Math.PI/2+(i-outer+.5)*2*Math.PI/inner;
       const depth=i<outer?.76+.065*Math.sin(i*2.4)+.055*Math.sqrt(g.count/max):.56+.04*Math.sin(i*2.4);
-      const make=(angle,depth)=>({code:g.code,label:g.label,count:g.count,r,scale,angle,depth,x:500+Math.cos(angle)*nexusRX*depth,y:350+Math.sin(angle)*nexusRY*depth,ports:[],satellites:[]});
+      const make=(angle,depth)=>({code:g.code,label:g.label,count:g.count,r,scale,angle,depth,x:500+Math.cos(angle)*geometry.rx*depth,y:350+Math.sin(angle)*geometry.ry*depth,ports:[],satellites:[]});
       let p=null;
       // Preserve previously clear locations, regardless of count/order changes.
       if(prior){
-        const candidate={...make(prior.angle,prior.depth),x:prior.x,y:prior.y};
+        const candidate=make(prior.angle,prior.depth);
+        if(previous.width===geometry.width){candidate.x=prior.x;candidate.y=prior.y;}
         if(nexusBoxes(candidate).every(b=>fits(b,candidate)))p=candidate;
       }
       if(!p){
@@ -448,8 +460,8 @@
       // any excluded country records, including groups above the safety limit.
       if(p){placed.push(p);nexusBoxes(p).forEach((b,j)=>add(b,p,j===0?p.code:undefined));}
     }
-    if(rotating&&placed.length<n&&scale>.72)return nexusLayout(groups,previous,true,Math.max(.72,Math.round((scale-.09)*100)/100),phase);
-    const portSpace=rotating?nexusWindowSpace(phase):null;
+    if(rotating&&placed.length<n&&scale>.72)return nexusLayout(groups,previous,true,Math.max(.72,Math.round((scale-.09)*100)/100),phase,geometry);
+    const portSpace=rotating?nexusWindowSpace(phase,geometry):null;
     if(portSpace)for(const p of placed)for(const b of nexusBoxes(p))portSpace.add(b,p);
     // Round-robin allocation gives each country a chance at its highest-ranked
     // observed port before spending space on another country's lower ranks.
@@ -461,7 +473,7 @@
         const same=prior?.ports.findIndex(([port])=>port===entry[0]);
         if(same>=0&&prior.satellites[same])candidates.push({...prior.satellites[same],r:radius});
         if(prior?.satellites[i]&&same!==i)candidates.push({...prior.satellites[i],r:radius});
-        const point=rotating?nexusOrbitPoint(p,phase):p,outward=Math.atan2(point.y-350,point.x-500);
+        const point=rotating?nexusOrbitPoint(p,phase,geometry):p,outward=Math.atan2(point.y-350,point.x-500);
         // Try the close ring before the wider ring. Skip the downward label
         // sector so port spokes do not run through the name and count.
         for(const distance of [p.r+radius+13*scale,p.r+radius+39*scale,p.r+radius+61*scale]){
@@ -707,7 +719,7 @@
     function stop(){if(active){active=false;observer.disconnect();boxes.clear();}}
     observer.observe(popup);observer.observe(target);return stop;
   }
-  if(typeof module!=='undefined'&&module.exports){module.exports={nexusGroups,nexusLayout,nexusPeers,nexusBoxes,nexusOverlap,nexusTrailProfile,nexusOrbitPoint,nexusTurnMs,nexusClearance,nexusPortWindowMs,nexusPortHorizon,nexusCurve,nexusSegment,nexusLightSegments,nexusHeartbeat,nexusSignalMs,useMinimalSessionCounter,minimalActivityPaths,densityTracker,recentRows,totals,protectionMix,newProtectionRecord,observationClock,observationAge,portNodes,countryNodes,briefingFacts,briefingRotation,destinationClock,countryFlag,activitySeries,receiverCoverage,watchRing,watchOpacity,gaugeBand,tacticalStatusLights,watchCountdown,watchSector,mergedRows,metricTrend,displayMetricTrend,restartPulse,clearPulse,observeBriefingFlight,briefingFlightGeometry,reconcileChildren,setText,setAttr,setCountryLabel,svgSpec,syncSvg};return;}
+  if(typeof module!=='undefined'&&module.exports){module.exports={nexusViewWidth,nexusGeometry,nexusGroups,nexusLayout,nexusPeers,nexusBoxes,nexusOverlap,nexusTrailProfile,nexusOrbitPoint,nexusTurnMs,nexusClearance,nexusPortWindowMs,nexusPortHorizon,nexusCurve,nexusSegment,nexusLightSegments,nexusHeartbeat,nexusSignalMs,useMinimalSessionCounter,minimalActivityPaths,densityTracker,recentRows,totals,protectionMix,newProtectionRecord,observationClock,observationAge,portNodes,countryNodes,briefingFacts,briefingRotation,destinationClock,countryFlag,activitySeries,receiverCoverage,watchRing,watchOpacity,gaugeBand,tacticalStatusLights,watchCountdown,watchSector,mergedRows,metricTrend,displayMetricTrend,restartPulse,clearPulse,observeBriefingFlight,briefingFlightGeometry,reconcileChildren,setText,setAttr,setCountryLabel,svgSpec,syncSvg};return;}
   const el=id=>document.getElementById(id),source=document.documentElement.dataset.source;
   const observation=observationClock(),rotation=briefingRotation();let lastBriefing=-Infinity,headsupTimer=null,stopHeadsupFlight=null;
   const tracker=densityTracker();
@@ -1222,7 +1234,7 @@
         if((sentinel||tactical)&&(i===1||i===2||i===3))td.setAttribute('aria-label',value);
         tr.append(td);});return tr;},()=>{});
   }
-  let nexusPositions=[],nexusSignals=[],nexusDrawables=[],nexusFrame=0,nexusPhase=0,nexusElapsed=0,nexusLastTick=null,nexusPainted=0,nexusDNS=null,nexusBucket=-1,nexusRotationMode=null;
+  let nexusPositions=[],nexusSignals=[],nexusDrawables=[],nexusFrame=0,nexusPhase=0,nexusElapsed=0,nexusLastTick=null,nexusPainted=0,nexusDNS=null,nexusBucket=-1,nexusRotationMode=null,nexusGeometryState=nexusDefaultGeometry;
   const heartbeatProfile=[[.10,1.3],[.30,2.1],[.10,1.3]];
   const nexusColors={matched:'var(--security-firewall)',blocklists:'var(--security-blocklists)',ips:'var(--security-ips)',dns:'var(--security-dns)'};
   function nexusMotionAllowed(){return canPulse()&&!document.documentElement.classList.contains('snapshot-stale')&&!(source==='demo'&&latest?.demo?.paused);}
@@ -1240,7 +1252,7 @@
     nexusSignals=nexusSignals.filter(s=>now-s.time<nexusSignalMs);
     const active=new Map(nexusSignals.filter(s=>s.code).map(s=>[s.code,s]));
     for(const d of nexusDrawables){
-      const p={...d.p,...nexusOrbitPoint(d.p,nexusPhase)},curve=nexusCurve(p);
+      const p={...d.p,...nexusOrbitPoint(d.p,nexusPhase,nexusGeometryState)},curve=nexusCurve(p);
       const round=x=>Math.round(x*10)/10;
       setAttr(d.contact,'transform',`translate(${round(p.x)} ${round(p.y)})`);
       setAttr(d.link,'d',nexusPath(curve));
@@ -1283,10 +1295,15 @@
   function renderNexus(d,delta,reset){
     const svg=el('nexus-orbit'),data=nexusGroups(d),rotating=el('map-animate').checked;
     if(reset||nexusRotationMode!==rotating){nexusRotationMode=rotating;nexusPositions=[];nexusSignals=[];nexusPhase=0;nexusElapsed=0;nexusLastTick=null;}
+    const geometry=nexusResizeGeometry(svg);
+    if(geometry.width!==nexusGeometryState.width){
+      nexusGeometryState=geometry;
+      setAttr(svg,'viewBox',`${(1000-geometry.width)/2} 0 ${geometry.width} 700`);
+    }
     nexusBucket=rotating?Math.floor(nexusElapsed/nexusPortWindowMs):0;
-    const phase=(nexusBucket*nexusPortWindowMs%nexusTurnMs)/nexusTurnMs*2*Math.PI,key=JSON.stringify([data,rotating,nexusBucket]);
+    const phase=(nexusBucket*nexusPortWindowMs%nexusTurnMs)/nexusTurnMs*2*Math.PI,key=JSON.stringify([data,rotating,nexusBucket,geometry.width]);
     const changed=reset||rendered.get('nexus-groups')!==key;
-    if(changed){nexusPositions=nexusLayout(data.nodes,nexusPositions,rotating,undefined,phase);rendered.set('nexus-groups',key);}
+    if(changed){nexusPositions=nexusLayout(data.nodes,nexusPositions,rotating,undefined,phase,geometry);rendered.set('nexus-groups',key);}
     const now=performance.now();
     nexusSignals=nexusSignals.filter(s=>now-s.time<nexusSignalMs);
     if(!reset&&nexusMotionAllowed()){
@@ -1305,7 +1322,7 @@
     core.append(node('circle',{cx:500,cy:350,r:64,class:'nexus-core-face'}),node('path',{d:'M500 307L520 315V331Q520 344 500 353Q480 344 480 331V315Z',class:'nexus-shield'}),node('text',{x:500,y:374,class:'nexus-core-name'},wallboardLabel),node('text',{x:500,y:393,class:'nexus-core-label'},'FIREWALL'));
     for(const p of nexusPositions){
       const group=node('g',{'data-nexus-link':p.code});group.key='link-'+p.code;
-      group.append(node('path',{class:'nexus-link',d:nexusPath(nexusCurve({...p,...nexusOrbitPoint(p,nexusPhase)}))}));
+      group.append(node('path',{class:'nexus-link',d:nexusPath(nexusCurve({...p,...nexusOrbitPoint(p,nexusPhase,nexusGeometryState)}))}));
       const idle=node('g',{class:'nexus-heartbeat',visibility:'hidden'}),trail=node('g',{class:'nexus-event-light',visibility:'hidden'});
       for(const [opacity,width] of heartbeatProfile)idle.append(node('path',{'stroke-opacity':opacity,'stroke-width':width}));
       for(const [opacity,width] of nexusTrailProfile)trail.append(node('path',{'stroke-opacity':opacity,'stroke-width':width*1.6}));
@@ -1459,6 +1476,20 @@
   el('map-animate').addEventListener('change',()=>{if(nexus){stopNexusMotion();if(latest)renderNexus(latest,{fresh:[],freshIPS:[],freshBlocklists:[]},true);}if(sentinel)document.querySelectorAll('.sentinel-port-pulse').forEach(n=>n.remove());mode(performance.now());if(tactical)watchMotion(performance.now());});
   document.addEventListener('fullscreenchange',()=>{hideHeadsup();if(tactical)watchMotion(performance.now());});
   window.addEventListener('resize',hideHeadsup);
+  if(nexus){
+    const svg=el('nexus-orbit');
+    const resize=()=>{
+      if(!stopped&&!document.hidden&&latest&&nexusResizeGeometry(svg).width!==nexusGeometryState.width)
+        renderNexus(latest,{fresh:[],freshIPS:[],freshBlocklists:[]},false);
+    };
+    if(typeof ResizeObserver==='function'){
+      const observer=new ResizeObserver(resize);observer.observe(svg);
+      window.addEventListener('pagehide',()=>observer.disconnect());
+    }else{
+      window.addEventListener('resize',resize);
+      document.addEventListener('fullscreenchange',resize);
+    }
+  }
   for(const id of ['map-zoom-in','map-zoom-out','map-reset','map-animate'])el(id).addEventListener('click',hideHeadsup);
   start();
 })();

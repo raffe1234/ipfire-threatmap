@@ -446,3 +446,46 @@ test('Nexus lights are bounded curve segments, heartbeat stays on link and event
  for(let t=0;t<20000;t+=100)assert.ok(nexusHeartbeat('PL',t)>=.1&&nexusHeartbeat('PL',t)<=.9);
  assert.equal(nexusSignalMs,2100);
 });
+
+test('Nexus viewport expands without distorting nodes and reflows on resize or fullscreen',()=>{
+ const {nexusViewWidth,nexusGeometry,nexusLayout,nexusBoxes,nexusOverlap,nexusOrbitPoint,nexusTurnMs,nexusPortHorizon,nexusClearance}=require('../web/situationroom.js');
+ assert.equal(nexusViewWidth(0,0),1000);
+ assert.equal(nexusViewWidth(900,700),1000);
+ assert.equal(nexusViewWidth(1239,700),1225);
+ assert.equal(nexusViewWidth(1920,850),1500);
+ const names=['Poland','United States','Canada','Germany','United Kingdom','France','Netherlands','Singapore','Belgium','Bulgaria','Russia','Hong Kong','Pakistan','Vanuatu','India'];
+ const counts=[76,37,15,11,7,9,6,4,6,3,2,1,1,1,1];
+ const groups=names.map((label,i)=>({code:String(i),label,count:counts[i],ports:Array.from({length:Math.min(counts[i],10)},(_,j)=>[String(j+65520),1])}));
+ const defaultLayout=nexusLayout(groups,[],true);
+ let previous=defaultLayout;
+ for(const width of [1225,1500,1000]){
+  const geo=nexusGeometry(width);
+  for(let step=0;step<24;step++){
+   const phase=step*Math.PI/12,placed=nexusLayout(groups,previous,true,undefined,phase,geo);
+   assert.equal(placed.length,groups.length);
+   assert.deepEqual(placed.map(p=>p.r),defaultLayout.map(p=>p.r));
+   assert.ok(placed.reduce((sum,p)=>sum+p.ports.length,0)>48);
+   for(const delta of [0,.5,1]){
+    const at=phase+delta*nexusPortHorizon/nexusTurnMs*2*Math.PI;
+    const projected=placed.map(p=>({...p,...nexusOrbitPoint(p,at,geo)}));
+    for(const [i,p] of projected.entries()){
+     const boxes=nexusBoxes(p);
+     for(const [j,a] of boxes.entries()){
+      assert.ok(a.left>=geo.left&&a.right<=geo.right&&a.top>=8&&a.bottom<=692);
+      const x=Math.max(a.left,Math.min(500,a.right)),y=Math.max(a.top,Math.min(350,a.bottom));
+      assert.ok(Math.hypot(x-500,y-350)>=nexusClearance);
+      if(j>=3)for(const b of boxes.slice(0,j))assert.equal(nexusOverlap(a,b),0);
+      for(const q of projected.slice(0,i))for(const b of nexusBoxes(q))assert.equal(nexusOverlap(a,b),0);
+     }
+    }
+   }
+   previous=placed;
+  }
+ }
+ const wide=nexusLayout(groups,defaultLayout,true,undefined,0,nexusGeometry(1500));
+ assert.ok(Math.max(...wide.map(p=>p.x))-Math.min(...wide.map(p=>p.x))>
+  Math.max(...defaultLayout.map(p=>p.x))-Math.min(...defaultLayout.map(p=>p.x)));
+ const staticWide=nexusLayout(groups,[],false,undefined,0,nexusGeometry(1500));
+ assert.equal(staticWide.length,groups.length);
+ for(const p of staticWide)for(const b of nexusBoxes(p))assert.ok(b.left>=-242&&b.right<=1242&&b.top>=8&&b.bottom<=692);
+});
