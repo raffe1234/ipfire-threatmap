@@ -321,8 +321,11 @@ test('Nexus uses bounded mapped retained groups, ports and stable finite positio
  const a=nexusLayout(grouped.nodes),b=nexusLayout(grouped.nodes,a);assert.equal(a.length,2);
  for(const p of b){assert.ok(Number.isFinite(p.x)&&Number.isFinite(p.y));assert.ok(p.x>0&&p.x<1000&&p.y>0&&p.y<700);}
  assert.ok(Math.abs(a[0].x-b[0].x)<.001);assert.ok(Math.abs(a[0].y-b[0].y)<.001);
- const many=nexusGroups({events:'US DE FR GB SE DK NO FI PL ES IT PT CN JP AU CA BR AR'.split(' ').map(code=>firewall(code)),ips:{events:[]},blocklists:{events:[]}});
- assert.equal(many.nodes.length,16);assert.equal(many.omitted,2);assert.equal(many.countries,18);
+ const codes='US DE FR GB SE DK NO FI PL ES IT PT CN JP AU CA BR AR AT BE CH CZ HK IN KR MX NL NZ RO SG TW ZA CA IL ID'.split(' ');
+ const many=nexusGroups({events:[...codes.map(code=>firewall(code)),...Array.from({length:15},(_,i)=>firewall('US',String(100+i)))],ips:{events:[]},blocklists:{events:[]}});
+ assert.equal(many.nodes.length,32);assert.equal(many.omitted,new Set(codes).size-32);assert.equal(many.countries,new Set(codes).size);
+ assert.equal(many.nodes[0].code,'US');assert.equal(many.nodes[0].ports.length,10);
+ assert.deepEqual(many.nodes[0].ports.map(p=>p[0]),Array.from({length:10},(_,i)=>String(100+i)));
  assert.deepEqual(nexusLayout([]),[]);
 });
 
@@ -346,9 +349,12 @@ test('Nexus organic placement fits sixteen country clusters including port fans 
   for(const a of boxes[i].slice(3))for(const b of boxes[i].slice(0,3))assert.equal(nexusOverlap(a,b),0);
  }
  // New events that do not change footprint update data in place.
- const next=nexusLayout(groups.map(g=>({...g,count:g.count*2,ports:[['53',3],['80',2],['443',1]]})),placed);
+ const next=nexusLayout(groups.map(g=>({...g,count:g.count*2,ports:g.ports.map(([port,count])=>[port,count*2])})),placed);
  assert.deepEqual(next.map(p=>[p.code,p.x,p.y,p.satellites]),placed.map(p=>[p.code,p.x,p.y,p.satellites]));
- assert.equal(next[0].count,160);assert.equal(next[0].ports[0][0],'53');
+ assert.equal(next[0].count,160);assert.equal(next[0].ports[0][0],'443');
+ const changed=nexusLayout(groups.map(g=>({...g,ports:[['53',3],['80',2],['443',1]]})),next);
+ assert.deepEqual(changed.map(p=>[p.code,p.x,p.y]),next.map(p=>[p.code,p.x,p.y]));
+ assert.equal(changed[0].ports[0][0],'53');
 });
 
 test('Nexus layout stays bounded after membership changes and signals taper at both ends',()=>{
@@ -362,4 +368,36 @@ test('Nexus layout stays bounded after membership changes and signals taper at b
  assert.deepEqual(nexusTrailProfile,[...nexusTrailProfile].reverse());
  assert.ok(nexusTrailProfile[0][0]<nexusTrailProfile[3][0]);
  assert.ok(nexusTrailProfile[0][1]<nexusTrailProfile[3][1]);
+});
+
+test('Nexus adaptive orbit grows to 32 countries and allocates up to ten ports without collisions',()=>{
+ const {nexusLayout,nexusBoxes,nexusOverlap}=require('../web/situationroom.js');
+ const names=['Poland','United States','United Kingdom','Canada','Netherlands','France','Belgium','Singapore','Bulgaria','Germany','Hong Kong','Argentina','Czechia','South Korea','Australia','United Arab Emirates','Sweden','China','Japan','Thailand','South Africa','Switzerland','Romania','Spain','Portugal','Italy','New Zealand','Indonesia','Saudi Arabia','Mexico','India','Brazil'];
+ const groups=names.map((label,i)=>({code:String(i),label,count:Math.max(1,100-i*3),ports:Array.from({length:10},(_,j)=>[String(j+65520),10-j])}));
+ function check(placed){
+  for(const [i,p] of placed.entries()){
+   assert.equal(p.ports.length,p.satellites.length);assert.ok(p.ports.length<=10);
+   const boxes=nexusBoxes(p);
+   for(const [j,a] of boxes.entries()){
+    assert.ok(a.left>=8&&a.right<=992&&a.top>=8&&a.bottom<=692);
+    const x=Math.max(a.left,Math.min(500,a.right)),y=Math.max(a.top,Math.min(350,a.bottom));
+    assert.ok(Math.hypot(x-500,y-350)>=128);
+    for(const q of placed.slice(0,i))for(const b of nexusBoxes(q))assert.equal(nexusOverlap(a,b),0);
+    if(j>=3)for(const b of boxes.slice(0,j))assert.equal(nexusOverlap(a,b),0);
+   }
+  }
+ }
+ const sparse=nexusLayout(groups.slice(0,4));check(sparse);
+ assert.ok(sparse.every(p=>p.ports.length===10));
+ assert.ok(sparse[0].satellites[0].r>sparse[0].satellites[9].r);
+ const full=nexusLayout(groups);check(full);assert.equal(full.length,32);
+ assert.ok(full.reduce((total,p)=>total+p.ports.length,0)>48);
+ assert.ok(full.some(p=>p.ports.length<10));assert.ok(full.some(p=>p.depth<.65));
+ // Sequentially add and expire countries and ports as live records change.
+ let prior=sparse;
+ for(const next of [groups.slice(0,16),groups,groups.slice(4),groups.slice(0,8),groups]){
+  prior=nexusLayout(next,prior);check(prior);assert.equal(prior.length,next.length);
+ }
+ const noPorts=nexusLayout(groups.map(g=>({...g,ports:[]})),prior);check(noPorts);
+ assert.ok(noPorts.every(p=>p.satellites.length===0));
 });

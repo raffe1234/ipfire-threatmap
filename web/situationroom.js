@@ -245,7 +245,7 @@
   function countryFlag(code){return flagCodes.has(code)?'/assets/country-flags.svg#'+code:'';}
   // Nexus uses only the bounded retained records supplied by the selected source.
   // Country counts are records, not unique attacks; DNS never acquires a peer.
-  const nexusLimit=16;
+  const nexusLimit=32,nexusPortLimit=10;
   function nexusPeers(d){
     const peers=[];
     for(const family of ['matched','blocklists','ips']){
@@ -268,142 +268,142 @@
       if(p.port!==null)g.ports.set(p.port,(g.ports.get(p.port)||0)+1);
     }
     const ordered=[...groups.values()].sort((a,b)=>b.count-a.count||a.code.localeCompare(b.code));
-    return {nodes:ordered.slice(0,limit).map(g=>({...g,ports:[...g.ports].sort((a,b)=>b[1]-a[1]||Number(a[0])-Number(b[0])).slice(0,3)})),omitted:ordered.slice(limit).reduce((n,g)=>n+g.count,0),countries:ordered.length};
+    limit=Math.max(0,Math.min(nexusLimit,limit));
+    return {nodes:ordered.slice(0,limit).map(g=>({...g,ports:[...g.ports].sort((a,b)=>b[1]-a[1]||Number(a[0])-Number(b[0])).slice(0,nexusPortLimit)})),omitted:ordered.slice(limit).reduce((n,g)=>n+g.count,0),countries:ordered.length};
   }
-  // Keep the relative angular order of surviving countries. Unequal cluster
-  // footprints get unequal angular spacing and radial depth. Placement uses
-  // a bounded discrete search, not a continuously running physics simulation.
+  // Discrete, bounded packing in the existing 1000 x 700 orbit. Countries
+  // have priority over satellites; neither labels nor nodes may overlap.
   const nexusName=(code,label)=>({US:'United States',GB:'United Kingdom',RU:'Russia',KR:'South Korea',KP:'North Korea',TW:'Taiwan',CZ:'Czechia',VN:'Vietnam'}[code]||label);
   const nexusDisplayName=label=>label.length>18?label.slice(0,17)+'…':label;
   const nexusBox=(x,y,w,h)=>({left:x-w/2,right:x+w/2,top:y-h/2,bottom:y+h/2});
   const nexusOverlap=(a,b)=>Math.max(0,Math.min(a.right,b.right)-Math.max(a.left,b.left))*Math.max(0,Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top));
+  const nexusPortBox=(p,s)=>nexusBox(p.x+s.x,p.y+s.y,2*s.r+6,2*s.r+6);
   function nexusBoxes(p){
     const labelWidth=Math.max(36,Array.from(nexusDisplayName(p.label)).length*8.4);
     return [nexusBox(p.x,p.y,2*p.r+6,2*p.r+6),
       nexusBox(p.x,p.y+p.r+10,labelWidth+6,18),
       nexusBox(p.x,p.y+p.r+25,40,16),
-      ...p.satellites.map(s=>nexusBox(p.x+s.x,p.y+s.y,32,32))];
+      ...p.satellites.map(s=>nexusPortBox(p,s))];
   }
-  function nexusSatelliteChoices(p){
-    // Fans point outward where possible, but never through the cluster label.
-    // Upper-facing fans and side-facing fans are also available for neighbours.
-    if(!p.ports.length)return [[]];
-    const angles=[p.angle,-Math.PI/2,0,Math.PI,-Math.PI/4,-3*Math.PI/4];
-    const choices=[];
-    for(const angle of angles){
-      const satellites=p.ports.map((_,i)=>{
-        const a=angle+(i-(p.ports.length-1)/2)*.78,dist=p.r+30;
-        return {x:Math.cos(a)*dist,y:Math.sin(a)*dist};
-      });
-      const boxes=nexusBoxes({...p,satellites});
-      if(boxes.slice(3).some(b=>boxes.slice(0,3).some(a=>nexusOverlap(a,b)>0)))continue;
-      if(boxes.slice(3).some((b,i)=>boxes.slice(3,3+i).some(a=>nexusOverlap(a,b)>0)))continue;
-      choices.push(satellites);
+  // A small fixed spatial grid bounds collision probes even in dense views.
+  function nexusSpace(){
+    const cells=new Map(),cell=48;
+    function keys(b){
+      const ids=[];
+      for(let x=Math.floor(b.left/cell);x<=Math.floor(b.right/cell);x++)
+        for(let y=Math.floor(b.top/cell);y<=Math.floor(b.bottom/cell);y++)ids.push(x+','+y);
+      return ids;
     }
-    // With three satellites, a split arrangement can be narrower than a fan.
-    if(p.ports.length===3){
-      const dist=p.r+30;
-      choices.push([{x:-dist,y:0},{x:0,y:-dist},{x:dist,y:0}]);
+    function fits(b){
+      if(b.left<8||b.right>992||b.top<8||b.bottom>692)return false;
+      const x=Math.max(b.left,Math.min(500,b.right)),y=Math.max(b.top,Math.min(350,b.bottom));
+      if(Math.hypot(x-500,y-350)<128)return false;
+      for(const id of keys(b))for(const other of cells.get(id)||[])if(nexusOverlap(b,other)>0)return false;
+      return true;
     }
-    return choices;
+    function add(b,spokeOwner){if(spokeOwner!==undefined)b.spokeOwner=spokeOwner;for(const id of keys(b)){if(!cells.has(id))cells.set(id,[]);cells.get(id).push(b);}}
+    // Avoid placing a satellite whose spoke would run through another
+    // country's bubble or any label. Own satellites can share a spoke;
+    // render all spokes behind the satellite faces.
+    function clearSpoke(p,s){
+      const x=p.x,y=p.y,dx=s.x,dy=s.y;
+      const bounds={left:Math.min(x,x+dx),right:Math.max(x,x+dx),top:Math.min(y,y+dy),bottom:Math.max(y,y+dy)};
+      for(const id of keys(bounds))for(const b of cells.get(id)||[]){
+        if(b.spokeOwner===p.code)continue;
+        let lo=0,hi=1;
+        for(const [origin,delta,min,max] of [[x,dx,b.left,b.right],[y,dy,b.top,b.bottom]]){
+          if(Math.abs(delta)<.00001){if(origin<min||origin>max){lo=2;break;}continue;}
+          const a=(min-origin)/delta,c=(max-origin)/delta;
+          lo=Math.max(lo,Math.min(a,c));hi=Math.min(hi,Math.max(a,c));
+        }
+        if(lo<=hi)return false;
+      }
+      return true;
+    }
+    return {fits,add,clearSpoke};
   }
   const nexusAngleDistance=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
+  const nexusPortRadius=(count,max)=>max<=1?14:13+2*Math.round(2*Math.sqrt(count/max));
   function nexusLayout(groups,previous=[]){
-    const order=previous.map(p=>p.code).filter(code=>groups.some(g=>g.code===code));
-    for(const g of groups)if(!order.includes(g.code)){
-      if(!order.length)order.push(g.code);
-      else{
-        const angle=code=>previous.find(p=>p.code===code)?.angle;
-        let gap=-1,index=order.length;
-        for(let i=0;i<order.length;i++){
-          const a=angle(order[i]),b=angle(order[(i+1)%order.length]);
-          if(a===undefined||b===undefined)continue;
-          const distance=(b-a+Math.PI*2)%(Math.PI*2)||Math.PI*2;
-          if(distance>gap){gap=distance;index=i+1;}
-        }
-        order.splice(index,0,g.code);
+    const bounded=groups.slice(0,nexusLimit),n=bounded.length;
+    if(!n)return [];
+    const max=Math.max(...bounded.map(g=>g.count),1),base=n>24?16:n>16?18:n>9?21:28;
+    const items=bounded.map(g=>({...g,r:base+2*Math.round((n>16?5:n>9?7:10)*Math.sqrt(g.count/max)/2),
+      portMax:Math.max(1,...g.ports.map(([,count])=>count))}));
+    const byCode=new Map(items.map(g=>[g.code,g]));
+    const shape=JSON.stringify(items.map(g=>[g.code,g.label,g.r,g.ports.map(([port,count])=>[port,nexusPortRadius(count,g.portMax)])]));
+    // Reuse the entire packing when only displayed counts have changed.
+    // The non-enumerable signature belongs to this snapshot, not global state.
+    function packed(positions){Object.defineProperty(positions,'shape',{value:shape});return positions;}
+    if(previous.shape===shape)return packed(previous.map(p=>{
+      const g=byCode.get(p.code),counts=new Map(g.ports);
+      return {...p,count:g.count,ports:p.ports.map(([port])=>[port,counts.get(port)])};
+    }));
+    const old=new Map(previous.map(p=>[p.code,p])),space=nexusSpace(),placed=[];
+    // The outer orbit handles the first sixteen countries. Further countries
+    // prefer the gaps of an inner orbit. Both may use the whole annular area.
+    const outer=Math.min(n,16),inner=n-outer;
+    for(const [i,g] of items.entries()){
+      const {r}=g;
+      const prior=old.get(g.code);
+      const want=i<outer?-Math.PI/2+i*2*Math.PI/outer:-Math.PI/2+(i-outer+.5)*2*Math.PI/inner;
+      const depth=i<outer?.84+.085*Math.sin(i*2.4)+.065*Math.sqrt(g.count/max):.58+.045*Math.sin(i*2.4);
+      const make=(angle,depth)=>({code:g.code,label:g.label,count:g.count,r,angle,depth,x:500+Math.cos(angle)*402*depth,y:350+Math.sin(angle)*274*depth,ports:[],satellites:[]});
+      let p=null;
+      // Preserve previously clear locations, regardless of count/order changes.
+      if(prior){
+        const candidate={...make(prior.angle,prior.depth),x:prior.x,y:prior.y};
+        if(nexusBoxes(candidate).every(space.fits))p=candidate;
       }
-    }
-    const n=order.length;if(!n)return [];
-    const max=Math.max(...groups.map(g=>g.count),1),old=new Map(previous.map(p=>[p.code,p]));
-    const items=order.map(code=>{
-      const g=groups.find(g=>g.code===code),base=n>12?19:n>9?23:29;
-      // Quantization prevents tiny count changes from repositioning the orbit.
-      const r=base+2*Math.round((n>12?5:n>9?5:9)*Math.sqrt(g.count/max)/2);
-      const labelWidth=Math.min(18,Array.from(g.label).length)*8.4;
-      const weight=Math.max(64,labelWidth+12,2*r+g.ports.length*20);
-      return {...g,r,weight};
-    });
-    if(items.length===previous.length&&items.every(g=>{
-      const p=old.get(g.code);return p&&p.r===g.r&&p.label===g.label&&p.ports.length===g.ports.length&&Array.isArray(p.satellites);
-    }))return items.map(g=>({...old.get(g.code),...g}));
-    const total=items.reduce((sum,g)=>sum+g.weight,0),offsets=[0];
-    for(let i=1;i<n;i++)offsets.push(offsets[i-1]+Math.PI*(items[i-1].weight+items[i].weight)/total);
-    const rotations=items.map((g,i)=>old.has(g.code)?old.get(g.code).angle-offsets[i]:null).filter(a=>a!==null);
-    const start=rotations.length?Math.atan2(rotations.reduce((s,a)=>s+Math.sin(a),0),rotations.reduce((s,a)=>s+Math.cos(a),0)):-Math.PI/2;
-    const placed=[],occupied=[],minWeight=Math.min(...items.map(g=>g.weight)),maxWeight=Math.max(...items.map(g=>g.weight));
-    function penalty(boxes,occupied){
-      let cost=0;
-      for(const b of boxes){
-        if(b.left<8||b.right>992||b.top<8||b.bottom>692)return Infinity;
-        const x=Math.max(b.left,Math.min(500,b.right)),y=Math.max(b.top,Math.min(350,b.bottom));
-        if(Math.hypot(x-500,y-350)<128)return Infinity;
-        for(const a of occupied)cost+=nexusOverlap(a,b);
-      }
-      return cost;
-    }
-    function place(g,want,prior,occupied){
-      const sizeShare=(g.weight-minWeight)/Math.max(1,maxWeight-minWeight);
-      const desiredDepth=Math.min(1.02,.74+.1*n/16+.16*sizeShare+.035*Math.sin(want*2));
-      const candidates=[];
-      const propose=(angle,depth)=>{
-        const x=500+Math.cos(angle)*402*depth,y=350+Math.sin(angle)*274*depth;
-        const turn=nexusAngleDistance(angle,want),shift=prior?Math.hypot(x-prior.x,y-prior.y):0;
-        candidates.push({angle:(angle+2*Math.PI)%(2*Math.PI),depth,x,y,cost:Math.abs(turn)*260+Math.abs(depth-desiredDepth)*145+shift*.16});
-      };
-      for(let a=0;a<=12;a++){
-        for(const sign of a?[-1,1]:[1]){
-          for(const d of [0,-.09,.09,-.18,.18,-.27,.27]){
-            const depth=Math.max(.56,Math.min(1.06,desiredDepth+d));
-            propose(want+sign*a*.105,depth);
+      if(!p){
+        const candidates=[];
+        for(const d of [depth,.48,.56,.64,.72,.80,.88,.96,1.04]){
+          for(let a=0;a<64;a++){
+            const angle=want+a*Math.PI/32,choice=make(angle,d);
+            const cost=Math.abs(nexusAngleDistance(angle,want))*125+Math.abs(d-depth)*185+
+              (prior?Math.hypot(choice.x-prior.x,choice.y-prior.y)*.18:0);
+            candidates.push({choice,cost});
           }
         }
-      }
-      if(prior)propose(prior.angle,prior.depth??.9);
-      candidates.sort((a,b)=>a.cost-b.cost);
-      let best=null,bestCost=Infinity;
-      search:for(const c of candidates){
-        const p={...g,...c};
-        for(const [j,satellites] of nexusSatelliteChoices(p).entries()){
-          const choice={...p,satellites},boxes=nexusBoxes(choice),overlap=penalty(boxes,occupied);
-          const score=overlap*30+c.cost+j*3;
-          if(overlap===0){best={choice,boxes};break search;}
-          if(score<bestCost){best={choice,boxes};bestCost=score;}
+        candidates.sort((a,b)=>a.cost-b.cost);
+        // Prefer breathing space for ports; fall back to the real node footprint.
+        for(const pad of [12,0]){
+          for(const {choice} of candidates){
+            const boxes=nexusBoxes(choice);
+            if(boxes.every(b=>space.fits({left:b.left-pad,right:b.right+pad,top:b.top-pad,bottom:b.bottom+pad}))){p=choice;break;}
+          }
+          if(p)break;
         }
       }
-      // The bounded search prefers no overlap; in unusually crowded cases use
-      // the least-overlapping in-bounds candidate rather than hiding records.
-      return best;
+      // Never overlap to force a country into a full orbit. The scope reports
+      // any excluded country records, including groups above the safety limit.
+      if(p){placed.push(p);nexusBoxes(p).forEach((b,j)=>space.add(b,j===0?p.code:undefined));}
     }
-    for(let i=0;i<n;i++){
-      const g=items[i],best=place(g,start+offsets[i],old.get(g.code),occupied);
-      if(best){placed.push(best.choice);occupied.push(...best.boxes);}
-    }
-    // A second bounded pass allows a late crowded cluster to move an already
-    // placed neighbour away from a collision, without moving clear clusters.
-    for(let pass=0;pass<2;pass++){
-      let improved=false;
-      for(let i=0;i<placed.length;i++){
-        const current=placed[i],others=placed.flatMap((p,j)=>j===i?[]:nexusBoxes(p));
-        const before=penalty(nexusBoxes(current),others);
-        if(!before)continue;
-        const g=items.find(g=>g.code===current.code),index=items.indexOf(g);
-        const best=place(g,start+offsets[index],current,others);
-        if(best&&penalty(best.boxes,others)<before){placed[i]=best.choice;improved=true;}
+    // Round-robin allocation gives each country a chance at its highest-ranked
+    // observed port before spending space on another country's lower ranks.
+    for(let i=0;i<nexusPortLimit;i++){
+      for(const p of placed){
+        const g=byCode.get(p.code),entry=g.ports[i];if(!entry)continue;
+        const radius=nexusPortRadius(entry[1],g.portMax),prior=old.get(p.code);
+        const candidates=[];
+        const same=prior?.ports.findIndex(([port])=>port===entry[0]);
+        if(same>=0&&prior.satellites[same])candidates.push({...prior.satellites[same],r:radius});
+        if(prior?.satellites[i]&&same!==i)candidates.push({...prior.satellites[i],r:radius});
+        const outward=Math.atan2(p.y-350,p.x-500);
+        // Try the close ring before the wider ring. Skip the downward label
+        // sector so port spokes do not run through the name and count.
+        for(const distance of [p.r+radius+13,p.r+radius+39,p.r+radius+61]){
+          for(let j=0;j<32;j++){
+            const angle=outward+(j%2?1:-1)*Math.ceil(j/2)*Math.PI/16;
+            if(Math.sin(angle)>.48)continue;
+            candidates.push({x:Math.cos(angle)*distance,y:Math.sin(angle)*distance,r:radius});
+          }
+        }
+        const s=candidates.find(s=>{const distance=Math.hypot(s.x,s.y);return distance>=p.r+s.r+7&&s.y/distance<=.48&&space.fits(nexusPortBox(p,s))&&space.clearSpoke(p,s);});
+        if(s){p.ports.push(entry);p.satellites.push(s);space.add(nexusPortBox(p,s),p.code);}
       }
-      if(!improved)break;
     }
-    return placed;
+    return packed(placed);
   }
   // One moving impulse assembled from adjacent rounded segments. Both ends
   // taper; the center is brightest. No JS animation loop or SVG filters.
@@ -781,7 +781,7 @@
       const scope=document.createElement('p');scope.id='nexus-scope';scope.textContent='Waiting for observations';
       const controls=document.createElement('div');controls.className='nexus-controls';
       const details=document.createElement('details'),summary=document.createElement('summary'),note=document.createElement('p');
-      summary.textContent='Orbit details';note.textContent='Country estimates, not routes. Counts are retained mapped firewall, blocklist and IPS records (may overlap); ports are observed TCP/UDP destination ports. DNS is local. Motion shows selected new records; not delivery or severity.';
+      summary.textContent='Orbit details';note.textContent='Country estimates, not routes. Counts are retained mapped firewall, blocklist and IPS records (may overlap); ports are observed TCP/UDP destination ports. Up to 32 countries and 10 ports per country; visible nodes depend on available space. Port bubble size reflects relative port frequency within that country. DNS is local. Motion shows selected new records; not delivery or severity.';
       details.append(summary,note);
       const fullscreen=document.createElement('button');fullscreen.type='button';fullscreen.textContent='Fullscreen';fullscreen.addEventListener('click',()=>{if(document.fullscreenElement===stage)document.exitFullscreen();else stage.requestFullscreen?.().catch(()=>{});});
       controls.append(details,fullscreen);heading.append(scope,controls);
@@ -1169,14 +1169,19 @@
       g.append(node('circle',{r:p.r,class:'nexus-country-face'}));
       const flag=node('g',{'clip-path':`url(#nexus-flag-${p.code})`});flag.append(node('use',{href:countryFlag(p.code),x:-p.r*1.6,y:-p.r*1.6,width:p.r*3.2,height:p.r*3.2}));g.append(flag);
       g.append(node('text',{x:0,y:p.r+15,class:'nexus-country-label'},nexusDisplayName(p.label)),node('text',{x:0,y:p.r+30,class:'nexus-country-count'},fmt(p.count)),node('title',{},p.label+': '+fmt(p.count)+' retained mapped records'));
+      const portLinks=[],portBubbles=[];
       p.ports.forEach(([port,count],i)=>{
-        const {x:sy,y:ty}=p.satellites[i];
-        g.append(node('line',{x1:sy*p.r/Math.hypot(sy,ty),y1:ty*p.r/Math.hypot(sy,ty),x2:sy,y2:ty,class:'nexus-port-link'}),node('circle',{cx:sy,cy:ty,r:14,class:'nexus-port-face'}),node('text',{x:sy,y:ty+4,class:'nexus-port-label'},port),node('title',{},port+': '+count+' records'));
+        const {x:sy,y:ty,r}=p.satellites[i];
+        const link=node('line',{x1:sy*p.r/Math.hypot(sy,ty),y1:ty*p.r/Math.hypot(sy,ty),x2:sy,y2:ty,class:'nexus-port-link'});link.key='port-link-'+port;
+        const bubble=node('g',{class:'nexus-port',style:`transform:translate(${sy}px,${ty}px)`});bubble.key='port-'+port;
+        bubble.append(node('circle',{r,class:'nexus-port-face'}),node('text',{x:0,y:3,class:'nexus-port-label'},port),node('title',{},port+': '+count+' records'));
+        portLinks.push(link);portBubbles.push(bubble);
       });
-      children.push(g);
+      g.append(...portLinks,...portBubbles);children.push(g);
     }
-    syncSvg(svg,[defs,...children]);write('nexus-scope',`Retained mapped records · ${data.nodes.length}/${data.countries} countries${data.omitted?' · '+fmt(data.omitted)+' other records':''}`);
-    setAttr(svg,'aria-label',data.nodes.length?data.nodes.map(p=>p.label+': '+p.count).join('; '):'No retained mapped records');
+    const shown=new Set(nexusPositions.map(p=>p.code)),omitted=data.omitted+data.nodes.filter(p=>!shown.has(p.code)).reduce((sum,p)=>sum+p.count,0);
+    syncSvg(svg,[defs,...children]);write('nexus-scope',`Retained mapped records · ${nexusPositions.length}/${data.countries} countries${omitted?' · '+fmt(omitted)+' other records':''}`);
+    setAttr(svg,'aria-label',nexusPositions.length?nexusPositions.map(p=>p.label+': '+p.count).join('; '):'No retained mapped records');
   }
   function renderMinimalActivity(d){
     const coverage=el('minimal-coverage'),svg=el('ops-trend-chart');

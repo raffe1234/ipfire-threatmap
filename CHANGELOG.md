@@ -1,5 +1,10 @@
 # Changelog
 
+## Patch 019c-fix2 — Adaptive Orbit (1.20.2)
+
+- Pack up to 32 retained country groups across an adaptive outer and inner orbit, prioritizing visible country labels before allocating up to ten observed port satellites per country. Use bounded collision probes, preserve existing clear locations, vary port bubble size with relative frequency, and report excluded country records accurately. The safety limits are not guaranteed visible counts.
+- Keep existing data sources, signal trails, motion preferences, shared palette, recent panels and activity chart unchanged.
+
 ## Patch 019c-fix1 — Organic Orbit & Signal Trails (1.20.1)
 
 - Expand Nexus to up to 16 retained country groups, with bounded footprint-aware angular and radial placement, port fans that avoid labels and nearby clusters, and stable positions for unchanged cluster footprints. Use familiar short country names for selected long official names.
