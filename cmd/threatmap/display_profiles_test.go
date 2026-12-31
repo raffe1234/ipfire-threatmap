@@ -26,6 +26,9 @@ func sampleProfile() displayPreferences {
 }
 
 func TestDisplayProfileValidation(t *testing.T) {
+	if !validDisplayPreferences(displayPreferences{"general": {"theme": "original"}, "situationroom": {"feel": "nexus"}}) {
+		t.Fatal("Nexus and Original must persist in source-independent profiles")
+	}
 	if !validDisplayPreferences(displayPreferences{"situationroom": {"feel": "threat-wall"}}) {
 		t.Fatal("Minimal must persist in source-independent profiles")
 	}

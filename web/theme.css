@@ -45,7 +45,7 @@ button{cursor:pointer}button:disabled{cursor:default}
 
 /* Shift the content inside stable padding totals, not the viewport or map
    layers. The dashboard reserves 3px vertically only while enabled. */
-:root body[data-screen-shift],#map-panel:fullscreen[data-screen-shift]{
+:root body[data-screen-shift],#map-panel:fullscreen[data-screen-shift],#nexus-stage:fullscreen[data-screen-shift]{
   padding:calc(max(3px,var(--screen-pad-block)) + var(--screen-shift-y))
           calc(max(3px,var(--screen-pad-inline)) - var(--screen-shift-x))
           calc(max(3px,var(--screen-pad-block)) - var(--screen-shift-y))
@@ -57,3 +57,11 @@ button{cursor:pointer}button:disabled{cursor:default}
 /* Keep page scrolling available until the map is zoomed for deliberate panning. */
 #map-panel.zoomed #world-map{touch-action:none;cursor:grab}
 #world-map[tabindex="0"]:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
+
+/* Shared instrument palette. Feels opt in by mapping their semantic tokens
+   to these colors; the native palettes of existing Feels are unchanged. */
+:root{--theme-surface:#09111b;--theme-panel:#111e2a;--theme-border:#35495b;--theme-text:#edf5fc;--theme-muted:#a9bbc9;--theme-accent:#70dcca;--theme-firewall:#ff668a;--theme-blocklists:#e9c34b;--theme-ips:#51d6ff;--theme-dns:#b39af8}
+:root[data-theme=light]{--theme-surface:#f4f7fa;--theme-panel:#fff;--theme-border:#c3ceda;--theme-text:#17283b;--theme-muted:#465b70;--theme-accent:#086c68;--theme-firewall:#ac2450;--theme-blocklists:#886100;--theme-ips:#006985;--theme-dns:#6742ad}
+@media(prefers-color-scheme:light){
+ :root[data-theme=system]{--theme-surface:#f4f7fa;--theme-panel:#fff;--theme-border:#c3ceda;--theme-text:#17283b;--theme-muted:#465b70;--theme-accent:#086c68;--theme-firewall:#ac2450;--theme-blocklists:#886100;--theme-ips:#006985;--theme-dns:#6742ad}
+}

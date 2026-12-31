@@ -10,8 +10,8 @@ test('legacy destination migrated, shared across sources; other preferences inde
 });
 test('invalid values and denied storage fall back safely',()=>{
  const {p}=fixture([['ipfire-threatmap.row-limit','999'],['ipfire-threatmap.map.destination','ZZ'],['ipfire-threatmap.v1.theme','broken']]);
- assert.equal(p.read('live','rows','10'),'10');assert.equal(p.read('live','destination',''),'LU');assert.equal(p.read('general','theme','dark'),'dark');assert.equal(p.write('live','period','forever'),false);assert.equal(p.write('live','destination','ZZ'),false);
- const fail=()=>{throw Error('denied')};const denied=preferences({getItem:fail,setItem:fail,removeItem:fail},new Set());assert.equal(denied.read('general','theme','dark'),'dark');assert.equal(denied.write('general','theme','light'),false);assert.equal(denied.reset('live'),false);
+ assert.equal(p.read('live','rows','10'),'10');assert.equal(p.read('live','destination',''),'LU');assert.equal(p.read('general','theme','original'),'original');assert.equal(p.write('live','period','forever'),false);assert.equal(p.write('live','destination','ZZ'),false);
+ const fail=()=>{throw Error('denied')};const denied=preferences({getItem:fail,setItem:fail,removeItem:fail},new Set());assert.equal(denied.read('general','theme','original'),'original');assert.equal(denied.write('general','theme','light'),false);assert.equal(denied.reset('live'),false);
 });
 test('theme and history period have independent resets',()=>{
  const {p}=fixture();p.write('general','theme','system');p.write('live','period','7d');p.write('demo','period','1h');p.reset('general');assert.equal(p.read('live','period','24h'),'7d');p.reset('live');assert.equal(p.read('demo','period','24h'),'1h');assert.equal(p.read('live','period','24h'),'24h');

@@ -46,7 +46,7 @@ Open **Settings → General**. These options apply to both displays.
 | --- | --- | --- |
 | Data source | Live / all firewalls, or Demo when Live is unavailable | Select the aggregate Live feed, a numbered firewall or synthetic Demo. |
 | Destination country | Luxembourg | Shared visual map destination and representative local clock for ordinary Live and Demo displays. Choose your country here or from the Dashboard map. Not a WAN or GeoIP configuration. |
-| Color theme | Dark | Dark, Light or System (matches the operating system). The map retains its dark canvas. |
+| Color theme | Original | Original, Dark, Light or Follow System. Nexus uses the shared palette; existing Feels retain their native appearance. Dashboard map retains its dark canvas. |
 | Situation Room label | IPFire | A plain-text label of 1–10 characters, shared by every Feel and source in this browser. Leave blank for IPFire. |
 | Pixel shift | Off | Move display content by up to 3 CSS pixels while idle, every 1, 5 or 10 minutes. |
 | Automatic dimming | Off | Dim after 1, 5, 15, 30 or 60 minutes without input. |
@@ -272,7 +272,7 @@ motion, Snowfall, screen protection and rotation transition settings.
 The system's reduced-motion preference provides initial defaults for
 unset Map animations and Skin motion only; it does not override a saved
 choice. Choose Off / Static / Direct switch for less motion. Color theme
-follows the operating system only when System is selected. Browser-level
+follows the operating system only when Follow System is selected. Browser-level
 accessibility rendering (such as forced colours) can still change
 displayed colours, and native browser capability limits still apply.
 
@@ -372,6 +372,11 @@ replaced and decoration is not switched off by ThreatMap in forced-colour
 mode; the browser may still adjust colours or backgrounds. Motion follows
 the saved choice and pauses while hidden or in map-only fullscreen.
 Decorations are omitted in print.
+
+#### Nexus / Orbit
+
+Select Nexus / Orbit under Situation Room → Appearance → Feel. Country groups combine retained mapped firewall, IPS and blocklist records; counts may overlap and are not unique attacks. Up to 12 countries and three observed TCP/UDP destination ports per country are shown. DNS is local. Recent lists show up to five records (or completed DNS minutes when details are disabled). Session totals and selected-period rates/chart have different scopes. Set General → Color theme to Original, Light, Dark or Follow System. Other Feels retain their native palettes until individually adapted.
+
 
 ### Display rotation
 

@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 (function () {
   'use strict';
-  const themes=['dark','light','system'], rows=['1','3','5','10','25','50','100'], periods=['1h','24h','7d','30d'], statisticsIntervals=['15','30','60','300','900','2700','7200','21600','43200','86400'];
+  const themes=['original','dark','light','system'], rows=['1','3','5','10','25','50','100'], periods=['1h','24h','7d','30d'], statisticsIntervals=['15','30','60','300','900','2700','7200','21600','43200','86400'];
   const skinChoices=[['none','None (default)'],['aurora','Aurora'],['winter','Winter'],['christmas','Christmas']], skinIntensities=['20','40','60','80','100'], skinStyles=[['subtle','Subtle (default)'],['medium','Medium'],['extreme','Extreme']];
-  const feelChoices=[['command-center','Command Center (default)'],['security-operations','Security Operations'],['sentinel','Sentinel / Futuristic'],['tactical','Threat Operations / Tactical'],['threat-wall','Threat Wall / Minimal']];
+  const feelChoices=[['command-center','Command Center (default)'],['security-operations','Security Operations'],['sentinel','Sentinel / Futuristic'],['tactical','Threat Operations / Tactical'],['threat-wall','Threat Wall / Minimal'],['nexus','Nexus / Orbit']];
   const rotationMinutes=[1,2,5,10,15,20,30,60];
   const profileID=id=>typeof id==='string'&&id.length<=40&&id===id.trim()&&/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id);
   const feelID=id=>feelChoices.some(([value])=>id===value);
@@ -108,7 +108,7 @@
   // Retain the 009/010 keys as the compatibility schema. New keys are versioned.
   const dashboardDefaults={destination:'LU',animate:'true',rows:'10',period:'24h',activityPeriod:'1h',rateUnit:'auto',statisticsInterval:'300',overviewExpanded:'0'};
   const roomDefaults={destination:'LU',animate:'true',activityPeriod:'1h',rateUnit:'auto',thermalDuration:'300',markerDuration:'15',briefingInterval:'10',dayNight:'shade',feel:'command-center',skin:'none',skinStyle:'subtle',skinIntensity:'60',skinMotion:'slow',skinSnow:'true'};
-  const defaults={general:{destination:'LU',theme:'dark',wallboardLabel:'IPFire',pixelShift:'0',idleDimming:'0',dimmingStrength:'30'},live:dashboardDefaults,demo:dashboardDefaults,'room-live':roomDefaults,'room-demo':roomDefaults};
+  const defaults={general:{destination:'LU',theme:'original',wallboardLabel:'IPFire',pixelShift:'0',idleDimming:'0',dimmingStrength:'30'},live:dashboardDefaults,demo:dashboardDefaults,'room-live':roomDefaults,'room-demo':roomDefaults};
   const owns=(obj,k)=>Object.prototype.hasOwnProperty.call(obj,k);
   const key=(source,field)=>{
     if(!owns(defaults,source)||!owns(defaults[source],field))throw Error('Invalid preference scope or field');
@@ -251,5 +251,5 @@
   window.threatMapPreferences=()=>preferences(storage,new Set(typeof threatMapWorld==='undefined'?[]:threatMapWorld.map(c=>c[0]).filter(Boolean)));
   window.threatMapSourceScope=()=>sourceScope(document.documentElement.dataset);
   window.threatMapSaveDisplaySource=value=>saveDisplaySource(document,value,location.protocol==='https:');
-  document.documentElement.dataset.theme=window.threatMapPreferences().read('general','theme','dark');
+  document.documentElement.dataset.theme=window.threatMapPreferences().read('general','theme','original');
 })();

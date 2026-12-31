@@ -1,5 +1,10 @@
 # Changelog
 
+## Patch 019c — Nexus / Orbit (1.20.0)
+
+- Add an orbital Situation Room Feel with up to 12 retained mapped country groups, round local flags, observed TCP/UDP port satellites, directional signals, local DNS pulse, two clocks, session totals and four recent event lists. Country positions redistribute smoothly on membership changes with bounded animation.
+- Reuse the selected-source activity chart, privacy-preserving recent rows, profiles and rotations. Add Original to General color theme and shared palette tokens for Nexus Light/Dark/System; existing Feels retain their native palette.
+
 ## Patch 019b-docs — Threat Wall / Minimal visual documentation (main only)
 
 - Showcase the maintainer’s real 1.19.1 Live capture in the README and User Guide, distinguishing it from synthetic Demo captures. Document moving fade trails, live session totals, selected-period rates and chart, and the country ranking. Update screenshot provenance, checksums and source-package inventory.

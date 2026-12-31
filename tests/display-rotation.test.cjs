@@ -129,7 +129,7 @@ test('editor handles checkboxes, individual durations, order and profile availab
   const rows=()=>panel.children.filter(n=>n.className==='rotation-row');
   const check=(row,value)=>{const box=row.children[0].children[0];box.checked=value;box.handlers.change();};
   edit.activate(true);assert.equal(panel.hidden,true);
-  edit.mode('feel');assert.equal(calls,0);assert.equal(rows().length,5);
+  edit.mode('feel');assert.equal(calls,0);assert.equal(rows().length,6);
   check(rows()[3],true);check(rows()[3],true);
   assert.equal(p.readRotation('room-live').feel.length,2);
   const duration=rows()[0].children[1];duration.value='15';duration.handlers.change();

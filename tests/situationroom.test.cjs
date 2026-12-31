@@ -311,3 +311,17 @@ test('Minimal promotes the live session node without replacing the period writer
  assert.equal(parent[1].textContent,'124');
  assert.equal(parent[0].textContent,'105');
 });
+
+test('Nexus uses bounded mapped retained groups, ports and stable finite positions',()=>{
+ const {nexusGroups,nexusLayout,nexusPeers}=require('../web/situationroom.js');
+ const firewall=(code,port='443')=>({location:{country:code,country_name:code},protocol:'TCP',port});
+ const d={events:[firewall('US'),firewall('US','22'),firewall('DE'),firewall('ZZ')],ips:{events:[{location:{country:'US'},external_peer:'peer',direction:'outbound',protocol:'TCP',destination_port:80},{location:{country:'DE'},direction:'internal'}]},blocklists:{events:[]}};
+ assert.equal(nexusPeers(d).length,4);
+ const grouped=nexusGroups(d);assert.equal(grouped.nodes[0].code,'US');assert.equal(grouped.nodes[0].count,3);assert.equal(grouped.nodes[0].ports.length,3);
+ const a=nexusLayout(grouped.nodes),b=nexusLayout(grouped.nodes,a);assert.equal(a.length,2);
+ for(const p of b){assert.ok(Number.isFinite(p.x)&&Number.isFinite(p.y));assert.ok(p.x>0&&p.x<1000&&p.y>0&&p.y<700);}
+ assert.ok(Math.abs(a[0].x-b[0].x)<.001);assert.ok(Math.abs(a[0].y-b[0].y)<.001);
+ const many=nexusGroups({events:'US DE FR GB SE DK NO FI PL ES IT PT CN JP'.split(' ').map(code=>firewall(code)),ips:{events:[]},blocklists:{events:[]}});
+ assert.equal(many.nodes.length,12);assert.equal(many.omitted,2);assert.equal(many.countries,14);
+ assert.deepEqual(nexusLayout([]),[]);
+});

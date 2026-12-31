@@ -11,7 +11,7 @@
     if(!shiftInterval&&!dimInterval)return;
     const strength=Number(prefs.read('general','dimmingStrength','30'));
     const blackout=dimInterval>0&&strength===100;
-    const map=doc.getElementById('map-panel');
+    const map=doc.getElementById(doc.documentElement?.dataset.feel==='nexus'?'nexus-stage':'map-panel');
     const now=()=>win.performance.now();
     const held=new Set();
     let timer=null,active=false,pageAway=false,lastActivity=0,nextShift=0,index=0,target=null,overlay=null;
