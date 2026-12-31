@@ -489,3 +489,12 @@ test('Nexus viewport expands without distorting nodes and reflows on resize or f
  assert.equal(staticWide.length,groups.length);
  for(const p of staticWide)for(const b of nexusBoxes(p))assert.ok(b.left>=-242&&b.right<=1242&&b.top>=8&&b.bottom<=692);
 });
+
+test('Nexus desktop grid gives the orbit 65 of 100 fractional shares',()=>{
+ const css=require('node:fs').readFileSync(require('node:path').join(__dirname,'../web/situationroom.css'),'utf8');
+ const rule=css.match(/\[data-feel=nexus\] \.wall-main\{[^}]*grid-template-columns:([^;]+);/);
+ assert.ok(rule);
+ // All three shares must use the same flex unit; 11fr beside 1fr
+ // would reserve most of the available space for the counter column.
+ assert.equal(rule[1],'minmax(10rem,11fr) minmax(0,65fr) minmax(0,24fr)');
+});

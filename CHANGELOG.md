@@ -1,5 +1,9 @@
 # Changelog
 
+## Patch 019c-fix4.1 — Nexus grid proportions (1.20.7)
+
+- Correct the desktop grid to use consistent 11:65:24 fractional shares for counters, orbit and recent panels. Preserve the responsive orbit, minimum counter width and stacked narrow-screen layout. Add a regression test for the column rule.
+
 ## Patch 019c-fix4 — Nexus layout refinement (1.20.6)
 
 - Narrow the Nexus counter column to approximately 11% on wide displays, retain the right-hand recent panels, and give the orbit and chart the released space. Adapt the SVG viewport and ellipse to available width, retaining round flags, upright text and collision-checked placement when resized or fullscreen. Keep other Feels and data handling unchanged.
