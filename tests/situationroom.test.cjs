@@ -317,11 +317,49 @@ test('Nexus uses bounded mapped retained groups, ports and stable finite positio
  const firewall=(code,port='443')=>({location:{country:code,country_name:code},protocol:'TCP',port});
  const d={events:[firewall('US'),firewall('US','22'),firewall('DE'),firewall('ZZ')],ips:{events:[{location:{country:'US'},external_peer:'peer',direction:'outbound',protocol:'TCP',destination_port:80},{location:{country:'DE'},direction:'internal'}]},blocklists:{events:[]}};
  assert.equal(nexusPeers(d).length,4);
- const grouped=nexusGroups(d);assert.equal(grouped.nodes[0].code,'US');assert.equal(grouped.nodes[0].count,3);assert.equal(grouped.nodes[0].ports.length,3);
+ const grouped=nexusGroups(d);assert.equal(grouped.nodes[0].code,'US');assert.equal(grouped.nodes[0].label,'United States');assert.equal(grouped.nodes[0].count,3);assert.equal(grouped.nodes[0].ports.length,3);
  const a=nexusLayout(grouped.nodes),b=nexusLayout(grouped.nodes,a);assert.equal(a.length,2);
  for(const p of b){assert.ok(Number.isFinite(p.x)&&Number.isFinite(p.y));assert.ok(p.x>0&&p.x<1000&&p.y>0&&p.y<700);}
  assert.ok(Math.abs(a[0].x-b[0].x)<.001);assert.ok(Math.abs(a[0].y-b[0].y)<.001);
- const many=nexusGroups({events:'US DE FR GB SE DK NO FI PL ES IT PT CN JP'.split(' ').map(code=>firewall(code)),ips:{events:[]},blocklists:{events:[]}});
- assert.equal(many.nodes.length,12);assert.equal(many.omitted,2);assert.equal(many.countries,14);
+ const many=nexusGroups({events:'US DE FR GB SE DK NO FI PL ES IT PT CN JP AU CA BR AR'.split(' ').map(code=>firewall(code)),ips:{events:[]},blocklists:{events:[]}});
+ assert.equal(many.nodes.length,16);assert.equal(many.omitted,2);assert.equal(many.countries,18);
  assert.deepEqual(nexusLayout([]),[]);
+});
+
+test('Nexus organic placement fits sixteen country clusters including port fans and name bounds',()=>{
+ const {nexusLayout,nexusBoxes,nexusOverlap}=require('../web/situationroom.js');
+ const names=['Poland','United States','United Kingdom','Canada','Netherlands','France','Belgium','Singapore','Bulgaria','Germany','Hong Kong','Argentina','Czechia','South Korea','Australia','United Arab Emirates'];
+ const groups=names.map((label,i)=>({code:String(i),label,count:Math.max(1,80-i*5),ports:[['443',1],['65535',2],['22',3]]}));
+ const placed=nexusLayout(groups);
+ assert.equal(placed.length,16);
+ assert.ok(new Set(placed.map(p=>Math.round(p.depth*100))).size>3);
+ const gaps=placed.map((p,i)=>(placed[(i+1)%placed.length].angle-p.angle+Math.PI*2)%(Math.PI*2));
+ assert.ok(Math.max(...gaps)-Math.min(...gaps)>.05);
+ const boxes=placed.map(p=>nexusBoxes(p));
+ for(let i=0;i<boxes.length;i++){
+  for(const a of boxes[i]){
+   assert.ok(a.left>=8&&a.right<=992&&a.top>=8&&a.bottom<=692);
+   const x=Math.max(a.left,Math.min(500,a.right)),y=Math.max(a.top,Math.min(350,a.bottom));
+   assert.ok(Math.hypot(x-500,y-350)>=128);
+   for(let j=0;j<i;j++)for(const b of boxes[j])assert.equal(nexusOverlap(a,b),0);
+  }
+  for(const a of boxes[i].slice(3))for(const b of boxes[i].slice(0,3))assert.equal(nexusOverlap(a,b),0);
+ }
+ // New events that do not change footprint update data in place.
+ const next=nexusLayout(groups.map(g=>({...g,count:g.count*2,ports:[['53',3],['80',2],['443',1]]})),placed);
+ assert.deepEqual(next.map(p=>[p.code,p.x,p.y,p.satellites]),placed.map(p=>[p.code,p.x,p.y,p.satellites]));
+ assert.equal(next[0].count,160);assert.equal(next[0].ports[0][0],'53');
+});
+
+test('Nexus layout stays bounded after membership changes and signals taper at both ends',()=>{
+ const {nexusLayout,nexusBoxes,nexusOverlap,nexusTrailProfile}=require('../web/situationroom.js');
+ const all=Array.from({length:16},(_,i)=>({code:String(i),label:'Country '+i,count:16-i,ports:Array.from({length:i%4},(_,j)=>[String(j+1),1])}));
+ let prior=nexusLayout(all.slice(0,5));
+ for(const groups of [all.slice(0,12),all.slice(3),all.slice(0,16),all.slice(0,2)]){
+  prior=nexusLayout(groups,prior);assert.equal(prior.length,groups.length);
+  for(let i=0;i<prior.length;i++)for(let j=0;j<i;j++)for(const a of nexusBoxes(prior[i]))for(const b of nexusBoxes(prior[j]))assert.equal(nexusOverlap(a,b),0);
+ }
+ assert.deepEqual(nexusTrailProfile,[...nexusTrailProfile].reverse());
+ assert.ok(nexusTrailProfile[0][0]<nexusTrailProfile[3][0]);
+ assert.ok(nexusTrailProfile[0][1]<nexusTrailProfile[3][1]);
 });

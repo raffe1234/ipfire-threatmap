@@ -375,7 +375,7 @@ Decorations are omitted in print.
 
 #### Nexus / Orbit
 
-Select Nexus / Orbit under Situation Room → Appearance → Feel. Country groups combine retained mapped firewall, IPS and blocklist records; counts may overlap and are not unique attacks. Up to 12 countries and three observed TCP/UDP destination ports per country are shown. DNS is local. Recent lists show up to five records (or completed DNS minutes when details are disabled). Session totals and selected-period rates/chart have different scopes. Set General → Color theme to Original, Light, Dark or Follow System. Other Feels retain their native palettes until individually adapted.
+Select Nexus / Orbit under Situation Room → Appearance → Feel. Country groups combine retained mapped firewall, IPS and blocklist records; counts may overlap and are not unique attacks. Up to 16 countries and three observed TCP/UDP destination ports per country are shown. The orbit adjusts angular spacing and radial depth to fit country flags, names and port satellites; new records that do not change a cluster footprint keep its location. Directional impulses fade at both ends. DNS is local. Recent lists show up to five records (or completed DNS minutes when details are disabled). Session totals and selected-period rates/chart have different scopes. Set General → Color theme to Original, Light, Dark or Follow System. Other Feels retain their native palettes until individually adapted.
 
 
 ### Display rotation

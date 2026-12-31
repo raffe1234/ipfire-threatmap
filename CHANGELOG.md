@@ -1,5 +1,10 @@
 # Changelog
 
+## Patch 019c-fix1 — Organic Orbit & Signal Trails (1.20.1)
+
+- Expand Nexus to up to 16 retained country groups, with bounded footprint-aware angular and radial placement, port fans that avoid labels and nearby clusters, and stable positions for unchanged cluster footprints. Use familiar short country names for selected long official names.
+- Replace short three-segment trails with longer symmetric tapered signals, retaining direction, source-family colours, motion preferences and local DNS effects.
+
 ## Patch 019c — Nexus / Orbit (1.20.0)
 
 - Add an orbital Situation Room Feel with up to 12 retained mapped country groups, round local flags, observed TCP/UDP port satellites, directional signals, local DNS pulse, two clocks, session totals and four recent event lists. Country positions redistribute smoothly on membership changes with bounded animation.

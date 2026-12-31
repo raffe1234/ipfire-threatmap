@@ -245,7 +245,7 @@
   function countryFlag(code){return flagCodes.has(code)?'/assets/country-flags.svg#'+code:'';}
   // Nexus uses only the bounded retained records supplied by the selected source.
   // Country counts are records, not unique attacks; DNS never acquires a peer.
-  const nexusLimit=12;
+  const nexusLimit=16;
   function nexusPeers(d){
     const peers=[];
     for(const family of ['matched','blocklists','ips']){
@@ -254,7 +254,7 @@
         if(!/^[A-Z]{2}$/.test(code||'')||(!countryFlag(code)))continue;
         if(family!=='matched'&&(!e.external_peer||!['inbound','outbound'].includes(e.direction)))continue;
         const port=family==='matched'?e.port:e.destination_port;
-        peers.push({code,label:e.location.country_name||code,family,direction:family==='matched'?'inbound':e.direction,
+        peers.push({code,label:nexusName(code,e.location.country_name||code),family,direction:family==='matched'?'inbound':e.direction,
           port:/^(TCP|UDP)$/i.test(e.protocol||'')&&/^\d{1,5}$/.test(String(port??''))&&Number(port)<=65535?String(Number(port)):null});
       }
     }
@@ -270,13 +270,49 @@
     const ordered=[...groups.values()].sort((a,b)=>b.count-a.count||a.code.localeCompare(b.code));
     return {nodes:ordered.slice(0,limit).map(g=>({...g,ports:[...g.ports].sort((a,b)=>b[1]-a[1]||Number(a[0])-Number(b[0])).slice(0,3)})),omitted:ordered.slice(limit).reduce((n,g)=>n+g.count,0),countries:ordered.length};
   }
-  // Keep the relative angular order of surviving countries, inserting new
-  // countries in the largest gap. Even spacing makes a full orbit usable.
+  // Keep the relative angular order of surviving countries. Unequal cluster
+  // footprints get unequal angular spacing and radial depth. Placement uses
+  // a bounded discrete search, not a continuously running physics simulation.
+  const nexusName=(code,label)=>({US:'United States',GB:'United Kingdom',RU:'Russia',KR:'South Korea',KP:'North Korea',TW:'Taiwan',CZ:'Czechia',VN:'Vietnam'}[code]||label);
+  const nexusDisplayName=label=>label.length>18?label.slice(0,17)+'…':label;
+  const nexusBox=(x,y,w,h)=>({left:x-w/2,right:x+w/2,top:y-h/2,bottom:y+h/2});
+  const nexusOverlap=(a,b)=>Math.max(0,Math.min(a.right,b.right)-Math.max(a.left,b.left))*Math.max(0,Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top));
+  function nexusBoxes(p){
+    const labelWidth=Math.max(36,Array.from(nexusDisplayName(p.label)).length*8.4);
+    return [nexusBox(p.x,p.y,2*p.r+6,2*p.r+6),
+      nexusBox(p.x,p.y+p.r+10,labelWidth+6,18),
+      nexusBox(p.x,p.y+p.r+25,40,16),
+      ...p.satellites.map(s=>nexusBox(p.x+s.x,p.y+s.y,32,32))];
+  }
+  function nexusSatelliteChoices(p){
+    // Fans point outward where possible, but never through the cluster label.
+    // Upper-facing fans and side-facing fans are also available for neighbours.
+    if(!p.ports.length)return [[]];
+    const angles=[p.angle,-Math.PI/2,0,Math.PI,-Math.PI/4,-3*Math.PI/4];
+    const choices=[];
+    for(const angle of angles){
+      const satellites=p.ports.map((_,i)=>{
+        const a=angle+(i-(p.ports.length-1)/2)*.78,dist=p.r+30;
+        return {x:Math.cos(a)*dist,y:Math.sin(a)*dist};
+      });
+      const boxes=nexusBoxes({...p,satellites});
+      if(boxes.slice(3).some(b=>boxes.slice(0,3).some(a=>nexusOverlap(a,b)>0)))continue;
+      if(boxes.slice(3).some((b,i)=>boxes.slice(3,3+i).some(a=>nexusOverlap(a,b)>0)))continue;
+      choices.push(satellites);
+    }
+    // With three satellites, a split arrangement can be narrower than a fan.
+    if(p.ports.length===3){
+      const dist=p.r+30;
+      choices.push([{x:-dist,y:0},{x:0,y:-dist},{x:dist,y:0}]);
+    }
+    return choices;
+  }
+  const nexusAngleDistance=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
   function nexusLayout(groups,previous=[]){
     const order=previous.map(p=>p.code).filter(code=>groups.some(g=>g.code===code));
     for(const g of groups)if(!order.includes(g.code)){
       if(!order.length)order.push(g.code);
-      else {
+      else{
         const angle=code=>previous.find(p=>p.code===code)?.angle;
         let gap=-1,index=order.length;
         for(let i=0;i<order.length;i++){
@@ -289,16 +325,89 @@
       }
     }
     const n=order.length;if(!n)return [];
-    const step=2*Math.PI/n;
-    const offsets=order.map((code,i)=>{const a=previous.find(p=>p.code===code)?.angle;return a===undefined?null:a-i*step;}).filter(a=>a!==null);
-    const start=offsets.length?Math.atan2(offsets.reduce((s,a)=>s+Math.sin(a),0),offsets.reduce((s,a)=>s+Math.cos(a),0)):-Math.PI/2;
-    const max=Math.max(...groups.map(g=>g.count),1);
-    return order.map((code,i)=>{
-      const g=groups.find(g=>g.code===code),angle=(start+i*step+2*Math.PI)%(2*Math.PI);
-      const r=(n>9?23:29)+(n>9?5:9)*Math.sqrt(g.count/max);
-      return {...g,angle,r,x:500+Math.cos(angle)*365,y:350+Math.sin(angle)*225};
+    const max=Math.max(...groups.map(g=>g.count),1),old=new Map(previous.map(p=>[p.code,p]));
+    const items=order.map(code=>{
+      const g=groups.find(g=>g.code===code),base=n>12?19:n>9?23:29;
+      // Quantization prevents tiny count changes from repositioning the orbit.
+      const r=base+2*Math.round((n>12?5:n>9?5:9)*Math.sqrt(g.count/max)/2);
+      const labelWidth=Math.min(18,Array.from(g.label).length)*8.4;
+      const weight=Math.max(64,labelWidth+12,2*r+g.ports.length*20);
+      return {...g,r,weight};
     });
+    if(items.length===previous.length&&items.every(g=>{
+      const p=old.get(g.code);return p&&p.r===g.r&&p.label===g.label&&p.ports.length===g.ports.length&&Array.isArray(p.satellites);
+    }))return items.map(g=>({...old.get(g.code),...g}));
+    const total=items.reduce((sum,g)=>sum+g.weight,0),offsets=[0];
+    for(let i=1;i<n;i++)offsets.push(offsets[i-1]+Math.PI*(items[i-1].weight+items[i].weight)/total);
+    const rotations=items.map((g,i)=>old.has(g.code)?old.get(g.code).angle-offsets[i]:null).filter(a=>a!==null);
+    const start=rotations.length?Math.atan2(rotations.reduce((s,a)=>s+Math.sin(a),0),rotations.reduce((s,a)=>s+Math.cos(a),0)):-Math.PI/2;
+    const placed=[],occupied=[],minWeight=Math.min(...items.map(g=>g.weight)),maxWeight=Math.max(...items.map(g=>g.weight));
+    function penalty(boxes,occupied){
+      let cost=0;
+      for(const b of boxes){
+        if(b.left<8||b.right>992||b.top<8||b.bottom>692)return Infinity;
+        const x=Math.max(b.left,Math.min(500,b.right)),y=Math.max(b.top,Math.min(350,b.bottom));
+        if(Math.hypot(x-500,y-350)<128)return Infinity;
+        for(const a of occupied)cost+=nexusOverlap(a,b);
+      }
+      return cost;
+    }
+    function place(g,want,prior,occupied){
+      const sizeShare=(g.weight-minWeight)/Math.max(1,maxWeight-minWeight);
+      const desiredDepth=Math.min(1.02,.74+.1*n/16+.16*sizeShare+.035*Math.sin(want*2));
+      const candidates=[];
+      const propose=(angle,depth)=>{
+        const x=500+Math.cos(angle)*402*depth,y=350+Math.sin(angle)*274*depth;
+        const turn=nexusAngleDistance(angle,want),shift=prior?Math.hypot(x-prior.x,y-prior.y):0;
+        candidates.push({angle:(angle+2*Math.PI)%(2*Math.PI),depth,x,y,cost:Math.abs(turn)*260+Math.abs(depth-desiredDepth)*145+shift*.16});
+      };
+      for(let a=0;a<=12;a++){
+        for(const sign of a?[-1,1]:[1]){
+          for(const d of [0,-.09,.09,-.18,.18,-.27,.27]){
+            const depth=Math.max(.56,Math.min(1.06,desiredDepth+d));
+            propose(want+sign*a*.105,depth);
+          }
+        }
+      }
+      if(prior)propose(prior.angle,prior.depth??.9);
+      candidates.sort((a,b)=>a.cost-b.cost);
+      let best=null,bestCost=Infinity;
+      search:for(const c of candidates){
+        const p={...g,...c};
+        for(const [j,satellites] of nexusSatelliteChoices(p).entries()){
+          const choice={...p,satellites},boxes=nexusBoxes(choice),overlap=penalty(boxes,occupied);
+          const score=overlap*30+c.cost+j*3;
+          if(overlap===0){best={choice,boxes};break search;}
+          if(score<bestCost){best={choice,boxes};bestCost=score;}
+        }
+      }
+      // The bounded search prefers no overlap; in unusually crowded cases use
+      // the least-overlapping in-bounds candidate rather than hiding records.
+      return best;
+    }
+    for(let i=0;i<n;i++){
+      const g=items[i],best=place(g,start+offsets[i],old.get(g.code),occupied);
+      if(best){placed.push(best.choice);occupied.push(...best.boxes);}
+    }
+    // A second bounded pass allows a late crowded cluster to move an already
+    // placed neighbour away from a collision, without moving clear clusters.
+    for(let pass=0;pass<2;pass++){
+      let improved=false;
+      for(let i=0;i<placed.length;i++){
+        const current=placed[i],others=placed.flatMap((p,j)=>j===i?[]:nexusBoxes(p));
+        const before=penalty(nexusBoxes(current),others);
+        if(!before)continue;
+        const g=items.find(g=>g.code===current.code),index=items.indexOf(g);
+        const best=place(g,start+offsets[index],current,others);
+        if(best&&penalty(best.boxes,others)<before){placed[i]=best.choice;improved=true;}
+      }
+      if(!improved)break;
+    }
+    return placed;
   }
+  // One moving impulse assembled from adjacent rounded segments. Both ends
+  // taper; the center is brightest. No JS animation loop or SVG filters.
+  const nexusTrailProfile=[[.10,1.15],[.29,1.7],[.64,2.4],[1,3.3],[.64,2.4],[.29,1.7],[.10,1.15]];
   function writeStatusLines(id,label,value){
     const node=el(id);
     if(node.children.length===2&&node.firstElementChild.className==='status-label'&&node.lastElementChild.className==='status-value'){
@@ -502,7 +611,7 @@
     function stop(){if(active){active=false;observer.disconnect();boxes.clear();}}
     observer.observe(popup);observer.observe(target);return stop;
   }
-  if(typeof module!=='undefined'&&module.exports){module.exports={nexusGroups,nexusLayout,nexusPeers,useMinimalSessionCounter,minimalActivityPaths,densityTracker,recentRows,totals,protectionMix,newProtectionRecord,observationClock,observationAge,portNodes,countryNodes,briefingFacts,briefingRotation,destinationClock,countryFlag,activitySeries,receiverCoverage,watchRing,watchOpacity,gaugeBand,tacticalStatusLights,watchCountdown,watchSector,mergedRows,metricTrend,displayMetricTrend,restartPulse,clearPulse,observeBriefingFlight,briefingFlightGeometry,reconcileChildren,setText,setAttr,setCountryLabel,svgSpec,syncSvg};return;}
+  if(typeof module!=='undefined'&&module.exports){module.exports={nexusGroups,nexusLayout,nexusPeers,nexusBoxes,nexusOverlap,nexusTrailProfile,useMinimalSessionCounter,minimalActivityPaths,densityTracker,recentRows,totals,protectionMix,newProtectionRecord,observationClock,observationAge,portNodes,countryNodes,briefingFacts,briefingRotation,destinationClock,countryFlag,activitySeries,receiverCoverage,watchRing,watchOpacity,gaugeBand,tacticalStatusLights,watchCountdown,watchSector,mergedRows,metricTrend,displayMetricTrend,restartPulse,clearPulse,observeBriefingFlight,briefingFlightGeometry,reconcileChildren,setText,setAttr,setCountryLabel,svgSpec,syncSvg};return;}
   const el=id=>document.getElementById(id),source=document.documentElement.dataset.source;
   const observation=observationClock(),rotation=briefingRotation();let lastBriefing=-Infinity,headsupTimer=null,stopHeadsupFlight=null;
   const tracker=densityTracker();
@@ -1049,8 +1158,8 @@
       }
       const path=paths.get(signal.code);if(!path)continue;
       const {a,b,mid}=path,[start,end]=signal.direction==='outbound'?[b,a]:[a,b];
-      for(let i=0;i<3;i++){
-        const trail=node('path',{d:`M${start} Q${mid} ${end}`,pathLength:1,class:'nexus-trail source-'+signal.family,style:`--trail-shift:${(2-i)*.055};--trail-opacity:${[.22,.5,1][i]};--trail-width:${[1.3,2.1,3.2][i]}`});trail.key='signal-'+signal.id+'-'+i;children.push(trail);
+      for(const [i,[opacity,width]] of nexusTrailProfile.entries()){
+        const trail=node('path',{d:`M${start} Q${mid} ${end}`,pathLength:1,class:'nexus-trail source-'+signal.family,style:`--trail-shift:${(nexusTrailProfile.length-1-i)*.029};--trail-opacity:${opacity};--trail-width:${width}`});trail.key='signal-'+signal.id+'-'+i;children.push(trail);
       }
     }
     children.push(core);
@@ -1059,13 +1168,9 @@
       const clip=node('clipPath',{id:'nexus-flag-'+p.code});clip.key=p.code;clip.append(node('circle',{cx:0,cy:0,r:p.r-3}));defs.append(clip);
       g.append(node('circle',{r:p.r,class:'nexus-country-face'}));
       const flag=node('g',{'clip-path':`url(#nexus-flag-${p.code})`});flag.append(node('use',{href:countryFlag(p.code),x:-p.r*1.6,y:-p.r*1.6,width:p.r*3.2,height:p.r*3.2}));g.append(flag);
-      g.append(node('text',{x:0,y:p.r+15,class:'nexus-country-label'},p.label.length>18?p.label.slice(0,17)+'…':p.label),node('text',{x:0,y:p.r+30,class:'nexus-country-count'},fmt(p.count)),node('title',{},p.label+': '+fmt(p.count)+' retained mapped records'));
+      g.append(node('text',{x:0,y:p.r+15,class:'nexus-country-label'},nexusDisplayName(p.label)),node('text',{x:0,y:p.r+30,class:'nexus-country-count'},fmt(p.count)),node('title',{},p.label+': '+fmt(p.count)+' retained mapped records'));
       p.ports.forEach(([port,count],i)=>{
-        // On the lower half, place satellites laterally/upward to keep
-        // the country name and count beneath the flag clear.
-        const lower=Math.sin(p.angle)>.45,side=Math.cos(p.angle)>=0?1:-1;
-        const angles=lower?(Math.abs(Math.cos(p.angle))<.32?[0,Math.PI,-Math.PI/2]:[0,-.7,-1.4].map(a=>side>0?a:Math.PI-a)):null;
-        const angle=angles?angles[i]:p.angle+(i-(p.ports.length-1)/2)*.61,dist=p.r+31,sy=Math.cos(angle)*dist,ty=Math.sin(angle)*dist;
+        const {x:sy,y:ty}=p.satellites[i];
         g.append(node('line',{x1:sy*p.r/Math.hypot(sy,ty),y1:ty*p.r/Math.hypot(sy,ty),x2:sy,y2:ty,class:'nexus-port-link'}),node('circle',{cx:sy,cy:ty,r:14,class:'nexus-port-face'}),node('text',{x:sy,y:ty+4,class:'nexus-port-label'},port),node('title',{},port+': '+count+' records'));
       });
       children.push(g);
