@@ -1,5 +1,10 @@
 # Changelog
 
+## Patch 019c-fix3.2 — Isolated public source verification (1.20.5)
+
+- Avoid anonymous GitHub REST API quota failures in the automated release: resolve the exact public tag using isolated unauthenticated Git and read release metadata with the existing Actions token. Verify every source attachment anonymously by exact size and SHA-256, with no credential forwarding or change to the no-overwrite guard.
+- Keep Living Orbit unchanged. The 1.20.4 release attempt stopped before source publication because the anonymous API rate-limit reset could not be accommodated by its bounded retry budget.
+
 ## Patch 019c-fix3.1 — Release metadata retry (1.20.4)
 
 - Preserve Living Orbit unchanged. The 1.20.3 attempt published its source release but stopped during anonymous source metadata verification (HTTP 403); no binary publication was attempted after that failure.

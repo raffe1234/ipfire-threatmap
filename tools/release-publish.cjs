@@ -228,7 +228,7 @@ async function retryRead(label, read, wait = ms => new Promise(resolve => setTim
 }
 async function api(url, token, request = fetch, retry = retryRead, retryMissing = false) {
     // All callers supply fixed GitHub API paths. Log no URL or credentials.
-    return retry(retryMissing ? 'Public release metadata read' : 'GitHub metadata read', async () => {
+    return retry(retryMissing ? 'Release metadata read' : 'GitHub metadata read', async () => {
         const headers = apiHeaders(token);
         if (retryMissing) headers['Cache-Control'] = 'no-cache';
         const r = await request(url, { headers, redirect: 'error', signal: AbortSignal.timeout(60000) });
@@ -257,25 +257,58 @@ async function checkStream(stream, asset) {
     assert.equal(size, asset.size, 'Incorrect size: ' + asset.name);
     assert.equal('sha256:' + hash.digest('hex'), asset.digest, 'Incorrect digest: ' + asset.name);
 }
-async function checkTag(release, request = fetch, retry = retryRead) {
-    const tag = release.record.git_tag;
-    const base = 'https://api.github.com/repos/' + project;
-    const ref = await api(base + '/git/ref/tags/' + tag, '', request, retry);
-    assert.equal(ref.ref, 'refs/tags/' + tag);
-    let obj = ref.object;
-    if (obj?.type === 'tag') {
-        assert.match(obj.sha, /^[0-9a-f]{40}$/);
-        obj = (await api(base + '/git/tags/' + obj.sha, '', request, retry)).object;
-    }
-    assert.equal(obj?.type, 'commit');
-    assert.equal(obj.sha, release.record.revision, 'Public source tag has wrong revision');
+// Verify actual public Git access without the runner's checkout credentials,
+// credential helpers, token environment, global config or .netrc. A fresh
+// private HOME/cwd avoids inheriting authentication from actions/checkout.
+function readPublicTagRefs(tag, run = execFileSync) {
+    assert.match(tag, /^v[0-9]+\.[0-9]+\.[0-9]+$/);
+    const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'threatmap-public-git-'));
+    const ref = 'refs/tags/' + tag;
+    try {
+        return run('git', ['-c', 'credential.helper=', '-c', 'http.extraHeader=',
+            '-c', 'http.followRedirects=false', 'ls-remote', '--exit-code',
+            'https://github.com/' + project + '.git', ref, ref + '^{}'], {
+            cwd: temp, encoding: 'utf8', timeout: 60000, maxBuffer: 65536,
+            stdio: ['ignore', 'pipe', 'pipe'],
+            env: { PATH: process.env.PATH || '/usr/bin:/bin', HOME: temp, XDG_CONFIG_HOME: temp,
+                LANG: 'C', LC_ALL: 'C', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null',
+                GIT_CONFIG_SYSTEM: '/dev/null', GIT_CONFIG_COUNT: '0',
+                GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: '/bin/false', SSH_ASKPASS: '/bin/false' },
+        });
+    } catch (error) {
+        // Do not surface arbitrary Git stderr or inherited process details.
+        if (error?.code === 'ETIMEDOUT' || /(?:Could not resolve host|Failed to connect|Connection (?:reset|timed out)|Operation timed out|returned error: (?:408|500|502|503|504))/i.test(String(error?.stderr || '')))
+            throw new TypeError('Anonymous Git transport interrupted');
+        if (error?.status === 2) throw new Error('Public source tag not found');
+        throw new Error('Anonymous Git tag lookup failed');
+    } finally { fs.rmSync(temp, { recursive: true, force: true }); }
 }
-async function checkSource(release, request = fetch, retry = retryRead) {
-    await checkTag(release, request, retry);
+async function checkTag(release, readRefs = readPublicTagRefs, retry = retryRead) {
+    const tag = release.record.git_tag, ref = 'refs/tags/' + tag;
+    assert.match(tag, /^v[0-9]+\.[0-9]+\.[0-9]+$/);
+    assert.match(release.record.revision, /^[0-9a-f]{40}$/);
+    const rows = new Map();
+    const output = await retry('Anonymous Git tag read', () => readRefs(tag));
+    for (const line of String(output).trimEnd().split('\n')) {
+        const match = /^([0-9a-f]{40})\t(.+)$/.exec(line);
+        assert(match && [ref, ref + '^{}'].includes(match[2]) && !rows.has(match[2]),
+            'Unexpected public Git tag response');
+        rows.set(match[2], match[1]);
+    }
+    assert(rows.has(ref), 'Public source tag not found');
+    // Lightweight tags report the commit directly; annotated tags include
+    // a peeled object. The expected digest is the already verified commit.
+    assert.equal(rows.get(ref + '^{}') ?? rows.get(ref), release.record.revision, 'Public source tag has wrong revision');
+}
+async function checkSource(release, request = fetch, retry = retryRead, token = '', readRefs = readPublicTagRefs) {
+    assert(typeof token === 'string' && !/\s/.test(token), 'Invalid release metadata token');
+    await checkTag(release, readRefs, retry);
     const tag = release.record.git_tag;
     const base = 'https://api.github.com/repos/' + project;
     const releaseBase = 'https://github.com/' + project + '/releases/download/' + tag + '/';
-    const metadata = await api(base + '/releases/tags/' + tag, '', request, retry, true);
+    // The Actions token is confined to this fixed API endpoint, never used
+    // for the Git proof or the subsequent downloads (including redirects).
+    const metadata = await api(base + '/releases/tags/' + tag, token, request, retry, true);
     assert(metadata.tag_name === tag && metadata.draft === false && metadata.prerelease === false,
         'Matching public release source offer missing');
     for (const asset of release.assets) {
@@ -416,4 +449,4 @@ if (require.main === module) {
         process.exitCode = 1;
     });
 }
-module.exports = { releasePlan, exportRelease, checkMetadata, checkVersions, checkPackage, checkTag, checkSource, retryRead, retryableStatus, readFailureKind, localRef, withAuth, copyBack, stage };
+module.exports = { releasePlan, exportRelease, checkMetadata, checkVersions, checkPackage, checkTag, readPublicTagRefs, checkSource, retryRead, retryableStatus, readFailureKind, localRef, withAuth, copyBack, stage };

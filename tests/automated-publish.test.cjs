@@ -109,7 +109,7 @@ test('real path publishes source before image; rehearsal never invokes a remote 
     const called = [];
     const sequence = ['requireUnused', 'checkTag', 'publishSource', 'checkSource', 'requireUnusedImage',
         'copyPublicImage', 'verifyPublicImage', 'finish', 'rehearseTransfer'];
-    const ops = Object.fromEntries(sequence.map(key => [key, async () => { called.push(key); }]));
+    const ops = Object.fromEntries(sequence.map(key => [key, async (...args) => { if (key === 'checkSource') assert.equal(args[1], 'dummy'); called.push(key); }]));
     const go = publish => transfer(release, 'out', 'from', 'back', 'pending', 'complete', publish, 'dummy', ops);
     assert.equal(await go(false), 'rehearsal-verified-no-publication');
     assert.deepEqual(called, ['requireUnused', 'rehearseTransfer']);

@@ -215,7 +215,11 @@ async function rehearseTransfer(release, from, back) {
     await checkLoopback(release.plan, back);
 }
 
-const operations = { requireUnused, checkTag, publishSource, checkSource, requireUnusedImage,
+const operations = { requireUnused, checkTag, publishSource,
+    checkSource: (release, token) => {
+        assert(token && !/\s/.test(token), 'GitHub Actions token required for release metadata');
+        return checkSource(release, fetch, retryRead, token);
+    }, requireUnusedImage,
     copyPublicImage, verifyPublicImage, rehearseTransfer, finish: (release, complete) =>
         gh(['release', 'edit', release.record.git_tag, '--notes', complete, '--latest']) };
 
@@ -237,7 +241,7 @@ async function transfer(release, out, from, back, pending, complete, publish, to
     }
     await step('verify source tag', () => ops.checkTag(release));
     await step('publish source release', () => ops.publishSource(release, out, pending));
-    await step('verify public source assets', () => ops.checkSource(release));
+    await step('verify public source assets', () => ops.checkSource(release, token));
     // Recheck the version immediately before registry write; no replacement.
     await step('recheck unused image version', () => ops.requireUnusedImage(release));
     await step('publish exact image', () => ops.copyPublicImage(release, from, token));

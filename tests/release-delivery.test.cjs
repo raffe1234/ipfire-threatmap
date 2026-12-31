@@ -167,7 +167,7 @@ test('source delivery preserves matching native libloc build records and base re
     assert.throws(() => preserveBuildRecords(evidence, target, 'amd64'), /ENOENT/);
 });
 
-const { releasePlan, exportRelease, checkMetadata, checkVersions, checkPackage, checkSource, checkTag, retryRead, retryableStatus,
+const { releasePlan, exportRelease, checkMetadata, checkVersions, checkPackage, checkSource, checkTag, readPublicTagRefs, retryRead, retryableStatus,
     localRef, withAuth, stage } = require('../tools/release-publish.cjs');
 
 test('stable export contains only exact approved source, index, release identity and checksums; rejects RC', async t => {
@@ -227,22 +227,27 @@ test('private package guard allows only exact approved bootstrap, stable index a
         async () => Response.json(meta, { headers: { Link: '<https://api.github.com/next>; rel="next"' } })), /additional metadata/);
 });
 
-test('public source check is anonymous and verifies tag, every asset, exact bytes and safe redirects', async t => {
+const tagProof = (release, scenario = {}) => tag => {
+    assert.equal(tag, release.record.git_tag);
+    const ref = 'refs/tags/' + tag, revision = scenario.wrongRevision ? 'b'.repeat(40) : release.record.revision;
+    return scenario.annotated ? 'c'.repeat(40) + '\t' + ref + '\n' + revision + '\t' + ref + '^{}\n' : revision + '\t' + ref + '\n';
+};
+
+test('only REST release metadata is authenticated; Git proof and every exact source asset remain public', async t => {
     const f = await fixture(t, '1.0.0');
     const release = await releasePlan(f.dir, f.seal);
     const prefix = 'https://github.com/raffe1234/ipfire-threatmap/releases/download/v1.0.0/';
     const assets = release.assets.map(a => ({ name: a.name, size: a.size, browser_download_url: prefix + a.name }));
     const fake = (scenario = {}) => async (target, options) => {
         const url = String(target);
-        assert(!options.headers?.Authorization);
-        if (url.includes('/git/ref/tags/')) {
-            return Response.json({ ref: 'refs/tags/v1.0.0', object: scenario.annotated ?
-                { type: 'tag', sha: 'b'.repeat(40) } : { type: 'commit', sha: scenario.wrongRevision ? 'b'.repeat(40) : release.record.revision } });
+        if (url.includes('/releases/tags/')) {
+            assert.equal(options.headers.Authorization, 'Bearer existing-actions-token');
+            assert.equal(options.redirect, 'error');
+            return Response.json({
+                tag_name: 'v1.0.0', draft: !!scenario.draft, prerelease: false, assets: scenario.missing ? assets.slice(1) : assets,
+            });
         }
-        if (url.includes('/git/tags/')) return Response.json({ object: { type: 'commit', sha: release.record.revision } });
-        if (url.includes('/releases/tags/')) return Response.json({
-            tag_name: 'v1.0.0', draft: !!scenario.draft, prerelease: false, assets: scenario.missing ? assets.slice(1) : assets,
-        });
+        assert(!options.headers?.Authorization);
         if (url.startsWith(prefix)) return new Response(null, { status: 302, headers: { Location:
             scenario.foreign ? 'http://127.0.0.1:9999/private' : 'https://release-assets.githubusercontent.com/' + url.slice(prefix.length) } });
         const asset = release.assets.find(a => url.endsWith('/' + a.name));
@@ -250,10 +255,11 @@ test('public source check is anonymous and verifies tag, every asset, exact byte
         const data = asset.bytes || fs.readFileSync(path.join(f.dir, 'source-delivery.tar.gz'));
         return new Response(scenario.corrupt ? Buffer.from('wrong') : data);
     };
-    await checkSource(release, fake());
-    await checkSource(release, fake({ annotated: true }));
+    const check = (scenario = {}) => checkSource(release, fake(scenario), retryRead, 'existing-actions-token', tagProof(release, scenario));
+    await check();
+    await check({ annotated: true });
     for (const scenario of [{ wrongRevision: true }, { draft: true }, { missing: true }, { foreign: true }, { corrupt: true }])
-        await assert.rejects(checkSource(release, fake(scenario)));
+        await assert.rejects(check(scenario));
 });
 
 test('public source retries interrupted streams and temporary HTTP failures from the original public URL', async t => {
@@ -267,9 +273,6 @@ test('public source retries interrupted streams and temporary HTTP failures from
     const request = async (target, options) => {
         const url = String(target);
         assert(!options.headers?.Authorization);
-        if (url.includes('/git/ref/tags/')) {
-            return Response.json({ ref: 'refs/tags/v1.0.0', object: { type: 'commit', sha: release.record.revision } });
-        }
         if (url.includes('/releases/tags/')) {
             assert.equal(options.headers['Cache-Control'], 'no-cache');
             if (++metadataReads <= 4) return new Response(null, { status: 404 });
@@ -296,7 +299,7 @@ test('public source retries interrupted streams and temporary HTTP failures from
         const data = asset.bytes || fs.readFileSync(path.join(f.dir, 'source-delivery.tar.gz'));
         return new Response(data);
     };
-    await checkSource(release, request, (label, action, _wait, visible) => retryRead(label, action, async ms => { waits.push(ms); }, visible));
+    await checkSource(release, request, (label, action, _wait, visible) => retryRead(label, action, async ms => { waits.push(ms); }, visible), '', tagProof(release));
     assert.equal(metadataReads, 5);
     assert.equal(starts.get(source.name), 3);
     assert.equal(downloads.get(source.name), 3);
@@ -377,10 +380,6 @@ test('automated publication exports the explicitly selected new stable version w
     await checkSource(release, async (target, opts) => {
         const url = String(target);
         assert(!opts.headers?.Authorization);
-        if (url.includes('/git/ref/tags/')) {
-            assert(url.endsWith('/v1.0.1'));
-            return Response.json({ ref: 'refs/tags/v1.0.1', object: { type: 'commit', sha: f.identity.revision } });
-        }
         if (url.includes('/releases/tags/')) {
             assert(url.endsWith('/v1.0.1'));
             return Response.json({ tag_name: 'v1.0.1', draft: false, prerelease: false,
@@ -389,20 +388,20 @@ test('automated publication exports the explicitly selected new stable version w
         const item = release.assets.find(a => url === prefix + a.name);
         assert(item);
         return new Response(item.bytes || fs.readFileSync(path.join(f.dir, 'source-delivery.tar.gz')));
-    });
+    }, retryRead, '', tagProof(release));
 });
 
-test('GitHub metadata rate limiting retries the observed timeout then secondary 403 without adding credentials', async () => {
-    const revision = 'a'.repeat(40), release = { record: { git_tag: 'v1.20.4', revision } };
+test('authenticated GitHub metadata still retries timeout and secondary 403', async () => {
+    const revision = 'a'.repeat(40), release = { record: { git_tag: 'v1.20.4', revision }, assets: [] };
     const waits = [];
     let calls = 0;
-    await checkTag(release, async (_url, options) => {
-        assert(!options.headers.Authorization);
+    await checkSource(release, async (_url, options) => {
+        assert.equal(options.headers.Authorization, 'Bearer existing-actions-token');
         calls++;
         if (calls === 1) throw new TypeError('simulated timeout', { cause: { code: 'ETIMEDOUT' } });
         if (calls === 2) return Response.json({ message: 'You have exceeded a secondary rate limit.' }, { status: 403 });
-        return Response.json({ ref: 'refs/tags/v1.20.4', object: { type: 'commit', sha: revision } });
-    }, (label, action, _wait, visible) => retryRead(label, action, async ms => waits.push(ms), visible));
+        return Response.json({ tag_name: 'v1.20.4', draft: false, prerelease: false, assets: [] });
+    }, (label, action, _wait, visible) => retryRead(label, action, async ms => waits.push(ms), visible), 'existing-actions-token', tagProof(release));
     assert.equal(calls, 3);
     assert.deepEqual(waits, [2000, 60000]);
 });
@@ -442,9 +441,43 @@ test('GitHub rate limiting is bounded and generic forbidden metadata fails immed
         new Response(null, { status: 403 }),
     ]) {
         let calls = 0;
-        await assert.rejects(checkTag({ record: { git_tag: 'v1.20.4', revision: 'a'.repeat(40) } }, async () => {
+        const release = { record: { git_tag: 'v1.20.4', revision: 'a'.repeat(40) }, assets: [] };
+        await assert.rejects(checkSource(release, async () => {
             calls++;return response;
-        }, (label, action, _wait, visible) => retryRead(label, action, async () => assert.fail('generic 403 must not retry'), visible)), /metadata request failed: 403/);
+        }, (label, action, _wait, visible) => retryRead(label, action, async () => assert.fail('generic 403 must not retry'), visible), 'existing-actions-token', tagProof(release)), /metadata request failed: 403/);
         assert.equal(calls, 1);
     }
+});
+
+test('anonymous Git tag lookup isolates credentials, config, cwd and exact ref arguments', async () => {
+    const revision = 'a'.repeat(40), release = { record: { git_tag: 'v1.20.5', revision } };
+    let temp;
+    const run = (binary, args, options) => {
+        assert.equal(binary, 'git');
+        assert.deepEqual(args, ['-c', 'credential.helper=', '-c', 'http.extraHeader=',
+            '-c', 'http.followRedirects=false', 'ls-remote', '--exit-code',
+            'https://github.com/raffe1234/ipfire-threatmap.git', 'refs/tags/v1.20.5', 'refs/tags/v1.20.5^{}']);
+        temp = options.cwd;
+        assert.equal(options.env.HOME, temp);
+        assert.equal(options.env.XDG_CONFIG_HOME, temp);
+        assert.equal(options.env.GIT_CONFIG_NOSYSTEM, '1');
+        assert.equal(options.env.GIT_CONFIG_GLOBAL, '/dev/null');
+        assert.equal(options.env.GIT_TERMINAL_PROMPT, '0');
+        for (const key of ['GH_TOKEN', 'GITHUB_TOKEN', 'GHCR_TOKEN', 'GIT_CONFIG_PARAMETERS', 'GIT_DIR', 'HTTP_PROXY'])
+            assert(!Object.hasOwn(options.env, key));
+        assert.equal(options.env.GIT_CONFIG_COUNT, '0');
+        assert.ok(fs.existsSync(temp));
+        return tagProof(release, { annotated: true })('v1.20.5');
+    };
+    await checkTag(release, tag => readPublicTagRefs(tag, run));
+    assert(!fs.existsSync(temp));
+    const ref = 'refs/tags/v1.20.5', row = revision + '\t' + ref + '\n';
+    for (const bad of ['', row + row, row + revision + '\trefs/tags/v1.20.6\n',
+        'b'.repeat(40) + '\t' + ref + '\n',
+        revision + '\t' + ref + '^{}\n',
+        row + 'b'.repeat(40) + '\t' + ref + '^{}\n'])
+        await assert.rejects(checkTag(release, () => bad));
+    await assert.rejects(checkTag(release, tag => readPublicTagRefs(tag, () => {
+        const error = new Error('simulated private response');error.status = 128;error.stderr = 'sensitive URL';throw error;
+    })), /Anonymous Git tag lookup failed/);
 });
