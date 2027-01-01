@@ -1,5 +1,10 @@
 # Changelog
 
+## Patch 019f — Threat Tree / Living Canopy (1.23.0)
+
+- Add a seventh Situation Room Feel with a bottom-root geographic hierarchy, observed country flags, protection families and destination ports. Retained group growth, withering and revival, direction-aware event lights and local DNS root pulse reuse existing source data, theme and motion controls.
+- Bound the tree to twelve countries and three observed ports per family, expose omitted-country scope, and retain the independent Live/Demo, profile, rotation, Skin and screen-protection contracts.
+
 ## Documentation after 1.22.0 (019e-docs)
 
 - Show only the animated Nexus / Orbit Demo capture in the README gallery; retain the documented Live still in the User Guide. No runtime or image version changes.

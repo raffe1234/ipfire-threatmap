@@ -1209,98 +1209,98 @@
 }
 
 /* Nexus / Orbit: one retained-data topology, two contrast-aware palettes. */
-:root[data-feel=nexus]{--bg:var(--theme-surface);--panel:var(--theme-panel);--line:var(--theme-border);--text:var(--theme-text);--muted:var(--theme-muted);--accent:var(--theme-accent);--security-firewall:var(--theme-firewall);--security-blocklists:var(--theme-blocklists);--security-ips:var(--theme-ips);--security-dns:var(--theme-dns)}
+:root:is([data-feel=nexus],[data-feel=threat-tree]){--bg:var(--theme-surface);--panel:var(--theme-panel);--line:var(--theme-border);--text:var(--theme-text);--muted:var(--theme-muted);--accent:var(--theme-accent);--security-firewall:var(--theme-firewall);--security-blocklists:var(--theme-blocklists);--security-ips:var(--theme-ips);--security-dns:var(--theme-dns)}
 /* Structural links need their own ink: panel borders are deliberately faint
    and disappear against translucent skin artwork. Keep event colors separate. */
-:root[data-feel=nexus]{--nexus-link-ink:#718d9e}
-:root[data-feel=nexus][data-room-color=light]{--nexus-link-ink:#405969}
-:root[data-feel=nexus][data-theme=light]{color-scheme:light}
-@media(prefers-color-scheme:light){:root[data-feel=nexus][data-theme=system]{color-scheme:light}}
-[data-feel=nexus] [hidden]{display:none!important}
-[data-feel=nexus] body{height:100vh;min-height:100vh;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:.55rem}
-[data-feel=nexus] .wall-header{background:var(--panel);box-shadow:none;gap:.65rem}
-[data-feel=nexus] .wall-brand{margin:0;gap:.4rem}
-[data-feel=nexus] .brand-name{border:0;padding:0;font-size:1.55rem}
-[data-feel=nexus] .ops-product{font-size:1.1rem}
-[data-feel=nexus] .feel-heading{display:none}
-[data-feel=nexus] #feel-title{font-size:1.35rem;letter-spacing:.13em}
-[data-feel=nexus] .wall-state{margin-left:auto}
-[data-feel=nexus] .clock time{font-size:1.35rem}
-[data-feel=nexus] .wall-main{grid-template-columns:minmax(10rem,11fr) minmax(0,65fr) minmax(0,24fr);grid-template-rows:minmax(0,1fr);gap:.65rem;min-height:0}
-[data-feel=nexus] :is(.minimal-left,.minimal-center,.nexus-right){min-width:0;min-height:0;display:flex;flex-direction:column;gap:.5rem}
-[data-feel=nexus] .minimal-center{display:grid;grid-template-rows:minmax(0,1fr) clamp(5rem,15vh,10rem)}
-[data-feel=nexus] .activity-cards{display:grid;grid-template-columns:1fr;grid-template-rows:repeat(5,minmax(min-content,1fr));flex:1}
-[data-feel=nexus] :is(.metric,.flow,.ocean){background:var(--panel);border:1px solid var(--line);border-radius:.45rem;box-shadow:none}
-[data-feel=nexus] :is(.wall-header,.ocean)::before,[data-feel=nexus] :is(.wall-header,.ocean)::after{display:none}
-[data-feel=nexus] :is(.metric,.flow){border-left:3px solid var(--source-color)}
-[data-feel=nexus] .metric{display:flex;flex-direction:column;justify-content:center;gap:.35rem}
-[data-feel=nexus] .metric h2{color:var(--text);font-size:1rem}
-[data-feel=nexus] .metric-values{display:flex;flex-direction:column;gap:.1rem;align-items:flex-start}
-[data-feel=nexus] .metric-values b{font-size:clamp(1.6rem,2.05vw,3.2rem);line-height:1.04;color:var(--source-color);font-variant-numeric:tabular-nums;overflow-wrap:anywhere;letter-spacing:-.03em}
-[data-feel=nexus] #metric-received .metric-values b{color:var(--text)}
-[data-feel=nexus] .metric-values span{color:var(--muted)}
-[data-feel=nexus] .metric :is(p,.session-line,.activity-trend){display:none}
-[data-feel=nexus] #minimal-coverage{font-size:.77rem;color:var(--muted)}
-[data-feel=nexus] .nexus-stage{display:flex;flex-direction:column;min-height:0;background:var(--bg);padding:.4rem;position:relative}
-[data-feel=nexus] .nexus-stage:fullscreen{background:var(--bg);padding:1rem;--screen-pad-block:1rem;--screen-pad-inline:1rem}
-[data-feel=nexus] .nexus-heading{display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap}
-[data-feel=nexus] .nexus-controls{display:flex;align-items:center;gap:.4rem;font-size:.75rem}
-[data-feel=nexus] .nexus-controls details{position:relative}
-[data-feel=nexus] .nexus-controls summary{cursor:pointer;color:var(--muted)}
-[data-feel=nexus] .nexus-controls details p{position:absolute;right:0;top:1.4rem;width:min(22rem,65vw);background:var(--panel);padding:.55rem;border:1px solid var(--line);z-index:5}
-[data-feel=nexus] .nexus-viewport{flex:1;min-width:0;min-height:0;position:relative;display:grid;grid-template: minmax(0,1fr)/minmax(0,1fr)}
-[data-feel=nexus] #nexus-orbit{display:block;width:100%;height:100%;min-height:0;overflow:hidden}
-[data-feel=nexus] #nexus-label-layer{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-[data-feel=nexus] #nexus-orbit.nexus-raster-labels .nexus-contact text{opacity:0}
+:root:is([data-feel=nexus],[data-feel=threat-tree]){--nexus-link-ink:#718d9e}
+:root:is([data-feel=nexus],[data-feel=threat-tree])[data-room-color=light]{--nexus-link-ink:#405969}
+:root:is([data-feel=nexus],[data-feel=threat-tree])[data-theme=light]{color-scheme:light}
+@media(prefers-color-scheme:light){:root:is([data-feel=nexus],[data-feel=threat-tree])[data-theme=system]{color-scheme:light}}
+:is([data-feel=nexus],[data-feel=threat-tree]) [hidden]{display:none!important}
+:is([data-feel=nexus],[data-feel=threat-tree]) body{height:100vh;min-height:100vh;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:.55rem}
+:is([data-feel=nexus],[data-feel=threat-tree]) .wall-header{background:var(--panel);box-shadow:none;gap:.65rem}
+:is([data-feel=nexus],[data-feel=threat-tree]) .wall-brand{margin:0;gap:.4rem}
+:is([data-feel=nexus],[data-feel=threat-tree]) .brand-name{border:0;padding:0;font-size:1.55rem}
+:is([data-feel=nexus],[data-feel=threat-tree]) .ops-product{font-size:1.1rem}
+:is([data-feel=nexus],[data-feel=threat-tree]) .feel-heading{display:none}
+:is([data-feel=nexus],[data-feel=threat-tree]) #feel-title{font-size:1.35rem;letter-spacing:.13em}
+:is([data-feel=nexus],[data-feel=threat-tree]) .wall-state{margin-left:auto}
+:is([data-feel=nexus],[data-feel=threat-tree]) .clock time{font-size:1.35rem}
+:is([data-feel=nexus],[data-feel=threat-tree]) .wall-main{grid-template-columns:minmax(10rem,11fr) minmax(0,65fr) minmax(0,24fr);grid-template-rows:minmax(0,1fr);gap:.65rem;min-height:0}
+:is([data-feel=nexus],[data-feel=threat-tree]) :is(.minimal-left,.minimal-center,.nexus-right){min-width:0;min-height:0;display:flex;flex-direction:column;gap:.5rem}
+:is([data-feel=nexus],[data-feel=threat-tree]) .minimal-center{display:grid;grid-template-rows:minmax(0,1fr) clamp(5rem,15vh,10rem)}
+:is([data-feel=nexus],[data-feel=threat-tree]) .activity-cards{display:grid;grid-template-columns:1fr;grid-template-rows:repeat(5,minmax(min-content,1fr));flex:1}
+:is([data-feel=nexus],[data-feel=threat-tree]) :is(.metric,.flow,.ocean){background:var(--panel);border:1px solid var(--line);border-radius:.45rem;box-shadow:none}
+:is([data-feel=nexus],[data-feel=threat-tree]) :is(.wall-header,.ocean)::before,:is([data-feel=nexus],[data-feel=threat-tree]) :is(.wall-header,.ocean)::after{display:none}
+:is([data-feel=nexus],[data-feel=threat-tree]) :is(.metric,.flow){border-left:3px solid var(--source-color)}
+:is([data-feel=nexus],[data-feel=threat-tree]) .metric{display:flex;flex-direction:column;justify-content:center;gap:.35rem}
+:is([data-feel=nexus],[data-feel=threat-tree]) .metric h2{color:var(--text);font-size:1rem}
+:is([data-feel=nexus],[data-feel=threat-tree]) .metric-values{display:flex;flex-direction:column;gap:.1rem;align-items:flex-start}
+:is([data-feel=nexus],[data-feel=threat-tree]) .metric-values b{font-size:clamp(1.6rem,2.05vw,3.2rem);line-height:1.04;color:var(--source-color);font-variant-numeric:tabular-nums;overflow-wrap:anywhere;letter-spacing:-.03em}
+:is([data-feel=nexus],[data-feel=threat-tree]) #metric-received .metric-values b{color:var(--text)}
+:is([data-feel=nexus],[data-feel=threat-tree]) .metric-values span{color:var(--muted)}
+:is([data-feel=nexus],[data-feel=threat-tree]) .metric :is(p,.session-line,.activity-trend){display:none}
+:is([data-feel=nexus],[data-feel=threat-tree]) #minimal-coverage{font-size:.77rem;color:var(--muted)}
+:is([data-feel=nexus],[data-feel=threat-tree]) .nexus-stage{display:flex;flex-direction:column;min-height:0;background:var(--bg);padding:.4rem;position:relative}
+:is([data-feel=nexus],[data-feel=threat-tree]) .nexus-stage:fullscreen{background:var(--bg);padding:1rem;--screen-pad-block:1rem;--screen-pad-inline:1rem}
+:is([data-feel=nexus],[data-feel=threat-tree]) .nexus-heading{display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap}
+:is([data-feel=nexus],[data-feel=threat-tree]) .nexus-controls{display:flex;align-items:center;gap:.4rem;font-size:.75rem}
+:is([data-feel=nexus],[data-feel=threat-tree]) .nexus-controls details{position:relative}
+:is([data-feel=nexus],[data-feel=threat-tree]) .nexus-controls summary{cursor:pointer;color:var(--muted)}
+:is([data-feel=nexus],[data-feel=threat-tree]) .nexus-controls details p{position:absolute;right:0;top:1.4rem;width:min(22rem,65vw);background:var(--panel);padding:.55rem;border:1px solid var(--line);z-index:5}
+:is([data-feel=nexus],[data-feel=threat-tree]) .nexus-viewport{flex:1;min-width:0;min-height:0;position:relative;display:grid;grid-template: minmax(0,1fr)/minmax(0,1fr)}
+:is([data-feel=nexus],[data-feel=threat-tree]) #nexus-orbit{display:block;width:100%;height:100%;min-height:0;overflow:hidden}
+:is([data-feel=nexus],[data-feel=threat-tree]) #nexus-label-layer{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+:is([data-feel=nexus],[data-feel=threat-tree]) #nexus-orbit.nexus-raster-labels .nexus-contact text{opacity:0}
 @media print,(forced-colors:active){
- [data-feel=nexus] #nexus-label-layer{display:none!important}
- [data-feel=nexus] #nexus-orbit.nexus-raster-labels .nexus-contact text{opacity:1}
+ :is([data-feel=nexus],[data-feel=threat-tree]) #nexus-label-layer{display:none!important}
+ :is([data-feel=nexus],[data-feel=threat-tree]) #nexus-orbit.nexus-raster-labels .nexus-contact text{opacity:1}
 }
-[data-feel=nexus] #nexus-orbit text{text-anchor:middle;fill:var(--text);font-weight:600}
-[data-feel=nexus] .nexus-ring{fill:none;stroke:var(--nexus-link-ink);stroke-opacity:.55;stroke-width:1.5;stroke-dasharray:2 6}
-[data-feel=nexus] .nexus-core-face{fill:var(--panel);stroke:var(--accent);stroke-width:4}
-[data-feel=nexus] .nexus-shield{fill:none;stroke:var(--security-firewall);stroke-width:3}
-[data-feel=nexus] .nexus-core-name{font-size:25px}
-[data-feel=nexus] .nexus-core-label{font-size:12px;letter-spacing:2px}
-[data-feel=nexus] .nexus-country-face{fill:var(--panel);stroke:var(--accent);stroke-width:3}
-[data-feel=nexus] .nexus-country-label{font-size:14px}
-[data-feel=nexus] .nexus-country-count{font-size:13px;fill:var(--muted)!important}
-[data-feel=nexus] :is(.nexus-port-link,.nexus-link){fill:none;stroke:var(--nexus-link-ink);stroke-width:1;stroke-linecap:round}
-[data-feel=nexus] .nexus-link{stroke-width:1.15}
-[data-feel=nexus] .nexus-port-face{fill:var(--panel);stroke:var(--nexus-link-ink);stroke-width:1.2}
-[data-feel=nexus] .nexus-port-label{font-size:9px}
-[data-feel=nexus] :is(.nexus-heartbeat,.nexus-event-light){fill:none;stroke-linecap:round;pointer-events:none}
-[data-feel=nexus] .nexus-heartbeat{stroke:var(--accent)}
-[data-feel=nexus] .nexus-dns-pulse{fill:none;stroke:var(--security-dns);stroke-width:4;pointer-events:none}
-[data-feel=nexus]:is([data-map-motion=off],.snapshot-stale) :is(.nexus-heartbeat,.nexus-event-light,.nexus-dns-pulse){display:none}
-[data-feel=nexus] .nexus-source{align-self:flex-end;font-size:.7rem}
-[data-feel=nexus][data-source=demo] .nexus-source{color:var(--demo-text);background:var(--demo-bg)}
-[data-feel=nexus] .nexus-right{overflow:auto}
-[data-feel=nexus] .nexus-right .source-status{flex:0 0 auto}
-[data-feel=nexus] .nexus-right .source-status .observation-clock{display:none}
-[data-feel=nexus] .nexus-right .source-status p{border-color:var(--line);padding:.15rem 0;font-size:.78rem}
-[data-feel=nexus] .nexus-right .flow{flex:1;min-height:7.5rem;overflow:hidden;padding:.45rem}
-[data-feel=nexus] .nexus-right .flow li{border-color:var(--line);font-size:.78rem;padding:.19rem 0}
-[data-feel=nexus] .nexus-right .flow time{font-size:.72rem}
-[data-feel=nexus] .nexus-right .flow span{min-width:0}
-[data-feel=nexus] .ocean h3{color:var(--text);border-color:var(--line)}
-[data-feel=nexus] .ops-trend{display:flex;min-height:0;padding:.3rem}
-[data-feel=nexus] .ops-trend>:not(svg){display:none}
-[data-feel=nexus] #ops-trend-chart{width:100%;height:100%;max-height:none;overflow:visible}
-[data-feel=nexus] .minimal-series{stroke:var(--source-color);stroke-width:1.6;fill:none;stroke-linecap:round;stroke-linejoin:round}
-[data-feel=nexus] .minimal-baseline{stroke:var(--line);fill:none}
-[data-feel=nexus] .minimal-time{fill:var(--muted);font-size:11px}
+:is([data-feel=nexus],[data-feel=threat-tree]) #nexus-orbit text{text-anchor:middle;fill:var(--text);font-weight:600}
+:is([data-feel=nexus],[data-feel=threat-tree]) .nexus-ring{fill:none;stroke:var(--nexus-link-ink);stroke-opacity:.55;stroke-width:1.5;stroke-dasharray:2 6}
+:is([data-feel=nexus],[data-feel=threat-tree]) .nexus-core-face{fill:var(--panel);stroke:var(--accent);stroke-width:4}
+:is([data-feel=nexus],[data-feel=threat-tree]) .nexus-shield{fill:none;stroke:var(--security-firewall);stroke-width:3}
+:is([data-feel=nexus],[data-feel=threat-tree]) .nexus-core-name{font-size:25px}
+:is([data-feel=nexus],[data-feel=threat-tree]) .nexus-core-label{font-size:12px;letter-spacing:2px}
+:is([data-feel=nexus],[data-feel=threat-tree]) .nexus-country-face{fill:var(--panel);stroke:var(--accent);stroke-width:3}
+:is([data-feel=nexus],[data-feel=threat-tree]) .nexus-country-label{font-size:14px}
+:is([data-feel=nexus],[data-feel=threat-tree]) .nexus-country-count{font-size:13px;fill:var(--muted)!important}
+:is([data-feel=nexus],[data-feel=threat-tree]) :is(.nexus-port-link,.nexus-link){fill:none;stroke:var(--nexus-link-ink);stroke-width:1;stroke-linecap:round}
+:is([data-feel=nexus],[data-feel=threat-tree]) .nexus-link{stroke-width:1.15}
+:is([data-feel=nexus],[data-feel=threat-tree]) .nexus-port-face{fill:var(--panel);stroke:var(--nexus-link-ink);stroke-width:1.2}
+:is([data-feel=nexus],[data-feel=threat-tree]) .nexus-port-label{font-size:9px}
+:is([data-feel=nexus],[data-feel=threat-tree]) :is(.nexus-heartbeat,.nexus-event-light){fill:none;stroke-linecap:round;pointer-events:none}
+:is([data-feel=nexus],[data-feel=threat-tree]) .nexus-heartbeat{stroke:var(--accent)}
+:is([data-feel=nexus],[data-feel=threat-tree]) .nexus-dns-pulse{fill:none;stroke:var(--security-dns);stroke-width:4;pointer-events:none}
+:is([data-feel=nexus],[data-feel=threat-tree]):is([data-map-motion=off],.snapshot-stale) :is(.nexus-heartbeat,.nexus-event-light,.nexus-dns-pulse){display:none}
+:is([data-feel=nexus],[data-feel=threat-tree]) .nexus-source{align-self:flex-end;font-size:.7rem}
+:is([data-feel=nexus],[data-feel=threat-tree])[data-source=demo] .nexus-source{color:var(--demo-text);background:var(--demo-bg)}
+:is([data-feel=nexus],[data-feel=threat-tree]) .nexus-right{overflow:auto}
+:is([data-feel=nexus],[data-feel=threat-tree]) .nexus-right .source-status{flex:0 0 auto}
+:is([data-feel=nexus],[data-feel=threat-tree]) .nexus-right .source-status .observation-clock{display:none}
+:is([data-feel=nexus],[data-feel=threat-tree]) .nexus-right .source-status p{border-color:var(--line);padding:.15rem 0;font-size:.78rem}
+:is([data-feel=nexus],[data-feel=threat-tree]) .nexus-right .flow{flex:1;min-height:7.5rem;overflow:hidden;padding:.45rem}
+:is([data-feel=nexus],[data-feel=threat-tree]) .nexus-right .flow li{border-color:var(--line);font-size:.78rem;padding:.19rem 0}
+:is([data-feel=nexus],[data-feel=threat-tree]) .nexus-right .flow time{font-size:.72rem}
+:is([data-feel=nexus],[data-feel=threat-tree]) .nexus-right .flow span{min-width:0}
+:is([data-feel=nexus],[data-feel=threat-tree]) .ocean h3{color:var(--text);border-color:var(--line)}
+:is([data-feel=nexus],[data-feel=threat-tree]) .ops-trend{display:flex;min-height:0;padding:.3rem}
+:is([data-feel=nexus],[data-feel=threat-tree]) .ops-trend>:not(svg){display:none}
+:is([data-feel=nexus],[data-feel=threat-tree]) #ops-trend-chart{width:100%;height:100%;max-height:none;overflow:visible}
+:is([data-feel=nexus],[data-feel=threat-tree]) .minimal-series{stroke:var(--source-color);stroke-width:1.6;fill:none;stroke-linecap:round;stroke-linejoin:round}
+:is([data-feel=nexus],[data-feel=threat-tree]) .minimal-baseline{stroke:var(--line);fill:none}
+:is([data-feel=nexus],[data-feel=threat-tree]) .minimal-time{fill:var(--muted);font-size:11px}
 @media(max-width:1050px),(max-aspect-ratio:4/3),(max-height:720px){
- [data-feel=nexus] body{height:auto;grid-template-rows:auto auto auto}
- [data-feel=nexus] .wall-main{display:flex;flex-direction:column}
- [data-feel=nexus] .activity-cards{grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));grid-template-rows:auto}
- [data-feel=nexus] .minimal-center{grid-template-rows:auto 7rem}
- [data-feel=nexus] .nexus-viewport{flex:auto;aspect-ratio:10/7}
- [data-feel=nexus] .nexus-right{display:grid;grid-template-columns:repeat(auto-fit,minmax(15rem,1fr))}
+ :is([data-feel=nexus],[data-feel=threat-tree]) body{height:auto;grid-template-rows:auto auto auto}
+ :is([data-feel=nexus],[data-feel=threat-tree]) .wall-main{display:flex;flex-direction:column}
+ :is([data-feel=nexus],[data-feel=threat-tree]) .activity-cards{grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));grid-template-rows:auto}
+ :is([data-feel=nexus],[data-feel=threat-tree]) .minimal-center{grid-template-rows:auto 7rem}
+ :is([data-feel=nexus],[data-feel=threat-tree]) .nexus-viewport{flex:auto;aspect-ratio:10/7}
+ :is([data-feel=nexus],[data-feel=threat-tree]) .nexus-right{display:grid;grid-template-columns:repeat(auto-fit,minmax(15rem,1fr))}
 }
 
-[data-feel=nexus] .source-status :is(#sr-transport,#sr-receiver)::before{content:"";display:inline-block;width:.55rem;height:.55rem;border-radius:50%;background:var(--muted);margin-right:.4rem}
-[data-feel=nexus] .source-status :is(#sr-transport,#sr-receiver)[data-active=true]::before{background:var(--accent)}
+:is([data-feel=nexus],[data-feel=threat-tree]) .source-status :is(#sr-transport,#sr-receiver)::before{content:"";display:inline-block;width:.55rem;height:.55rem;border-radius:50%;background:var(--muted);margin-right:.4rem}
+:is([data-feel=nexus],[data-feel=threat-tree]) .source-status :is(#sr-transport,#sr-receiver)[data-active=true]::before{background:var(--accent)}
 
 /* Native flags and the rotation curtain are deliberately not recolored.
    SVG gradients, pattern fills and generated globe layers use the same
@@ -1340,3 +1340,20 @@
 :root[data-room-color=light][data-feel=sentinel] .country-node-share{stroke:var(--room-light-panel)}
 :root[data-room-color=light][data-feel=sentinel] .globe-mode #world-map .country-shape:not([data-heat]){fill-opacity:.75;stroke-opacity:.75}
 :root[data-room-color=light][data-feel=sentinel] .sentinel-projector{filter:none}
+
+/* Living Canopy uses the relationship wallboard shell and the shared palette. */
+:root[data-feel=threat-tree]{--tree-wither:#69422d;--tree-healthy:#5a9e90}
+:root[data-feel=threat-tree][data-room-color=light]{--tree-wither:#9b7758;--tree-healthy:#327d70}
+[data-feel=threat-tree] .tree-branch{fill:none;stroke:var(--tree-healthy);stroke:color-mix(in srgb,var(--tree-healthy) var(--tree-life,100%),var(--tree-wither));stroke-linecap:round}
+[data-feel=threat-tree] .tree-root-face,[data-feel=threat-tree] .tree-geo-face{fill:var(--panel);stroke:var(--accent);stroke-width:1.6}
+[data-feel=threat-tree] .tree-root-face{stroke-width:3}
+[data-feel=threat-tree] .tree-root-title{font-size:19px}
+[data-feel=threat-tree] .tree-root-subtitle{font-size:10px;letter-spacing:1.8px}
+[data-feel=threat-tree] .tree-region-label{font-size:12px}
+[data-feel=threat-tree] .tree-country-name{font-size:12px}
+[data-feel=threat-tree] .tree-count{font-size:10px;fill:var(--muted)!important}
+[data-feel=threat-tree] .tree-family-face{fill:var(--panel);stroke-width:1.1}
+[data-feel=threat-tree] .tree-small{font-size:9px}
+[data-feel=threat-tree] :is(.tree-lights,.tree-root-pulse){fill:none;stroke-linecap:round;pointer-events:none}
+[data-feel=threat-tree] .tree-root-pulse{stroke-width:3}
+[data-feel=threat-tree]:is([data-map-motion=off],.snapshot-stale) :is(.tree-lights,.tree-root-pulse){display:none}

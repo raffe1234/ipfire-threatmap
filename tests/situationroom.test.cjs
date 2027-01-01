@@ -492,7 +492,7 @@ test('Nexus viewport expands without distorting nodes and reflows on resize or f
 
 test('Nexus desktop grid gives the orbit 65 of 100 fractional shares',()=>{
  const css=require('node:fs').readFileSync(require('node:path').join(__dirname,'../web/situationroom.css'),'utf8');
- const rule=css.match(/\[data-feel=nexus\] \.wall-main\{[^}]*grid-template-columns:([^;]+);/);
+ const rule=css.match(/:is\(\[data-feel=nexus\],\[data-feel=threat-tree\]\) \.wall-main\{[^}]*grid-template-columns:([^;]+);/);
  assert.ok(rule);
  // All three shares must use the same flex unit; 11fr beside 1fr
  // would reserve most of the available space for the counter column.
@@ -605,8 +605,8 @@ test('Nexus keeps stable anchors through rank changes and reuses the visible SVG
 
 test('Nexus country and port links remain distinct over light skin artwork and dark surfaces',()=>{
  const css=require('node:fs').readFileSync(require('node:path').join(__dirname,'../web/situationroom.css'),'utf8');
- const dark=css.match(/:root\[data-feel=nexus\]\{--nexus-link-ink:(#[0-9a-f]{6})\}/)[1];
- const light=css.match(/:root\[data-feel=nexus\]\[data-room-color=light\]\{--nexus-link-ink:(#[0-9a-f]{6})\}/)[1];
+ const dark=css.match(/:root:is\(\[data-feel=nexus\],\[data-feel=threat-tree\]\)\{--nexus-link-ink:(#[0-9a-f]{6})\}/)[1];
+ const light=css.match(/:root:is\(\[data-feel=nexus\],\[data-feel=threat-tree\]\)\[data-room-color=light\]\{--nexus-link-ink:(#[0-9a-f]{6})\}/)[1];
  const luminance=hex=>{const values=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);return values[0]*.2126+values[1]*.7152+values[2]*.0722;};
  const contrast=(a,b)=>(Math.max(luminance(a),luminance(b))+.05)/(Math.min(luminance(a),luminance(b))+.05);
  // Include representative pale and muted midtone scenery as well as solid backgrounds.
@@ -716,4 +716,29 @@ test('Nexus raster overlay is decorative and leaves native labels visible for st
  assert.match(css,/#nexus-orbit\.nexus-raster-labels \.nexus-contact text\{opacity:0\}/);
  assert.match(css,/@media print,\(forced-colors:active\)\{[^}]*#nexus-label-layer\{display:none!important\}/);
  assert.match(css,/#nexus-orbit\.nexus-raster-labels \.nexus-contact text\{opacity:1\}/);
+});
+
+test('Living Canopy groups observed peers into bounded geographic and family branches',()=>{
+ const {treeGroups,treeLayout,treeRoute,treeStage,treeLimit,treeFadeMs,treeGrowMs}=require('../web/situationroom.js');
+ const fw=(code,port='443',protocol='TCP')=>({location:{country:code,country_name:code},port,protocol});
+ const data=treeGroups({events:[fw('SE'),fw('SE','22'),fw('SE','0'),fw('SE','53','ICMP'),fw('US')],ips:{events:[{location:{country:'SE'},external_peer:true,direction:'outbound',destination_port:80,protocol:'TCP'},{location:{country:'SE'},direction:'internal',destination_port:123,protocol:'UDP'}]},blocklists:{events:[]}});
+ assert.equal(data.nodes.length,2);
+ const se=data.nodes.find(g=>g.code==='SE');assert.equal(se.region,'Northern Europe');assert.equal(se.continent,'Europe');assert.equal(se.count,5);
+ assert.deepEqual(se.families.matched.ports,[['22',1],['443',1]]);
+ assert.deepEqual(se.families.ips.ports,[['80',1]]);
+ const layout=treeLayout(data.nodes);
+ assert.equal(layout.nodes.find(n=>n.id==='root').y,648);
+ assert.ok(layout.nodes.find(n=>n.id==='g:SE').y<layout.nodes.find(n=>n.id==='r:Europe:Northern Europe').y);
+ assert.equal(layout.nodes.find(n=>n.id==='dns').parent,'root');
+ assert.ok(treeRoute(layout,{code:'SE',family:'matched',port:'443'}).startsWith('M600 648'));
+ assert.equal(treeRoute(layout,{code:'SE',family:'blocklists',port:'443'}),'');
+ assert.ok(treeRoute(layout,{family:'dns'}));
+ assert.equal(treeStage(1,false,treeFadeMs),0);
+ assert.equal(treeStage(0,true,treeGrowMs),1);
+ assert.ok(treeStage(.3,true,100)>.3);
+ const crowded=treeGroups({events:'SE US NL IN PK DE FR GB CN JP AU DK NO FI PL ES'.split(' ').map(c=>fw(c))});
+ assert.equal(crowded.nodes.length,treeLimit);assert.equal(crowded.omitted,4);
+ const graph=treeLayout(crowded.nodes);assert.ok(graph.nodes.every(n=>n.x>=0&&n.x<=graph.width));
+ assert.equal(new Set(graph.nodes.map(n=>n.id)).size,graph.nodes.length);
+ for(const edge of graph.edges)assert.ok(graph.nodes.some(n=>n.id===edge.id));
 });

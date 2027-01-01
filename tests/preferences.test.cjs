@@ -384,7 +384,7 @@ test('all Situation Room Feels resolve explicit themes and follow system changes
  }
  const vm=require('node:vm'),fs=require('node:fs');
  const code=fs.readFileSync('web/preferences.js','utf8');
- for(const feel of ['command-center','security-operations','sentinel','tactical','threat-wall','nexus']){
+ for(const feel of ['command-center','security-operations','sentinel','tactical','threat-wall','nexus','threat-tree']){
   for(const theme of ['original','dark','light','system']){
    const {data}=fixture([['ipfire-threatmap.v1.theme',theme]]);
    const dataset={view:'situationroom',source:'live',feel},document={documentElement:{dataset}};

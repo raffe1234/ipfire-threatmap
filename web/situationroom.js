@@ -272,6 +272,91 @@
     limit=Math.max(0,Math.min(nexusLimit,limit));
     return {nodes:ordered.slice(0,limit).map(g=>({...g,ports:[...g.ports].sort((a,b)=>b[1]-a[1]||Number(a[0])-Number(b[0])).slice(0,nexusPortLimit)})),omitted:ordered.slice(limit).reduce((n,g)=>n+g.count,0),countries:ordered.length};
   }
+  // Country grouping is geographic display metadata, not network topology.
+  const treeRegions=new Map();
+  for(const [continent,region,codes] of [
+    ['Europe','Northern Europe','AX DK EE FO FI GB GG IE IM IS JE LT LV NO SE SJ'],
+    ['Europe','Western Europe','AT BE CH DE FR LI LU MC NL'],
+    ['Europe','Southern Europe','AD AL BA ES GI GR HR IT ME MK MT PT RS SI SM VA XK'],
+    ['Europe','Eastern Europe','BG BY CZ HU MD PL RO RU SK UA'],
+    ['Asia','Eastern Asia','CN HK JP KP KR MN MO TW'],
+    ['Asia','South-East Asia','BN ID KH LA MM MY PH SG TH TL VN'],
+    ['Asia','Southern Asia','AF BD BT IN IR LK MV NP PK'],
+    ['Asia','Central Asia','KZ KG TJ TM UZ'],
+    ['Asia','Western Asia','AE AM AZ BH CY GE IL IQ JO KW LB OM PS QA SA SY TR YE'],
+    ['Africa','Northern Africa','DZ EG EH LY MA SD TN'],
+    ['Africa','Western Africa','BF BJ CI CV GH GM GN GW LR ML MR NE NG SH SL SN TG'],
+    ['Africa','Eastern Africa','BI KM DJ ER ET KE MG MU MW MZ RE RW SC SO SS TZ UG YT ZM ZW'],
+    ['Africa','Middle Africa','AO CD CF CG CM GA GQ ST TD'],
+    ['Africa','Southern Africa','BW LS NA SZ ZA'],
+    ['North America','Northern America','BM CA GL PM US'],
+    ['North America','Central America','BZ CR GT HN MX NI PA SV'],
+    ['North America','Caribbean','AG AI AW BB BL BQ BS CU CW DM DO GD GP HT JM KN KY LC MF MQ MS PR SX TC TT VC VG VI'],
+    ['South America','South America','AR BO BR CL CO EC FK GF GY PE PY SR UY VE'],
+    ['Oceania','Australia & NZ','AU NF NZ'],
+    ['Oceania','Melanesia','FJ NC PG SB VU'],
+    ['Oceania','Micronesia','FM GU KI MH MP NR PW'],
+    ['Oceania','Polynesia','AS CK NU PF PN TK TO TV WF WS'],
+    ['Antarctica','Antarctica','AQ BV GS HM TF']
+  ])for(const code of codes.split(' '))treeRegions.set(code,[continent,region]);
+  const treeLimit=12,treePortLimit=3,treeFadeMs=12000,treeGrowMs=850,treeSignalMs=2600;
+  const treeFamilyLabel={matched:'FW',blocklists:'BL',ips:'IPS',dns:'DNS'};
+  function treeGroups(d,limit=treeLimit){
+    const groups=new Map();
+    for(const p of nexusPeers(d)){
+      if(!groups.has(p.code)){
+        const [continent,region]=treeRegions.get(p.code)||['Other','Other'];
+        groups.set(p.code,{code:p.code,label:p.label,continent,region,count:0,families:{}});
+      }
+      const g=groups.get(p.code);g.count++;
+      const f=g.families[p.family]??={count:0,ports:new Map()};f.count++;
+      if(p.port!==null&&Number(p.port)>0)f.ports.set(p.port,(f.ports.get(p.port)||0)+1);
+    }
+    const ordered=[...groups.values()].sort((a,b)=>b.count-a.count||a.code.localeCompare(b.code));
+    const nodes=ordered.slice(0,Math.min(treeLimit,Math.max(0,limit))).map(g=>({...g,families:Object.fromEntries(Object.entries(g.families).map(([k,f])=>[k,{count:f.count,ports:[...f.ports].sort((a,b)=>b[1]-a[1]||Number(a[0])-Number(b[0])).slice(0,treePortLimit)}]))}));
+    return {nodes,countries:ordered.length,omitted:ordered.slice(nodes.length).reduce((sum,g)=>sum+g.count,0)};
+  }
+  // Weighted country columns keep neighbouring branches in the same geographic
+  // group and reserve separate slots for each family/port. No force simulation.
+  function treeLayout(groups,width=1200){
+    const sorted=[...groups].slice(0,treeLimit).sort((a,b)=>a.continent.localeCompare(b.continent)||a.region.localeCompare(b.region)||a.code.localeCompare(b.code));
+    const nodes=[],edges=[],byID=new Map(),add=(id,parent,x,y,kind,label,count,codes=[],extra={})=>{
+      const n={id,parent,x,y,kind,label,count,codes,...extra};nodes.push(n);byID.set(id,n);return n;
+    };
+    add('root',null,width/2,648,'root','',0);
+    add('dns','root',width-58,570,'dns','Local DNS',0);
+    const weighted=sorted.map(g=>Math.max(1,Object.keys(g.families).length*.65)),total=weighted.reduce((a,b)=>a+b,0)||1;
+    let x=25;
+    for(let i=0;i<sorted.length;i++){
+      const g=sorted[i],span=(width-50)*weighted[i]/total,mid=x+span/2,region='r:'+g.continent+':'+g.region,continent='c:'+g.continent;
+      if(!byID.has(continent))add(continent,'root',mid,485,'continent',g.continent,0,[]);
+      if(!byID.has(region))add(region,continent,mid,380,'region',g.region,0,[]);
+      for(const id of [continent,region]){const n=byID.get(id);n.x=(n.x*n.codes.length+mid)/(n.codes.length+1);n.codes.push(g.code);n.count+=g.count;n.visualCount=(n.visualCount||0)+(g.visualCount??g.count);n.span=(n.span||0)+span;}
+      const country=add('g:'+g.code,region,mid,268,'country',g.label,g.count,[g.code],{code:g.code,span,visualCount:g.visualCount??g.count});
+      const families=Object.keys(treeFamilyLabel).filter(f=>f!=='dns'&&g.families[f]);
+      families.forEach((f,j)=>{
+        const fx=x+span*(j+.5)/families.length,family=add(country.id+':'+f,country.id,fx,174,'family',treeFamilyLabel[f],g.families[f].count,[g.code],{family:f,visualCount:g.families[f].visualCount??g.families[f].count});
+        g.families[f].ports.forEach(([port,count],k)=>add(family.id+':'+port,family.id,fx,125-k*34,'port',port,count,[g.code],{family:f}));
+      });
+      x+=span;
+    }
+    for(const n of nodes)if(n.parent){
+      const p=byID.get(n.parent),dy=(n.y-p.y)*.55;
+      const segment=`C${p.x} ${p.y+dy} ${n.x} ${n.y-dy} ${n.x} ${n.y}`;
+      edges.push({id:n.id,codes:n.codes,kind:n.kind,count:n.visualCount??n.count,d:`M${p.x} ${p.y} ${segment}`,segment});
+    }
+    return {nodes,edges,width};
+  }
+  function treeRoute(layout,peer){
+    const id=peer.family==='dns'?'dns':'g:'+peer.code+':'+peer.family;
+    const byID=new Map(layout.nodes.map(n=>[n.id,n])),edges=new Map(layout.edges.map(e=>[e.id,e]));
+    let n=byID.get(id+':'+peer.port)||byID.get(id);
+    if(!n)return '';
+    const route=[];
+    while(n.parent){const edge=edges.get(n.id);if(!edge)return '';route.unshift(edge.segment);n=byID.get(n.parent);}
+    return 'M'+n.x+' '+n.y+' '+route.join(' ');
+  }
+  const treeStage=(life,target,dt)=>Math.max(0,Math.min(1,life+(target?dt/treeGrowMs:-dt/treeFadeMs)));
   // Discrete, bounded packing in the existing 1000 x 700 orbit. Countries
   // have priority over satellites; neither labels nor nodes may overlap.
   const nexusName=(code,label)=>({US:'United States',GB:'United Kingdom',RU:'Russia',KR:'South Korea',KP:'North Korea',TW:'Taiwan',CZ:'Czechia',VN:'Vietnam'}[code]||label);
@@ -838,7 +923,7 @@
     function stop(){if(active){active=false;observer.disconnect();boxes.clear();}}
     observer.observe(popup);observer.observe(target);return stop;
   }
-  if(typeof module!=='undefined'&&module.exports){module.exports={nexusViewWidth,nexusGeometry,nexusGroups,nexusLayout,nexusPeers,nexusBoxes,nexusOverlap,nexusTrailProfile,nexusOrbitPoint,nexusPaintDeadline,nexusTransform,nexusLabels,nexusLabelViewport,nexusLabelRenderer,nexusTurnMs,nexusClearance,nexusPortWindowMs,nexusPortHorizon,nexusCurve,nexusSegment,nexusLightSegments,nexusHeartbeat,nexusSignalMs,useMinimalSessionCounter,minimalActivityPaths,densityTracker,recentRows,totals,protectionMix,newProtectionRecord,observationClock,observationAge,portNodes,countryNodes,briefingFacts,briefingRotation,destinationClock,countryFlag,activitySeries,receiverCoverage,watchRing,watchOpacity,gaugeBand,tacticalStatusLights,watchCountdown,watchSector,mergedRows,metricTrend,displayMetricTrend,restartPulse,clearPulse,observeBriefingFlight,briefingFlightGeometry,reconcileChildren,setText,setAttr,setCountryLabel,svgSpec,syncSvg};return;}
+  if(typeof module!=='undefined'&&module.exports){module.exports={treeGroups,treeLayout,treeRoute,treeStage,treeLimit,treeFadeMs,treeGrowMs,nexusViewWidth,nexusGeometry,nexusGroups,nexusLayout,nexusPeers,nexusBoxes,nexusOverlap,nexusTrailProfile,nexusOrbitPoint,nexusPaintDeadline,nexusTransform,nexusLabels,nexusLabelViewport,nexusLabelRenderer,nexusTurnMs,nexusClearance,nexusPortWindowMs,nexusPortHorizon,nexusCurve,nexusSegment,nexusLightSegments,nexusHeartbeat,nexusSignalMs,useMinimalSessionCounter,minimalActivityPaths,densityTracker,recentRows,totals,protectionMix,newProtectionRecord,observationClock,observationAge,portNodes,countryNodes,briefingFacts,briefingRotation,destinationClock,countryFlag,activitySeries,receiverCoverage,watchRing,watchOpacity,gaugeBand,tacticalStatusLights,watchCountdown,watchSector,mergedRows,metricTrend,displayMetricTrend,restartPulse,clearPulse,observeBriefingFlight,briefingFlightGeometry,reconcileChildren,setText,setAttr,setCountryLabel,svgSpec,syncSvg};return;}
   const el=id=>document.getElementById(id),source=document.documentElement.dataset.source;
   const observation=observationClock(),rotation=briefingRotation();let lastBriefing=-Infinity,headsupTimer=null,stopHeadsupFlight=null;
   const tracker=densityTracker();
@@ -847,7 +932,7 @@
   const fmt=n=>n.toLocaleString(), clock=(d,utc=false)=>d.toLocaleTimeString(undefined,{hourCycle:'h23',...(utc?{timeZone:'UTC'}:{})});
   const write=(id,value)=>setText(el(id),value);
   const prefs=window.threatMapPreferences(), room='room-'+source;
-  const feel=prefs.read(room,'feel','command-center'),sentinel=feel==='sentinel',ops=feel==='security-operations',tactical=feel==='tactical',minimal=feel==='threat-wall',nexus=feel==='nexus',instruments=ops||sentinel||tactical;
+  const feel=prefs.read(room,'feel','command-center'),sentinel=feel==='sentinel',ops=feel==='security-operations',tactical=feel==='tactical',minimal=feel==='threat-wall',tree=feel==='threat-tree',nexus=feel==='nexus'||tree,instruments=ops||sentinel||tactical;
   document.documentElement.dataset.feel=feel;
   if(instruments){
     document.querySelectorAll('.ops-only').forEach(n=>n.hidden=false);
@@ -983,7 +1068,7 @@
     const detailNote=details.querySelector('small');detailNote.textContent='Country estimates, not routes. The destination reticle is decorative, not a distance scale. Short ring echoes mark intersections with animated map arcs, not actual detections. Fading dashes indicate direction of logged events symbolically; a dashed guide indicates only the estimated peer. Shield: documented blocking action. DNS: local symbol, not a remote endpoint.';
   }
   if(minimal||nexus){
-    write('feel-title',nexus?'NEXUS / ORBIT':'THREAT WALL');
+    write('feel-title',tree?'THREAT TREE / LIVING CANOPY':nexus?'NEXUS / ORBIT':'THREAT WALL');
     document.querySelector('.ops-product').hidden=false;
     const header=document.querySelector('.wall-header'),main=document.querySelector('.wall-main'),map=el('map-panel');
     header.querySelector('.wall-brand').after(el('feel-title'));
@@ -1008,7 +1093,7 @@
       const scope=document.createElement('p');scope.id='nexus-scope';scope.textContent='Waiting for observations';
       const controls=document.createElement('div');controls.className='nexus-controls';
       const details=document.createElement('details'),summary=document.createElement('summary'),note=document.createElement('p');
-      summary.textContent='Orbit details';note.textContent='Country estimates, not routes. Counts are retained mapped firewall, blocklist and IPS records (may overlap); ports are observed TCP/UDP destination ports. Up to 32 countries and 10 ports per country; visible nodes depend on available space throughout the orbit. Port bubble size reflects relative port frequency within that country. The slow orbit and neutral heartbeat are decorative, not traffic; coloured lights represent selected new observations. DNS is local. Motion shows selected new records; not delivery or severity.';
+      summary.textContent=tree?'Tree details':'Orbit details';note.textContent=tree?'Geographic groups of retained mapped records, not network routes or unique attacks. Up to 12 countries, three observed TCP/UDP destination ports per family. Branch width represents retained activity; fading branches are no longer in the displayed sample. Lights show selected observations, not delivery or severity. DNS is local.':'Country estimates, not routes. Counts are retained mapped firewall, blocklist and IPS records (may overlap); ports are observed TCP/UDP destination ports. Up to 32 countries and 10 ports per country; visible nodes depend on available space throughout the orbit. Port bubble size reflects relative port frequency within that country. The slow orbit and neutral heartbeat are decorative, not traffic; coloured lights represent selected new observations. DNS is local. Motion shows selected new records; not delivery or severity.';
       details.append(summary,note);
       const fullscreen=document.createElement('button');fullscreen.type='button';fullscreen.textContent='Fullscreen';fullscreen.addEventListener('click',()=>{if(document.fullscreenElement===stage)document.exitFullscreen();else stage.requestFullscreen?.().catch(()=>{});});
       controls.append(details,fullscreen);heading.append(scope,controls);
@@ -1032,7 +1117,7 @@
     }
   }
   write('brand-text',wallboardLabel);
-  document.title=wallboardLabel+' | '+(nexus?'Nexus / Orbit':minimal?'Threat Wall / Minimal':tactical?'Threat Operations / Tactical':sentinel?'Sentinel':ops?'Security Operations':'Command Center');
+  document.title=wallboardLabel+' | '+(tree?'Threat Tree / Living Canopy':nexus?'Nexus / Orbit':minimal?'Threat Wall / Minimal':tactical?'Threat Operations / Tactical':sentinel?'Sentinel':ops?'Security Operations':'Command Center');
   const thermalDuration=Number(prefs.read(room,'thermalDuration','300'));
   const briefingInterval=1000*Number(prefs.read(room,'briefingInterval','10'));
   const markerDuration=Number(prefs.read(room,'markerDuration','15'));
@@ -1325,7 +1410,7 @@
     write('sr-privacy',window.threatMapOverviewHelpers.privacyLabel(d.dns,source==='demo')+' · details hidden');
     const wasStale=document.documentElement.classList.contains('snapshot-stale');
     document.documentElement.classList.remove('snapshot-stale');
-    if(nexus){if(wasStale)refreshNexusLabels();startNexusMotion();}
+    if(nexus){if(wasStale&&!tree)refreshNexusLabels();startNexusMotion();}
     if(sentinel&&(reset||wasStale))updateMetricTrends(previousActivity);
     if(tactical)watchMotion(now);
   }
@@ -1356,8 +1441,135 @@
         tr.append(td);});return tr;},()=>{});
   }
   let nexusPositions=[],nexusSignals=[],nexusDrawables=[],nexusFrame=0,nexusPhase=0,nexusElapsed=0,nexusLastTick=null,nexusNextPaint=null,nexusDNS=null,nexusBucket=-1,nexusRotationMode=null,nexusGeometryState=nexusDefaultGeometry;
-  const nexusLabelLayer=nexus?nexusLabelRenderer(el('nexus-label-layer'),()=>document.createElement('canvas')):null;
-  const nexusForcedColors=nexus&&window.matchMedia?.('(forced-colors: active)');
+  const nexusLabelLayer=nexus&&!tree?nexusLabelRenderer(el('nexus-label-layer'),()=>document.createElement('canvas')):null;
+  const nexusForcedColors=nexus&&!tree&&window.matchMedia?.('(forced-colors: active)');
+  // The graph uses the existing relationship wallboard shell, but has its own
+  // fixed hierarchical layout. One bounded RAF animates only tree effects.
+  let treeStates=new Map(),treeGraph=treeLayout([]),treeKey='',treeFrame=0,treeLast=null,treeSignals=[],treeTime=0,treePaintAt=0,treeVisuals=[],treeLights=[],treeRootPulse=null;
+  function stopTreeMotion(){
+    if(treeFrame)cancelAnimationFrame(treeFrame);
+    treeFrame=0;treeLast=null;treeSignals=[];treePaintAt=0;
+    for(const light of treeLights)setAttr(light,'visibility','hidden');
+    if(treeRootPulse)setAttr(treeRootPulse,'visibility','hidden');
+  }
+  function treeVigor(codes){return !codes.length?1:Math.max(...codes.map(code=>treeStates.get(code)?.life??0));}
+  function paintTree(){
+    for(const {item,element,edge} of treeVisuals){
+      const life=treeVigor(item.codes),state=item.codes.some(code=>treeStates.get(code)?.target);
+      // Tips disappear ahead of the thicker trunk. Colour is never a family
+      // or severity indicator; only moving impulses use protection colours.
+      const level={port:.32,family:.24,country:.16,region:.08,continent:0}[item.kind]??0;
+      const amount=state?life:Math.max(0,Math.min(1,(life-level)/(1-level)));
+      setAttr(element,'opacity',amount.toFixed(3));
+      if(edge){
+        setAttr(element,'stroke-width',(Math.max(1,Math.min(8,1+Math.sqrt(item.count)*.55))*(.25+.75*amount)).toFixed(2));
+        setAttr(element,'style',`--tree-life:${Math.round(amount*100)}%;`);
+        setAttr(element,'stroke-dasharray',state&&amount<1?'1':'none');
+        setAttr(element,'stroke-dashoffset',state?String(1-amount):'0');
+      }
+    }
+    treeSignals=treeSignals.filter(s=>treeTime-s.time<treeSignalMs+500);
+    let pulse=null;
+    for(let i=0;i<treeLights.length;i++){
+      const group=treeLights[i],signal=treeSignals[i];
+      if(!signal){setAttr(group,'visibility','hidden');continue;}
+      const progress=Math.min(1,(treeTime-signal.time)/treeSignalMs);
+      if(progress>=.96&&signal.direction!=='outbound')pulse={family:signal.family,alpha:Math.max(0,1-(treeTime-signal.time-treeSignalMs*.96)/600)};
+      const route=treeRoute(treeGraph,signal);
+      if(!route||progress>=1){setAttr(group,'visibility','hidden');continue;}
+      setAttr(group,'visibility','visible');setAttr(group,'style','stroke:'+nexusColors[signal.family]);
+      const head=signal.direction==='outbound'?progress:1-progress;
+      [...group.children].forEach((path,j)=>{
+        const offset=(j-2)*.034;
+        setAttr(path,'d',route);setAttr(path,'stroke-dashoffset',String(-(head+offset)));
+      });
+    }
+    if(treeRootPulse){
+      setAttr(treeRootPulse,'visibility',pulse?'visible':'hidden');
+      if(pulse){setAttr(treeRootPulse,'style','stroke:'+nexusColors[pulse.family]);setAttr(treeRootPulse,'opacity',pulse.alpha);setAttr(treeRootPulse,'stroke-width',String(2+3*pulse.alpha));}
+    }
+  }
+  function startTreeMotion(){
+    if(!nexusMotionAllowed()||treeFrame)return;
+    if(!treeSignals.length&&![...treeStates.values()].some(s=>s.target?s.life<1:s.life>0))return;
+    treeFrame=requestAnimationFrame(treeTick);
+  }
+  function treeTick(now){
+    treeFrame=0;
+    if(!nexusMotionAllowed()){stopTreeMotion();return;}
+    if(treeLast===null)treeLast=now;
+    const dt=Math.max(0,Math.min(100,now-treeLast));treeLast=now;treeTime+=dt;
+    let expired=false;
+    for(const state of treeStates.values()){
+      state.life=treeStage(state.life,state.target,dt);
+      if(!state.target&&state.life===0)expired=true;
+    }
+    if(expired&&latest){for(const [code,state] of treeStates)if(!state.target&&state.life===0)treeStates.delete(code);renderTree(latest,{},false);}
+    if(now>=treePaintAt){treePaintAt=now+32;paintTree();}
+    if(treeSignals.length||[...treeStates.values()].some(s=>s.target?s.life<1:s.life>0))startTreeMotion();
+    else{treeLast=null;paintTree();}
+  }
+  function renderTree(d,delta={},reset=false){
+    const svg=el('nexus-orbit'),motion=nexusMotionAllowed(),rect=svg.getBoundingClientRect(),width=Math.max(800,Math.min(1800,Math.round((rect.height?rect.width/rect.height:12/7)*700/20)*20)),limit=Math.min(treeLimit,Math.max(4,Math.floor(width/100))),data=treeGroups(d,limit);
+    if(reset){stopTreeMotion();treeStates.clear();treeKey='';}
+    const current=new Set(data.nodes.map(g=>g.code));
+    for(const g of data.nodes){
+      const prior=treeStates.get(g.code);
+      treeStates.set(g.code,{...prior,data:g,target:true,life:motion&&!reset?(prior?.life??0):1});
+    }
+    for(const [code,state] of treeStates)if(!current.has(code)){if(!motion)treeStates.delete(code);else state.target=false;}
+    // New observed countries have priority over decorative fading branches.
+    const ghosts=[...treeStates.values()].filter(s=>!s.target).sort((a,b)=>b.life-a.life);
+    for(const ghost of ghosts.slice(Math.max(0,limit-current.size)))treeStates.delete(ghost.data.code);
+    const groups=[...treeStates.values()].map(s=>s.target?s.data:{...s.data,count:0,visualCount:s.data.count,families:Object.fromEntries(Object.entries(s.data.families).map(([k,f])=>[k,{...f,count:0,visualCount:f.count}]))});
+    const key=JSON.stringify([groups,width,[...current].sort()]);
+    if(key!==treeKey){
+      treeKey=key;treeGraph=treeLayout(groups,width);
+      setAttr(svg,'viewBox',`0 0 ${width} 700`);
+      const node=svgSpec,defs=node('defs'),children=[defs];
+      for(const e of treeGraph.edges){const p=node('path',{class:'tree-branch','data-tree-edge':e.id,d:e.d,pathLength:'1'});p.key='edge-'+e.id;children.push(p);}
+      for(const n of treeGraph.nodes){
+        const g=node('g',{class:'tree-'+n.kind,'data-tree-node':n.id,transform:`translate(${n.x} ${n.y})`});g.key=n.id;
+        const text=(label,y,cls='')=>node('text',{y,class:cls},label);
+        if(n.kind==='root'){
+          g.append(node('rect',{x:-105,y:-29,width:210,height:57,rx:25,class:'tree-root-face'}),node('path',{d:'M-82 -13L-70 -8V2Q-72 12 -82 16Q-92 12 -94 2V-8Z',class:'nexus-shield'}),node('text',{x:10,y:-1,class:'tree-root-title'},wallboardLabel),node('text',{x:10,y:15,class:'tree-root-subtitle'},'FIREWALL'));
+        }else if(n.kind==='country'){
+          const r=15+Math.min(5,Math.sqrt(n.count)),clip=node('clipPath',{id:'tree-flag-'+n.code});clip.key=n.code;clip.append(node('circle',{r:r-2}));defs.append(clip);
+          g.append(node('circle',{r,class:'nexus-country-face'}));
+          const flag=node('g',{'clip-path':`url(#tree-flag-${n.code})`});flag.append(node('use',{href:countryFlag(n.code),x:-r*1.6,y:-r*1.6,width:3.2*r,height:3.2*r}));g.append(flag);
+          const max=Math.max(8,Math.floor(n.span/7));g.append(text(n.label.length>max?n.label.slice(0,max-1)+'…':n.label,30,'tree-country-name'),text(current.has(n.code)?String(n.count):'Fading',43,'tree-count'),node('title',{},n.label+' · '+(current.has(n.code)?n.count+' retained mapped records':'Fading from displayed sample')));
+        }else if(n.kind==='family'||n.kind==='port'){
+          const label=n.label,w=n.kind==='port'?32:30;
+          g.append(node('rect',{x:-w/2,y:-10,width:w,height:20,rx:8,class:'tree-family-face',style:'stroke:'+nexusColors[n.family]}),text(label,4,'tree-small'),node('title',{},(n.kind==='family'?{FW:'Firewall',BL:'Blocklist',IPS:'IPS'}[label]:'Destination port '+label)+' · '+(n.codes.some(code=>current.has(code))?n.count+' retained records':'Fading from displayed sample')));
+        }else{
+          const max=Math.max(6,Math.floor(((n.span||100)-12)/6.5)),title=n.label.length>max?n.label.slice(0,max-1)+'…':n.label,wide=n.kind==='dns'?84:Math.min(126,Math.max(42,title.length*6.4+14));
+          g.append(node('rect',{x:-wide/2,y:-13,width:wide,height:26,rx:10,class:'tree-geo-face'}),text(title,4,'tree-region-label'),node('title',{},n.label+(n.kind==='dns'?' · Local rule hits':' · '+n.count+' retained mapped records')));
+        }
+        children.push(g);
+      }
+      const lightGroup=node('g',{class:'tree-lights','aria-hidden':'true'});lightGroup.key='lights';
+      for(let i=0;i<8;i++){const g=node('g',{visibility:'hidden'});g.key='signal-'+i;for(const [opacity,w] of [[.12,2],[.4,3],[1,4],[.4,3],[.12,2]])g.append(node('path',{pathLength:'1','stroke-dasharray':'.042 1.1','stroke-opacity':opacity,'stroke-width':w}));lightGroup.append(g);}
+      children.splice(1+treeGraph.edges.length,0,lightGroup);
+      const pulse=node('rect',{x:width/2-110,y:614,width:220,height:67,rx:29,class:'tree-root-pulse',visibility:'hidden'});pulse.key='pulse';children.push(pulse);
+      syncSvg(svg,children);
+      const nodeElements=new Map([...svg.querySelectorAll('[data-tree-node]')].map(e=>[e.dataset.treeNode,e]));
+      const edgeElements=new Map([...svg.querySelectorAll('[data-tree-edge]')].map(e=>[e.dataset.treeEdge,e]));
+      treeVisuals=[...treeGraph.nodes.map(item=>({item,element:nodeElements.get(item.id),edge:false})),...treeGraph.edges.map(item=>({item,element:edgeElements.get(item.id),edge:true}))];
+      treeLights=[...svg.querySelector('.tree-lights').children];treeRootPulse=svg.querySelector('.tree-root-pulse');
+    }
+    if(!reset&&motion){
+      const fresh=nexusPeers({events:delta.fresh,ips:{events:delta.freshIPS},blocklists:{events:delta.freshBlocklists}});
+      if(delta.freshDNS)fresh.push({family:'dns',direction:'inbound'});
+      for(const peer of fresh){
+        if(treeSignals.length>=8)break;
+        if(!treeRoute(treeGraph,peer)||peer.code&&!current.has(peer.code)||treeSignals.some(s=>s.code===peer.code&&s.family===peer.family))continue;
+        treeSignals.push({...peer,time:treeTime});
+      }
+    }
+    write('nexus-scope',`Retained mapped records · ${data.nodes.length}/${data.countries} countries${data.omitted?' · '+fmt(data.omitted)+' other records':''}`);
+    setAttr(svg,'aria-label',data.nodes.length?data.nodes.map(n=>n.label+': '+n.count).join('; '):'No retained mapped records; local DNS');
+    if(!motion)stopTreeMotion();paintTree();startTreeMotion();
+  }
   function showNexusLabels(visible){
     const svg=el('nexus-orbit'),canvas=el('nexus-label-layer');
     if(canvas.hidden===visible){svg.classList.toggle('nexus-raster-labels',visible);canvas.hidden=!visible;}
@@ -1378,6 +1590,7 @@
   const nexusColors={matched:'var(--security-firewall)',blocklists:'var(--security-blocklists)',ips:'var(--security-ips)',dns:'var(--security-dns)'};
   function nexusMotionAllowed(){return canPulse()&&!document.documentElement.classList.contains('snapshot-stale')&&!(source==='demo'&&latest?.demo?.paused);}
   function stopNexusMotion(){
+    if(tree){stopTreeMotion();return;}
     if(nexusFrame)cancelAnimationFrame(nexusFrame);
     nexusFrame=0;nexusLastTick=null;nexusNextPaint=null;nexusSignals=[];
     nexusLabelLayer.reset();showNexusLabels(false);
@@ -1429,10 +1642,12 @@
     if(nexusDrawables.length||nexusSignals.length)nexusFrame=requestAnimationFrame(nexusTick);else{nexusFrame=0;nexusLastTick=null;nexusNextPaint=null;}
   }
   function startNexusMotion(){
+    if(tree){startTreeMotion();return;}
     if(!nexusMotionAllowed()||nexusFrame||(!nexusDrawables.length&&!nexusSignals.length))return;
     nexusLastTick=null;nexusNextPaint=null;nexusFrame=requestAnimationFrame(nexusTick);
   }
   function renderNexus(d,delta,reset){
+    if(tree){renderTree(d,delta,reset);return;}
     const svg=el('nexus-orbit'),data=nexusGroups(d),rotating=el('map-animate').checked;
     if(reset||nexusRotationMode!==rotating){nexusRotationMode=rotating;nexusPositions=[];nexusSignals=[];nexusPhase=0;nexusElapsed=0;nexusLastTick=null;}
     const geometry=nexusResizeGeometry(svg);
@@ -1622,7 +1837,11 @@
   el('map-animate').addEventListener('change',()=>{if(nexus){stopNexusMotion();if(latest)renderNexus(latest,{fresh:[],freshIPS:[],freshBlocklists:[]},true);}if(sentinel)document.querySelectorAll('.sentinel-port-pulse').forEach(n=>n.remove());mode(performance.now());if(tactical)watchMotion(performance.now());});
   document.addEventListener('fullscreenchange',()=>{hideHeadsup();if(tactical)watchMotion(performance.now());});
   window.addEventListener('resize',hideHeadsup);
-  if(nexus){
+  if(tree){
+    const resize=()=>{if(!stopped&&!document.hidden&&latest)renderTree(latest,{},false);};
+    if(typeof ResizeObserver==='function'){const observer=new ResizeObserver(resize);observer.observe(el('nexus-orbit'));window.addEventListener('pagehide',()=>observer.disconnect());}
+    else{window.addEventListener('resize',resize);document.addEventListener('fullscreenchange',resize);}
+  }else if(nexus){
     const svg=el('nexus-orbit');
     const resize=()=>{
       if(stopped||document.hidden||!latest)return;
