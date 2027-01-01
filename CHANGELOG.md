@@ -1,5 +1,9 @@
 # Changelog
 
+## Patch 019f-fix4 — Living Canopy rotation support (1.23.4)
+
+- Accept Threat Tree / Living Canopy in server-validated named Feel rotations and Display Profiles. Check browser/server Feel parity and exercise ordered and shuffled rotation playback.
+
 ## Patch 019f-fix3 — Canopy Continuity (1.23.3)
 
 - Restore recent retained canopy tips at their original server-relative receipt age when opening, changing settings or reconnecting; never renew expired or invalid records. Snapshot clocks are current for new SSE subscribers even when the hub is idle; existing subscribers receive no extra replay. Paused Demo snapshots include their pause reference. Recovery is limited to the bounded retained rings and requires no browser traffic storage.

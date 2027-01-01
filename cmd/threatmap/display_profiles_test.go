@@ -29,11 +29,10 @@ func TestDisplayProfileValidation(t *testing.T) {
 	if !validDisplayPreferences(displayPreferences{"general": {"theme": "original"}, "situationroom": {"feel": "nexus"}}) {
 		t.Fatal("Nexus and Original must persist in source-independent profiles")
 	}
-	if !validDisplayPreferences(displayPreferences{"situationroom": {"feel": "threat-wall"}}) {
-		t.Fatal("Minimal must persist in source-independent profiles")
-	}
-	if !validDisplayPreferences(displayPreferences{"situationroom": {"feel": "tactical"}}) {
-		t.Fatal("Tactical must persist in source-independent profiles")
+	for _, feel := range []string{"command-center", "security-operations", "sentinel", "tactical", "threat-wall", "nexus", "threat-tree"} {
+		if !validDisplayPreferences(displayPreferences{"situationroom": {"feel": feel}}) {
+			t.Fatalf("Feel %q must persist in source-independent profiles", feel)
+		}
 	}
 	if !validDisplayPreferences(sampleProfile()) || len(profileCountries) < 150 {
 		t.Fatal("valid values or country codes missing")

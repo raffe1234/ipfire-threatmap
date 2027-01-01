@@ -27,9 +27,9 @@ func sampleRotation(mode string) displayRotation {
 
 func TestSavedRotationValidation(t *testing.T) {
 	r := sampleRotation("feel")
-	r.Config.Feel = append(r.Config.Feel, rotationEntry{"threat-wall", 5}, rotationEntry{"nexus", 5}, rotationEntry{"command-center", 5}, rotationEntry{"security-operations", 5})
+	r.Config.Feel = append(r.Config.Feel, rotationEntry{"threat-wall", 5}, rotationEntry{"nexus", 5}, rotationEntry{"command-center", 5}, rotationEntry{"security-operations", 5}, rotationEntry{"threat-tree", 5})
 	if !r.valid() {
-		t.Fatal("rotation must accept all five Feels")
+		t.Fatal("rotation must accept all seven Feels")
 	}
 	for _, mode := range []string{"feel", "profiles"} {
 		if !sampleRotation(mode).valid() {
@@ -86,7 +86,10 @@ func TestSavedRotationLifecycle(t *testing.T) {
 		return string(b)
 	}
 	const api = "/api/display-rotations"
-	body := command("create", "tv", sampleRotation("feel"))
+	withTree := sampleRotation("feel")
+	withTree.Config.Feel = append(withTree.Config.Feel, rotationEntry{"threat-tree", 5})
+	withTree.Settings["situationroom"]["feel"] = "threat-tree"
+	body := command("create", "tv", withTree)
 	for _, tc := range []struct {
 		auth, header bool
 		origin       string
@@ -106,12 +109,12 @@ func TestSavedRotationLifecycle(t *testing.T) {
 	if info, err := os.Stat(profiles.rotations.path); err != nil || info.Mode().Perm() != 0600 {
 		t.Fatal(info, err)
 	}
-	if r, code := newDisplayProfiles(path).rotations.lookup("tv"); code != 200 || r.Config.FeelOptions.Transition != "fade" {
+	if r, code := newDisplayProfiles(path).rotations.lookup("tv"); code != 200 || r.Config.FeelOptions.Transition != "fade" || len(r.Config.Feel) != 3 || r.Config.Feel[2].ID != "threat-tree" || r.Settings["situationroom"]["feel"] != "threat-tree" {
 		t.Fatal(r, code)
 	}
 	for _, source := range []string{"0", "1", "2", "demo"} {
 		w := request("GET", "/?view=situationroom&source="+source+"&rotation=tv", "", false, false, "")
-		if w.Code != 200 || w.Header().Get("Set-Cookie") != "" || !strings.Contains(w.Body.String(), `data-rotation-name="tv"`) || !strings.Contains(w.Body.String(), `data-rotation-config="`) || !strings.Contains(w.Body.String(), `data-rotation-settings="`) {
+		if w.Code != 200 || w.Header().Get("Set-Cookie") != "" || !strings.Contains(w.Body.String(), `data-rotation-name="tv"`) || !strings.Contains(w.Body.String(), `data-rotation-config="`) || !strings.Contains(w.Body.String(), `data-rotation-settings="`) || !strings.Contains(w.Body.String(), "threat-tree") {
 			t.Fatal(source, w.Code)
 		}
 	}

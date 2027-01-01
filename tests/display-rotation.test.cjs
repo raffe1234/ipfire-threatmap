@@ -29,6 +29,29 @@ test('rotations are validated, limited, source-local and excluded from profile s
   assert.deepEqual(rotationConfig({mode:'profiles',feel:[...feel,{id:'tactical',minutes:5},{id:'unknown',minutes:5}],profiles:[{id:'a\n',minutes:5},{id:'../secret',minutes:5},{id:'valid',minutes:0},{id:'valid',minutes:60}]}),{mode:'profiles',feel,profiles:[{id:'valid',minutes:60}]});
   assert.deepEqual(rotationConfig({mode:'profiles',profiles:Array(33).fill(profiles[0])}).profiles,[]);
 });
+test('backend profile and rotation Feel allowlist matches the browser choices',()=>{
+  const {p}=fixture();
+  const go=fs.readFileSync('cmd/threatmap/display_profiles.go','utf8');
+  const match=go.match(/"feel": "([^"]+)"/);
+  assert.ok(match,'server Feel allowlist missing');
+  assert.deepEqual(match[1].split(' ').sort(),p.feelChoices.map(([id])=>id).sort());
+});
+test('all supported Feels, including Living Canopy, survive ordered and shuffled rotations',()=>{
+  const {p}=fixture(),rows=p.feelChoices.map(([id])=>({id,minutes:1}));
+  for(const shuffle of [false,true]){
+    const cfg=rotationConfig({mode:'feel',feel:rows,feelOptions:{shuffle,transition:'direct'}});
+    assert.equal(cfg.feel.length,rows.length);
+    let query=new URLSearchParams(),seen=[];
+    const random=()=>0.42;
+    for(let i=0;i<rows.length;i++){
+      const state=rotationStep(cfg,dataset,query,random);
+      seen.push(state.entry.id);
+      query=params(rotationURL('2',cfg,state.entry.id,state.order,undefined,random,'tv'));
+      assert.equal(query.get('rotation'),'tv');
+    }
+    assert.deepEqual(shuffle?seen.sort():seen,shuffle?rows.map(r=>r.id).sort():rows.map(r=>r.id));
+  }
+});
 test('Feel steps follow order and wrap, preserving exact source',()=>{
   for(const source of ['0','2','10','demo']){
     const first=rotationStep(config('feel'),dataset,new URLSearchParams());
@@ -216,8 +239,8 @@ test('incoming curtain is initialized before reveal and native animation is rest
 test('named rotation bootstrap ignores local preferences and preserves the named link on every step',()=>{
   const script=fs.readFileSync('web/preferences.js','utf8');
   const forbidden=()=>{throw Error('localStorage accessed');};
-  function boot(mode,query='',extra={}){
-    const named={mode,[mode]:mode==='feel'?feel:profiles,[mode+'Options']:{shuffle:false,transition:'dramatic'}};
+  function boot(mode,query='',extra={},feelRows=feel){
+    const named={mode,[mode]:mode==='feel'?feelRows:profiles,[mode+'Options']:{shuffle:false,transition:'dramatic'}};
     const document={documentElement:{dataset:{...dataset,rotationName:'tv',rotationConfig:JSON.stringify(named),rotationSettings:JSON.stringify({general:{theme:'light'},situationroom:{skin:'winter',feel:'command-center',destination:'FI'}}),...extra}}};
     const window={matchMedia:()=>({matches:false})};
     vm.runInNewContext(script,{document,window,localStorage:{getItem:forbidden,setItem:forbidden,removeItem:forbidden},location:{search:query,protocol:'http:'},URLSearchParams,threatMapWorld:[['FI']]});
@@ -230,6 +253,9 @@ test('named rotation bootstrap ignores local preferences and preserves the named
   const next=state.url(state.entry.id);
   assert.equal(params(next).get('rotation'),'tv');assert.equal(params(next).get('source'),'2');
   assert.equal(boot('feel','?'+params(next)).threatMapRotationState.entry.id,'sentinel');
+  const tree=boot('feel','?rotation-feel=threat-tree',{},[...feel,{id:'threat-tree',minutes:1}]);
+  assert.equal(tree.threatMapRotationState.entry.id,'threat-tree');
+  assert.equal(tree.threatMapPreferences().read('room-live','feel','command-center'),'threat-tree');
   const pending=boot('profiles').threatMapRotationState;
   assert.equal(pending.pending,true);
   const target=pending.url();
