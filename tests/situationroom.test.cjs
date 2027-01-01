@@ -649,3 +649,71 @@ test('Nexus refresh cadence tolerates 60 Hz jitter and bounds faster displays wi
  assert.equal(nexusTransform(p),`translate(${p.x} ${p.y})`);
  assert.notEqual(nexusTransform(p),nexusTransform({x:810,y:350}));
 });
+
+test('Nexus label overlay matches centered SVG viewBox and bounds high-DPI canvas pixels',()=>{
+ const {nexusLabelViewport}=require('../web/situationroom.js');
+ const normal=nexusLabelViewport(1000,700,1000,1);
+ assert.deepEqual(normal,{width:1000,height:700,sx:1,sy:1,tx:0,ty:0,rasterScale:3});
+ const wide=nexusLabelViewport(1500,700,1500,1);
+ assert.equal(500*wide.sx+wide.tx,750);
+ assert.equal(350*wide.sy+wide.ty,350);
+ const letter=nexusLabelViewport(1000,800,1000,2);
+ assert.equal(letter.tx,0);
+ assert.equal(letter.ty,100);
+ assert.equal(500*letter.sx+letter.tx,1000);
+ assert.equal(350*letter.sy+letter.ty,800);
+ const huge=nexusLabelViewport(7680,4320,1500,3);
+ assert.ok(huge.width*huge.height<=4e6);
+ assert.ok(huge.width<=4096&&huge.height<=4096);
+ assert.equal(nexusLabelViewport(0,700,1000,1),null);
+});
+
+test('Nexus raster labels stay attached to fractional country and port coordinates and cache only visible glyphs',()=>{
+ const {nexusLabels,nexusLabelRenderer,nexusLabelViewport,nexusGeometry,nexusOrbitPoint}=require('../web/situationroom.js');
+ const draws=[],glyphs=[];
+ function canvas(){
+  const c={setTransform(){},clearRect(){},measureText(text){return {width:text.length*8,actualBoundingBoxAscent:10,actualBoundingBoxDescent:2};},
+   fillText(text,x,y){glyphs.push({text,x,y,color:this.fillStyle,font:this.font});},
+   drawImage(...args){draws.push(args);}};
+  return {width:0,height:0,getContext:()=>c};
+ }
+ const surface=canvas(),renderer=nexusLabelRenderer(surface,canvas),view=nexusLabelViewport(1000,700,1000),geo=nexusGeometry();
+ const palette={family:'system-ui',weight:'600',text:'#fff',muted:'#aaa'};
+ const p={code:'PL',label:'Poland',count:10,x:810,y:350,r:30,scale:1,ports:[['443',3],['80',1]],satellites:[{x:50,y:0,r:14},{x:-30,y:-40,r:14}]};
+ assert.deepEqual(nexusLabels(p).map(({kind,text,y,size,dx,dy})=>[kind,text,y,size,dx,dy]),[
+  ['country-label','Poland',15,14,0,30],['country-count','10',30,13,0,30],
+  ['port-label','443',3,9,50,0],['port-label','80',3,9,-30,-40]]);
+ assert.ok(renderer.prepare([p],view,palette));
+ assert.equal(glyphs.length,4);
+ assert.ok(renderer.paint(.001,geo));assert.equal(draws.length,4);
+ const first=draws.slice(),point=nexusOrbitPoint(p,.001,geo);
+ // Canvas tile top/left depends on measured font; relative positions do not.
+ const labelCenter=first[0][1]+first[0][3]/2,portCenter=first[2][1]+first[2][3]/2;
+ assert.ok(Math.abs(labelCenter-point.x)<1e-8);
+ assert.ok(Math.abs(portCenter-point.x-50)<1e-8);
+ assert.ok(renderer.paint(.002,geo));assert.equal(glyphs.length,4);
+ assert.notEqual(draws[4][1],first[0][1]);assert.notEqual(draws[4][2],first[0][2]);
+ assert.ok(renderer.prepare([{...p,count:11}],view,palette));assert.equal(glyphs.length,5);
+ assert.equal(glyphs.at(-1).text,'11');
+ assert.ok(renderer.prepare([p],view,palette));assert.equal(glyphs.length,6); // evicted old count
+ assert.ok(renderer.prepare([p],view,{...palette,muted:'#222'}));assert.equal(glyphs.length,7);
+ assert.equal(glyphs.at(-1).color,'#222');
+ assert.equal(renderer.prepare([],view,palette),false);assert.equal(renderer.paint(0,geo),false);
+ const unsupported=nexusLabelRenderer({getContext:()=>null},canvas);
+ assert.equal(unsupported.prepare([p],view,palette),false);
+ const failed=nexusLabelRenderer(surface,()=>({getContext:()=>null}));
+ assert.equal(failed.prepare([p],view,palette),false);assert.equal(failed.paint(0,geo),false);
+});
+
+test('Nexus raster overlay is decorative and leaves native labels visible for static, print and forced colors',()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const read=name=>fs.readFileSync(path.join(__dirname,'../web',name),'utf8');
+ const css=read('situationroom.css'),js=read('situationroom.js');
+ assert.match(js,/canvas\.id='nexus-label-layer';canvas\.hidden=true;canvas\.setAttribute\('aria-hidden','true'\)/);
+ assert.match(js,/nexusLabelLayer\.reset\(\);showNexusLabels\(false\)/);
+ assert.match(js,/if\(motion\)paintNexusLabels\(\);else showNexusLabels\(false\)/);
+ assert.match(css,/#nexus-label-layer\{[^}]*pointer-events:none/);
+ assert.match(css,/#nexus-orbit\.nexus-raster-labels \.nexus-contact text\{opacity:0\}/);
+ assert.match(css,/@media print,\(forced-colors:active\)\{[^}]*#nexus-label-layer\{display:none!important\}/);
+ assert.match(css,/#nexus-orbit\.nexus-raster-labels \.nexus-contact text\{opacity:1\}/);
+});

@@ -1,5 +1,9 @@
 # Changelog
 
+## Patch 019d-fix4 — Nexus subpixel label rendering (1.21.4)
+
+- Render moving Nexus country names, counts and port numbers from bounded high-resolution Canvas label tiles, positioned at fractional coordinates on a transparent overlay aligned to the SVG orbit. Reuse unchanged glyphs and retain only visible labels; preserve the SVG labels for static, print, forced-colors and unavailable Canvas rendering. No external resources, additional animation loop or security policy change.
+
 ## Patch 019d-fix3 — Refine Nexus links and orbit cadence (1.21.3)
 
 - Restore fine structural links and port outlines while retaining the contrast-aware Light/Dark ink over Skin scenery. Keep event trails and heartbeat colors unchanged.

@@ -351,6 +351,85 @@
     return next+nexusPaintInterval*Math.max(1,Math.floor((now-next)/nexusPaintInterval)+1);
   }
   const nexusTransform=({x,y})=>`translate(${x} ${y})`;
+  // One label model feeds both the accessible SVG and the optional raster layer.
+  function nexusLabels(p){
+    const scale=p.scale??1,make=(kind,text,y,size,dx=0,dy=0)=>({kind,text:String(text),y:y*scale,size:size*scale,dx,dy});
+    const name=make('country-label',nexusDisplayName(p.label),15,14,0,p.r);
+    const count=make('country-count',p.count.toLocaleString(),30,13,0,p.r);
+    return [name,count,...p.ports.map(([port],i)=>{
+      const {x,y}=p.satellites[i];return make('port-label',port,3,9,x,y);
+    })];
+  }
+  // Match SVG's default xMidYMid meet, including letterboxing and a wider
+  // viewBox. Bound the overlay even on large high-DPI screens.
+  function nexusLabelViewport(cssWidth,cssHeight,viewWidth,dpr=1){
+    if(!(cssWidth>0&&cssHeight>0&&viewWidth>0))return null;
+    const ratio=Math.min(Math.max(1,dpr||1),2,Math.sqrt(4e6/(cssWidth*cssHeight)),4096/cssWidth,4096/cssHeight);
+    const width=Math.max(1,Math.floor(cssWidth*ratio)),height=Math.max(1,Math.floor(cssHeight*ratio));
+    const scale=Math.min(cssWidth/viewWidth,cssHeight/700),rx=width/cssWidth,ry=height/cssHeight;
+    return {width,height,sx:scale*rx,sy:scale*ry,
+      tx:(cssWidth/2-500*scale)*rx,ty:(cssHeight/2-350*scale)*ry,
+      rasterScale:Math.min(4,Math.max(3,Math.ceil(scale*ratio*1.5)))};
+  }
+  // Paint glyphs once at several times their nominal SVG resolution, then
+  // translate those pixels with fractional coordinates, not moving font runs.
+  // No data URLs, DOM images, external resources or additional frame loop.
+  function nexusLabelRenderer(canvas,createCanvas){
+    let ctx=null,cache=new Map(),groups=[],viewport=null;
+    try{ctx=canvas.getContext('2d');}catch{}
+    function reset(){cache.clear();groups=[];viewport=null;}
+    function prepare(positions,view,palette){
+      if(!ctx||ctx.isContextLost?.()||!view||!palette?.family||!palette.weight||!palette.text||!palette.muted||!positions.length){reset();return false;}
+      const next=new Map(),entries=[];
+      let pixels=0;
+      try{
+        for(const p of positions){
+          const labels=[];
+          for(const label of nexusLabels(p)){
+            const font=palette.weight+' '+label.size+'px '+palette.family,color=label.kind==='country-count'?palette.muted:palette.text,
+              key=JSON.stringify([label.text,font,color,view.rasterScale]);
+            let tile=next.get(key)??cache.get(key);
+            if(!tile){
+              const image=createCanvas(),c=image.getContext('2d');
+              if(!c)throw new Error('Canvas text unavailable');
+              c.font=font;c.textAlign='center';c.textBaseline='alphabetic';
+              const scale=view.rasterScale,metrics=c.measureText(label.text),
+                half=Math.ceil(Math.max(metrics.width/2,metrics.actualBoundingBoxLeft??0,metrics.actualBoundingBoxRight??0)+3),
+                top=Math.ceil(Math.max(label.size*1.3,metrics.actualBoundingBoxAscent??0)+3),
+                bottom=Math.ceil(Math.max(label.size*.6,metrics.actualBoundingBoxDescent??0)+3);
+              if(half*2*scale>1024||(top+bottom)*scale>256)throw new Error('Label exceeds raster bounds');
+              image.width=half*2*scale;image.height=(top+bottom)*scale;
+              c.setTransform(scale,0,0,scale,0,0);c.font=font;c.fillStyle=color;c.textAlign='center';c.textBaseline='alphabetic';
+              c.fillText(label.text,half,top);
+              tile={image,half,top,width:half*2,height:top+bottom,pixels:image.width*image.height};
+            }
+            if(!next.has(key)){pixels+=tile.pixels;if(next.size>=nexusLimit*(2+nexusPortLimit)||pixels>4e6)throw new Error('Label cache exceeds bounds');next.set(key,tile);}
+            labels.push({...label,tile});
+          }
+          entries.push({p,labels});
+        }
+        if(canvas.width!==view.width)canvas.width=view.width;
+        if(canvas.height!==view.height)canvas.height=view.height;
+      }catch{reset();return false;}
+      // Retain only glyphs involved in the new visible snapshot.
+      cache=next;groups=entries;viewport=view;return true;
+    }
+    function paint(phase,geometry){
+      if(!ctx||ctx.isContextLost?.()||!viewport)return false;
+      try{
+        const {width,height,sx,sy,tx,ty}=viewport;
+        ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,width,height);
+        ctx.setTransform(sx,0,0,sy,tx,ty);ctx.imageSmoothingEnabled=true;
+        for(const {p,labels} of groups){
+          const point=nexusOrbitPoint(p,phase,geometry);
+          for(const {dx,dy,y,tile} of labels)ctx.drawImage(tile.image,point.x+dx-tile.half,point.y+dy+y-tile.top,tile.width,tile.height);
+        }
+        return true;
+      }catch{reset();return false;}
+    }
+    if(canvas.addEventListener)canvas.addEventListener('contextlost',()=>reset());
+    return {prepare,paint,reset};
+  }
   function nexusSweepBox(b,p){
     return {p,left:b.left-p.x,right:b.right-p.x,top:b.top-p.y,bottom:b.bottom-p.y};
   }
@@ -759,7 +838,7 @@
     function stop(){if(active){active=false;observer.disconnect();boxes.clear();}}
     observer.observe(popup);observer.observe(target);return stop;
   }
-  if(typeof module!=='undefined'&&module.exports){module.exports={nexusViewWidth,nexusGeometry,nexusGroups,nexusLayout,nexusPeers,nexusBoxes,nexusOverlap,nexusTrailProfile,nexusOrbitPoint,nexusPaintDeadline,nexusTransform,nexusTurnMs,nexusClearance,nexusPortWindowMs,nexusPortHorizon,nexusCurve,nexusSegment,nexusLightSegments,nexusHeartbeat,nexusSignalMs,useMinimalSessionCounter,minimalActivityPaths,densityTracker,recentRows,totals,protectionMix,newProtectionRecord,observationClock,observationAge,portNodes,countryNodes,briefingFacts,briefingRotation,destinationClock,countryFlag,activitySeries,receiverCoverage,watchRing,watchOpacity,gaugeBand,tacticalStatusLights,watchCountdown,watchSector,mergedRows,metricTrend,displayMetricTrend,restartPulse,clearPulse,observeBriefingFlight,briefingFlightGeometry,reconcileChildren,setText,setAttr,setCountryLabel,svgSpec,syncSvg};return;}
+  if(typeof module!=='undefined'&&module.exports){module.exports={nexusViewWidth,nexusGeometry,nexusGroups,nexusLayout,nexusPeers,nexusBoxes,nexusOverlap,nexusTrailProfile,nexusOrbitPoint,nexusPaintDeadline,nexusTransform,nexusLabels,nexusLabelViewport,nexusLabelRenderer,nexusTurnMs,nexusClearance,nexusPortWindowMs,nexusPortHorizon,nexusCurve,nexusSegment,nexusLightSegments,nexusHeartbeat,nexusSignalMs,useMinimalSessionCounter,minimalActivityPaths,densityTracker,recentRows,totals,protectionMix,newProtectionRecord,observationClock,observationAge,portNodes,countryNodes,briefingFacts,briefingRotation,destinationClock,countryFlag,activitySeries,receiverCoverage,watchRing,watchOpacity,gaugeBand,tacticalStatusLights,watchCountdown,watchSector,mergedRows,metricTrend,displayMetricTrend,restartPulse,clearPulse,observeBriefingFlight,briefingFlightGeometry,reconcileChildren,setText,setAttr,setCountryLabel,svgSpec,syncSvg};return;}
   const el=id=>document.getElementById(id),source=document.documentElement.dataset.source;
   const observation=observationClock(),rotation=briefingRotation();let lastBriefing=-Infinity,headsupTimer=null,stopHeadsupFlight=null;
   const tracker=densityTracker();
@@ -934,7 +1013,9 @@
       const fullscreen=document.createElement('button');fullscreen.type='button';fullscreen.textContent='Fullscreen';fullscreen.addEventListener('click',()=>{if(document.fullscreenElement===stage)document.exitFullscreen();else stage.requestFullscreen?.().catch(()=>{});});
       controls.append(details,fullscreen);heading.append(scope,controls);
       const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.id='nexus-orbit';svg.setAttribute('viewBox','0 0 1000 700');svg.setAttribute('role','img');svg.setAttribute('aria-label','Waiting for observations');
-      stage.append(heading,svg);center.prepend(stage);map.hidden=true;
+      const viewport=document.createElement('div');viewport.className='nexus-viewport';
+      const canvas=document.createElement('canvas');canvas.id='nexus-label-layer';canvas.hidden=true;canvas.setAttribute('aria-hidden','true');
+      viewport.append(svg,canvas);stage.append(heading,viewport);center.prepend(stage);map.hidden=true;
       const mark=document.createElement('small');mark.className='nexus-source';mark.textContent=el('source-mark').textContent;stage.append(mark);
     }
     map.querySelector('.map-details small').textContent='Country estimates, not routes. Dot colours show recent country activity, not severity. Pink: firewall; amber: blocklists; cyan: IPS; violet: symbolic local DNS rule hits. Outbound chevrons identify estimated peers, not delivered traffic. Large counters show the current source session; rates and the chart use the selected activity period. The chart uses one count scale and UTC buckets for all four protection families; missing and partial buckets are omitted.';
@@ -1244,7 +1325,7 @@
     write('sr-privacy',window.threatMapOverviewHelpers.privacyLabel(d.dns,source==='demo')+' · details hidden');
     const wasStale=document.documentElement.classList.contains('snapshot-stale');
     document.documentElement.classList.remove('snapshot-stale');
-    if(nexus)startNexusMotion();
+    if(nexus){if(wasStale)refreshNexusLabels();startNexusMotion();}
     if(sentinel&&(reset||wasStale))updateMetricTrends(previousActivity);
     if(tactical)watchMotion(now);
   }
@@ -1275,12 +1356,31 @@
         tr.append(td);});return tr;},()=>{});
   }
   let nexusPositions=[],nexusSignals=[],nexusDrawables=[],nexusFrame=0,nexusPhase=0,nexusElapsed=0,nexusLastTick=null,nexusNextPaint=null,nexusDNS=null,nexusBucket=-1,nexusRotationMode=null,nexusGeometryState=nexusDefaultGeometry;
+  const nexusLabelLayer=nexus?nexusLabelRenderer(el('nexus-label-layer'),()=>document.createElement('canvas')):null;
+  const nexusForcedColors=nexus&&window.matchMedia?.('(forced-colors: active)');
+  function showNexusLabels(visible){
+    const svg=el('nexus-orbit'),canvas=el('nexus-label-layer');
+    if(canvas.hidden===visible){svg.classList.toggle('nexus-raster-labels',visible);canvas.hidden=!visible;}
+  }
+  function paintNexusLabels(){
+    showNexusLabels(nexusMotionAllowed()&&!nexusForcedColors?.matches&&nexusLabelLayer.paint(nexusPhase,nexusGeometryState));
+  }
+  function refreshNexusLabels(draw=true){
+    if(!nexusMotionAllowed()||nexusForcedColors?.matches||!nexusPositions.length){nexusLabelLayer.reset();showNexusLabels(false);return;}
+    const svg=el('nexus-orbit'),rect=svg.getBoundingClientRect(),
+      view=nexusLabelViewport(rect.width,rect.height,nexusGeometryState.width,window.devicePixelRatio),
+      name=svg.querySelector('.nexus-country-label'),count=svg.querySelector('.nexus-country-count');
+    if(!name||!count){nexusLabelLayer.reset();showNexusLabels(false);return;}
+    const style=getComputedStyle(name),palette={family:style.fontFamily,weight:style.fontWeight,text:style.fill,muted:getComputedStyle(count).fill};
+    if(nexusLabelLayer.prepare(nexusPositions,view,palette)){if(draw)paintNexusLabels();}else showNexusLabels(false);
+  }
   const heartbeatProfile=[[.10,1.3],[.30,2.1],[.10,1.3]];
   const nexusColors={matched:'var(--security-firewall)',blocklists:'var(--security-blocklists)',ips:'var(--security-ips)',dns:'var(--security-dns)'};
   function nexusMotionAllowed(){return canPulse()&&!document.documentElement.classList.contains('snapshot-stale')&&!(source==='demo'&&latest?.demo?.paused);}
   function stopNexusMotion(){
     if(nexusFrame)cancelAnimationFrame(nexusFrame);
     nexusFrame=0;nexusLastTick=null;nexusNextPaint=null;nexusSignals=[];
+    nexusLabelLayer.reset();showNexusLabels(false);
     for(const d of nexusDrawables){setAttr(d.idle,'visibility','hidden');setAttr(d.trail,'visibility','hidden');}
     if(nexusDNS)setAttr(nexusDNS,'visibility','hidden');
   }
@@ -1310,6 +1410,7 @@
         for(let i=0;i<paths.length;i++)setAttr(d.idle.children[i],'d',paths[i]);
       }
     }
+    if(motion)paintNexusLabels();else showNexusLabels(false);
     const dns=motion?nexusSignals.find(s=>s.family==='dns'):null;
     if(nexusDNS){
       setAttr(nexusDNS,'visibility',dns?'visible':'hidden');
@@ -1359,7 +1460,7 @@
       }
       if(delta.freshDNS&&!nexusSignals.some(s=>s.family==='dns'))nexusSignals.push({family:'dns',time:now});
     }
-    if(!changed){startNexusMotion();return;}
+    if(!changed){refreshNexusLabels();startNexusMotion();return;}
     const node=svgSpec,children=[],defs=node('defs');
     const core=node('g',{class:'nexus-core'});core.key='core';
     for(const r of [78,94,110])core.append(node('circle',{cx:500,cy:350,r,class:'nexus-ring'}));
@@ -1379,14 +1480,14 @@
       const clip=node('clipPath',{id:'nexus-flag-'+p.code});clip.key=p.code;clip.append(node('circle',{cx:0,cy:0,r:p.r-3}));defs.append(clip);
       g.append(node('circle',{r:p.r,class:'nexus-country-face'}));
       const flag=node('g',{'clip-path':`url(#nexus-flag-${p.code})`});flag.append(node('use',{href:countryFlag(p.code),x:-p.r*1.6,y:-p.r*1.6,width:p.r*3.2,height:p.r*3.2}));g.append(flag);
-      const scale=p.scale??1;
-      g.append(node('text',{x:0,y:p.r+15*scale,class:'nexus-country-label',style:`font-size:${14*scale}px`},nexusDisplayName(p.label)),node('text',{x:0,y:p.r+30*scale,class:'nexus-country-count',style:`font-size:${13*scale}px`},fmt(p.count)),node('title',{},p.label+': '+fmt(p.count)+' retained mapped records'));
+      const labels=nexusLabels(p),text=label=>node('text',{x:0,y:label.y+(label.kind==='port-label'?0:label.dy),class:'nexus-'+label.kind,style:`font-size:${label.size}px`},label.text);
+      g.append(text(labels[0]),text(labels[1]),node('title',{},p.label+': '+fmt(p.count)+' retained mapped records'));
       const portLinks=[],portBubbles=[];
       p.ports.forEach(([port,count],i)=>{
         const {x:sy,y:ty,r}=p.satellites[i];
         const link=node('line',{x1:sy*p.r/Math.hypot(sy,ty),y1:ty*p.r/Math.hypot(sy,ty),x2:sy,y2:ty,class:'nexus-port-link'});link.key='port-link-'+port;
         const bubble=node('g',{class:'nexus-port',style:`transform:translate(${sy}px,${ty}px)`});bubble.key='port-'+port;
-        bubble.append(node('circle',{r,class:'nexus-port-face'}),node('text',{x:0,y:3*scale,class:'nexus-port-label',style:`font-size:${9*scale}px`},port),node('title',{},port+': '+count+' records'));
+        bubble.append(node('circle',{r,class:'nexus-port-face'}),text(labels[i+2]),node('title',{},port+': '+count+' records'));
         portLinks.push(link);portBubbles.push(bubble);
       });
       g.append(...portLinks,...portBubbles);children.push(g);
@@ -1398,7 +1499,7 @@
     const contacts=new Map([...svg.querySelectorAll('[data-nexus-contact]')].map(e=>[e.dataset.nexusContact,e]));
     nexusDrawables=nexusPositions.map(p=>{const [link,idle,trail]=links.get(p.code).children;return {p,link,idle,trail,contact:contacts.get(p.code)};});
     nexusDNS=svg.querySelector('.nexus-dns-pulse');
-    paintNexus(now,nexusMotionAllowed(),false);startNexusMotion();
+    refreshNexusLabels(false);paintNexus(now,nexusMotionAllowed(),false);startNexusMotion();
   }
   function renderMinimalActivity(d){
     const coverage=el('minimal-coverage'),svg=el('ops-trend-chart');
@@ -1524,9 +1625,20 @@
   if(nexus){
     const svg=el('nexus-orbit');
     const resize=()=>{
-      if(!stopped&&!document.hidden&&latest&&nexusResizeGeometry(svg).width!==nexusGeometryState.width)
+      if(stopped||document.hidden||!latest)return;
+      if(nexusResizeGeometry(svg).width!==nexusGeometryState.width)
         renderNexus(latest,{fresh:[],freshIPS:[],freshBlocklists:[]},false);
+      else refreshNexusLabels();
     };
+    if(typeof MutationObserver==='function'){
+      const observer=new MutationObserver(()=>{if(!document.hidden&&!stopped)refreshNexusLabels();});
+      observer.observe(document.documentElement,{attributes:true,attributeFilter:['data-room-color','data-theme','data-skin','data-skin-tone','data-skin-style','data-skin-intensity']});
+      window.addEventListener('pagehide',()=>observer.disconnect());
+    }
+    const refresh=()=>{if(!document.hidden&&!stopped)refreshNexusLabels();};
+    nexusForcedColors?.addEventListener?.('change',refresh);
+    document.fonts?.ready.then(refresh);
+    window.addEventListener('pagehide',()=>{nexusForcedColors?.removeEventListener?.('change',refresh);nexusLabelLayer.reset();});
     if(typeof ResizeObserver==='function'){
       const observer=new ResizeObserver(resize);observer.observe(svg);
       window.addEventListener('pagehide',()=>observer.disconnect());
