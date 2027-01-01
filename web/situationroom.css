@@ -1210,6 +1210,10 @@
 
 /* Nexus / Orbit: one retained-data topology, two contrast-aware palettes. */
 :root[data-feel=nexus]{--bg:var(--theme-surface);--panel:var(--theme-panel);--line:var(--theme-border);--text:var(--theme-text);--muted:var(--theme-muted);--accent:var(--theme-accent);--security-firewall:var(--theme-firewall);--security-blocklists:var(--theme-blocklists);--security-ips:var(--theme-ips);--security-dns:var(--theme-dns)}
+/* Structural links need their own ink: panel borders are deliberately faint
+   and disappear against translucent skin artwork. Keep event colors separate. */
+:root[data-feel=nexus]{--nexus-link-ink:#718d9e}
+:root[data-feel=nexus][data-room-color=light]{--nexus-link-ink:#405969}
 :root[data-feel=nexus][data-theme=light]{color-scheme:light}
 @media(prefers-color-scheme:light){:root[data-feel=nexus][data-theme=system]{color-scheme:light}}
 [data-feel=nexus] [hidden]{display:none!important}
@@ -1246,7 +1250,7 @@
 [data-feel=nexus] .nexus-controls details p{position:absolute;right:0;top:1.4rem;width:min(22rem,65vw);background:var(--panel);padding:.55rem;border:1px solid var(--line);z-index:5}
 [data-feel=nexus] #nexus-orbit{flex:1;width:100%;height:100%;min-height:0;overflow:hidden}
 [data-feel=nexus] #nexus-orbit text{text-anchor:middle;fill:var(--text);font-weight:600}
-[data-feel=nexus] .nexus-ring{fill:none;stroke:var(--line);stroke-width:1.5;stroke-dasharray:2 6}
+[data-feel=nexus] .nexus-ring{fill:none;stroke:var(--nexus-link-ink);stroke-opacity:.55;stroke-width:1.5;stroke-dasharray:2 6}
 [data-feel=nexus] .nexus-core-face{fill:var(--panel);stroke:var(--accent);stroke-width:4}
 [data-feel=nexus] .nexus-shield{fill:none;stroke:var(--security-firewall);stroke-width:3}
 [data-feel=nexus] .nexus-core-name{font-size:25px}
@@ -1254,8 +1258,9 @@
 [data-feel=nexus] .nexus-country-face{fill:var(--panel);stroke:var(--accent);stroke-width:3}
 [data-feel=nexus] .nexus-country-label{font-size:14px}
 [data-feel=nexus] .nexus-country-count{font-size:13px;fill:var(--muted)!important}
-[data-feel=nexus] :is(.nexus-port-link,.nexus-link){fill:none;stroke:var(--line);stroke-width:1.25}
-[data-feel=nexus] .nexus-port-face{fill:var(--panel);stroke:var(--line);stroke-width:1.5}
+[data-feel=nexus] :is(.nexus-port-link,.nexus-link){fill:none;stroke:var(--nexus-link-ink);stroke-width:1.6;stroke-linecap:round}
+[data-feel=nexus] .nexus-link{stroke-width:2}
+[data-feel=nexus] .nexus-port-face{fill:var(--panel);stroke:var(--nexus-link-ink);stroke-width:1.6}
 [data-feel=nexus] .nexus-port-label{font-size:9px}
 [data-feel=nexus] :is(.nexus-heartbeat,.nexus-event-light){fill:none;stroke-linecap:round;pointer-events:none}
 [data-feel=nexus] .nexus-heartbeat{stroke:var(--accent)}

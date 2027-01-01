@@ -1,5 +1,9 @@
 # Changelog
 
+## Patch 019d-fix2 — Nexus link contrast (1.21.2)
+
+- Separate Nexus structural link and satellite border ink from faint panel borders. Use contrast-aware neutral strokes in Light and Dark, including over Skin artwork, while keeping the event signal colors, orbit motion and decorative scene intact.
+
 ## Patch 019d-fix1 — Light Skin materials and steadier Nexus motion (1.21.1)
 
 - Restore Medium and Extreme scenery and atmospheric layers in Light using pale, readable skin material tokens and a light scene veil. Retain the dark materials, intensity, snowfall and motion settings.

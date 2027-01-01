@@ -599,3 +599,19 @@ test('Nexus keeps stable anchors through rank changes and reuses the visible SVG
  assert.match(js,/paintNexus\(now,nexusMotionAllowed\(\),false\)/);
  assert.match(js,/const position=nexusOrbitPoint\(p,nexusPhase,nexusGeometryState\)/);
 });
+
+
+test('Nexus country and port links remain distinct over light skin artwork and dark surfaces',()=>{
+ const css=require('node:fs').readFileSync(require('node:path').join(__dirname,'../web/situationroom.css'),'utf8');
+ const dark=css.match(/:root\[data-feel=nexus\]\{--nexus-link-ink:(#[0-9a-f]{6})\}/)[1];
+ const light=css.match(/:root\[data-feel=nexus\]\[data-room-color=light\]\{--nexus-link-ink:(#[0-9a-f]{6})\}/)[1];
+ const luminance=hex=>{const values=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);return values[0]*.2126+values[1]*.7152+values[2]*.0722;};
+ const contrast=(a,b)=>(Math.max(luminance(a),luminance(b))+.05)/(Math.min(luminance(a),luminance(b))+.05);
+ // Include representative pale and muted midtone scenery as well as solid backgrounds.
+ for(const bg of ['#f4f7fa','#ffffff','#b8c5c6','#a8b6bc'])assert.ok(contrast(light,bg)>=3,`Light link on ${bg}`);
+ for(const bg of ['#09111b','#111e2a','#1c3023'])assert.ok(contrast(dark,bg)>=3,`Dark link on ${bg}`);
+ assert.match(css,/\.nexus-port-link,\.nexus-link\)\{fill:none;stroke:var\(--nexus-link-ink\);stroke-width:1\.6/);
+ assert.match(css,/\.nexus-link\{stroke-width:2\}/);
+ assert.match(css,/\.nexus-port-face\{fill:var\(--panel\);stroke:var\(--nexus-link-ink\)/);
+ assert.match(css,/\.nexus-heartbeat\{stroke:var\(--accent\)\}/);
+});
