@@ -719,7 +719,7 @@ test('Nexus raster overlay is decorative and leaves native labels visible for st
 });
 
 test('Living Canopy groups observed peers into bounded geographic and family branches',()=>{
- const {treeGroups,treeLayout,treeRoute,treeStage,treeLimit,treeFadeMs,treeGrowMs}=require('../web/situationroom.js');
+ const {treeGroups,treeLayout,treeRoute,treeLimit}=require('../web/situationroom.js');
  const fw=(code,port='443',protocol='TCP')=>({location:{country:code,country_name:code},port,protocol});
  const data=treeGroups({events:[fw('SE'),fw('SE','22'),fw('SE','0'),fw('SE','53','ICMP'),fw('US')],ips:{events:[{location:{country:'SE'},external_peer:true,direction:'outbound',destination_port:80,protocol:'TCP'},{location:{country:'SE'},direction:'internal',destination_port:123,protocol:'UDP'}]},blocklists:{events:[]}});
  assert.equal(data.nodes.length,2);
@@ -733,9 +733,6 @@ test('Living Canopy groups observed peers into bounded geographic and family bra
  assert.ok(treeRoute(layout,{code:'SE',family:'matched',port:'443'}).startsWith('M600 648'));
  assert.equal(treeRoute(layout,{code:'SE',family:'blocklists',port:'443'}),'');
  assert.ok(treeRoute(layout,{family:'dns'}));
- assert.equal(treeStage(1,false,treeFadeMs),0);
- assert.equal(treeStage(0,true,treeGrowMs),1);
- assert.ok(treeStage(.3,true,100)>.3);
  const crowded=treeGroups({events:'SE US NL IN PK DE FR GB CN JP AU DK NO FI PL ES'.split(' ').map(c=>fw(c))});
  assert.equal(crowded.nodes.length,treeLimit);assert.equal(crowded.omitted,4);
  const graph=treeLayout(crowded.nodes);assert.ok(graph.nodes.every(n=>n.x>=0&&n.x<=graph.width));
@@ -769,4 +766,56 @@ test('organic canopy tapers one shared trunk, keeps stable lanes and links each 
    assert.ok(treeRoute(graph,{code:n.codes[0],family:n.family,port:n.label}).endsWith(edge.segment));
  }
  assert.deepEqual(treeLayout([...groups].reverse(),800),graph);
+});
+
+test('seasonal decay independently ages each port and the final visible child determines parent age',()=>{
+ const {treeMemory,treeAppearance,treeObservationClock}=require('../web/situationroom.js');
+ const m=treeMemory(60000),p=(port,family='matched',code='SE')=>({code,label:code,family,port});
+ m.observe([p('22'),p('443')],0);
+ m.observe([p('443')],20000);
+ let g=m.groups(50000),t=g.times;
+ assert.equal(t.get('g:SE:matched:22'),0);
+ assert.equal(t.get('g:SE:matched:443'),20000);
+ assert.equal(t.get('g:SE'),20000);
+ assert.equal(t.get('r:Europe:Northern Europe'),20000);
+ assert.equal(t.get('trunk'),20000);
+ assert.equal(treeAppearance(t.get('g:SE:matched:22'),50000,60000).warmth,0);
+ assert.ok(treeAppearance(t.get('g:SE:matched:22'),50000,60000).opacity<1);
+ assert.ok(treeAppearance(t.get('g:SE:matched:443'),50000,60000).warmth>0);
+ g=m.groups(60000);
+ assert.deepEqual(g.nodes[0].families.matched.ports,[['443',2]]);
+ assert.equal(g.times.get('g:SE'),g.times.get('g:SE:matched:443'));
+ assert.deepEqual(m.groups(80000).nodes,[]);
+ // Renew just this port; a distinct family with the same port ages independently.
+ m.observe([p('22'),p('22','ips'),p(null,'blocklists')],90000);
+ m.observe([p('22','matched')],140000);
+ g=m.groups(150000);
+ assert.ok(!g.nodes[0].families.ips&&!g.nodes[0].families.blocklists);
+ assert.equal(g.times.get('g:SE:matched:22'),140000);
+ assert.equal(treeAppearance(140000,140000,60000).warmth,1);
+ m.clear();assert.deepEqual(m.groups(150000).nodes,[]);
+ // Portless traffic also maintains a real family/country branch.
+ m.observe([p('22'),p(null,'ips')],160000);m.observe([p(null,'ips')],210000);
+ g=m.groups(220000);assert.equal(g.nodes[0].families.ips.ports.length,0);assert.equal(g.times.get('g:SE'),210000);
+ const off=treeMemory(0);off.observe([p('22')],0);assert.equal(off.groups(0).countries,0);
+ const clock=treeObservationClock();assert.equal(clock.update(100,true),0);assert.equal(clock.update(200,true),100);
+ assert.equal(clock.update(300,false),200);assert.equal(clock.update(5000,false),200);
+ assert.equal(clock.update(6000,true),200);assert.equal(clock.update(6100,true),300);
+ clock.reset();assert.equal(clock.read(),0);
+});
+
+test('thermal memory preserves occupied port slots until expiry and bounds active tip keys',()=>{
+ const {treeMemory}=require('../web/situationroom.js');
+ const p=port=>({code:'SE',label:'Sweden',family:'matched',port:String(port)});
+ const m=treeMemory(60000);
+ m.observe([p(22),p(80),p(443)],0);
+ assert.equal(m.groups(0).nodes[0].families.matched.ports.length,3);
+ m.observe([p(9999)],10000);
+ assert.ok(!m.groups(10000).nodes[0].families.matched.ports.some(([port])=>port==='9999'));
+ assert.deepEqual(m.groups(60000).nodes[0].families.matched.ports,[['9999',1]]);
+ const capped=treeMemory(60000,3);capped.observe([p(1),p(2),p(3),p(4)],0);
+ assert.deepEqual(capped.groups(0).nodes[0].families.matched.ports.map(([port])=>port),['2','3','4']);
+ // Hidden countries cannot keep the visible trunk warm.
+ const h=treeMemory(60000);h.observe([p(22),p(22)],0);h.observe([{...p(1),code:'US',label:'US'}],20000);
+ assert.equal(h.groups(25000,1).times.get('trunk'),0);
 });

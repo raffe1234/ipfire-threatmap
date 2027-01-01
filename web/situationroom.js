@@ -299,7 +299,7 @@
     ['Oceania','Polynesia','AS CK NU PF PN TK TO TV WF WS'],
     ['Antarctica','Antarctica','AQ BV GS HM TF']
   ])for(const code of codes.split(' '))treeRegions.set(code,[continent,region]);
-  const treeLimit=12,treePortLimit=3,treeFadeMs=12000,treeGrowMs=850,treeSignalMs=2600;
+  const treeLimit=12,treePortLimit=3,treeGrowMs=850,treeSignalMs=2600;
   const treeFamilyLabel={matched:'FW',blocklists:'BL',ips:'IPS',dns:'DNS'};
   function treeGroups(d,limit=treeLimit){
     const groups=new Map();
@@ -315,6 +315,79 @@
     const ordered=[...groups.values()].sort((a,b)=>b.count-a.count||a.code.localeCompare(b.code));
     const nodes=ordered.slice(0,Math.min(treeLimit,Math.max(0,limit))).map(g=>({...g,families:Object.fromEntries(Object.entries(g.families).map(([k,f])=>[k,{count:f.count,ports:[...f.ports].sort((a,b)=>b[1]-a[1]||Number(a[0])-Number(b[0])).slice(0,treePortLimit)}]))}));
     return {nodes,countries:ordered.length,omitted:ordered.slice(nodes.length).reduce((sum,g)=>sum+g.count,0)};
+  }
+  // Thermal memory is local to this display and selected source. Only fresh
+  // delivered observations refresh a tip; replaying a retained snapshot must
+  // never resurrect a withered port. Portless events remain family activity.
+  const treeMemoryLimit=1024;
+  function treeMemory(duration,capacity=treeMemoryLimit){
+    const leaves=new Map(),slots=new Map();
+    const prune=now=>{for(const [id,p] of leaves)if(now-p.last>=duration)leaves.delete(id);};
+    function observe(peers,now){
+      if(duration<=0)return;
+      prune(now);
+      for(const p of peers){
+        const port=Number(p.port)>0?p.port:null,id='g:'+p.code+':'+p.family+(port===null?'':':'+port);
+        const previous=leaves.get(id);
+        // Insertion order represents last receipt; cap memory independently
+        // of the number of countries, ports or events in the incoming stream.
+        leaves.delete(id);leaves.set(id,{...p,port,last:now,count:(previous?.count??0)+1});
+        if(leaves.size>capacity)leaves.delete(leaves.keys().next().value);
+      }
+    }
+    function groups(now,limit=treeLimit){
+      prune(now);
+      const countries=new Map(),times=new Map(),activeFamilies=new Set();
+      const touch=(id,last)=>times.set(id,Math.max(times.get(id)??-Infinity,last));
+      for(const p of leaves.values()){
+        if(!countries.has(p.code)){
+          const [continent,region]=treeRegions.get(p.code)||['Other','Other'];
+          countries.set(p.code,{code:p.code,label:p.label,continent,region,count:0,families:{}});
+        }
+        const g=countries.get(p.code),f=g.families[p.family]??={count:0,ports:[],portless:-Infinity};
+        g.count+=p.count;f.count+=p.count;
+        if(p.port===null)f.portless=Math.max(f.portless,p.last);else f.ports.push(p);
+      }
+      const ordered=[...countries.values()].sort((a,b)=>b.count-a.count||a.code.localeCompare(b.code));
+      const nodes=ordered.slice(0,Math.min(treeLimit,Math.max(0,limit))),visible=new Set(nodes.map(g=>g.code));
+      for(const g of ordered){
+        const gid='g:'+g.code;
+        for(const [family,f] of Object.entries(g.families)){
+          const fid=gid+':'+family;activeFamilies.add(fid);
+          // Keep the existing live tips in their slots until they expire.
+          // New ports fill vacancies instead of making fading tips flicker.
+          const byPort=new Map(f.ports.map(p=>[p.port,p]));
+          const selected=(slots.get(fid)||[]).filter(port=>byPort.has(port));
+          for(const p of [...f.ports].sort((a,b)=>b.last-a.last||b.count-a.count||Number(a.port)-Number(b.port))){
+            if(selected.length>=treePortLimit)break;
+            if(!selected.includes(p.port))selected.push(p.port);
+          }
+          slots.set(fid,selected);
+          const recent=selected.map(port=>byPort.get(port));
+          const last=Math.max(f.portless,...recent.map(p=>p.last));
+          if(visible.has(g.code)&&Number.isFinite(last)){
+            touch(fid,last);touch(gid,last);touch('r:'+g.continent+':'+g.region,last);touch('c:'+g.continent,last);touch('trunk',last);
+          }
+          if(visible.has(g.code))for(const p of recent)touch(fid+':'+p.port,p.last);
+          g.families[family]={count:f.count,ports:recent.map(p=>[p.port,p.count])};
+        }
+      }
+      for(const id of slots.keys())if(!activeFamilies.has(id))slots.delete(id);
+      return {nodes,countries:ordered.length,omitted:ordered.slice(nodes.length).reduce((sum,g)=>sum+g.count,0),times};
+    }
+    return {observe,groups,clear(){leaves.clear();slots.clear();}};
+  }
+  function treeAppearance(last,now,duration){
+    const life=duration>0&&Number.isFinite(last)?Math.max(0,Math.min(1,1-(now-last)/duration)):1;
+    // Keep tips visibly brown before they disappear; parents use precisely
+    // the most recent visible child, so the final tip and parent fade together.
+    const warmth=Math.max(0,Math.min(1,(life-.2)/.55)),opacity=Math.min(1,life/.22);
+    return {life,warmth,opacity,width:.22+.78*life};
+  }
+  function treeObservationClock(){
+    let elapsed=0,previous=null;
+    return {update(now,running){if(previous!==null)elapsed+=Math.max(0,now-previous);previous=running?Math.max(previous??now,now):null;return elapsed;},
+      read:()=>elapsed,reset(){elapsed=0;previous=null;}};
   }
   // Stable, asymmetric growing space: geographic siblings share a sector,
   // while each country's family lanes reserve independent space for its tips.
@@ -405,7 +478,6 @@
     while(n.parent){const edge=edges.get(n.id);if(!edge)return '';route.unshift(edge.segment);n=byID.get(n.parent);}
     return 'M'+n.x+' '+n.y+' '+route.join(' ');
   }
-  const treeStage=(life,target,dt)=>Math.max(0,Math.min(1,life+(target?dt/treeGrowMs:-dt/treeFadeMs)));
   // Discrete, bounded packing in the existing 1000 x 700 orbit. Countries
   // have priority over satellites; neither labels nor nodes may overlap.
   const nexusName=(code,label)=>({US:'United States',GB:'United Kingdom',RU:'Russia',KR:'South Korea',KP:'North Korea',TW:'Taiwan',CZ:'Czechia',VN:'Vietnam'}[code]||label);
@@ -972,7 +1044,7 @@
     function stop(){if(active){active=false;observer.disconnect();boxes.clear();}}
     observer.observe(popup);observer.observe(target);return stop;
   }
-  if(typeof module!=='undefined'&&module.exports){module.exports={treeGroups,treeLayout,treeRibbon,treeRoute,treeStage,treeLimit,treeFadeMs,treeGrowMs,nexusViewWidth,nexusGeometry,nexusGroups,nexusLayout,nexusPeers,nexusBoxes,nexusOverlap,nexusTrailProfile,nexusOrbitPoint,nexusPaintDeadline,nexusTransform,nexusLabels,nexusLabelViewport,nexusLabelRenderer,nexusTurnMs,nexusClearance,nexusPortWindowMs,nexusPortHorizon,nexusCurve,nexusSegment,nexusLightSegments,nexusHeartbeat,nexusSignalMs,useMinimalSessionCounter,minimalActivityPaths,densityTracker,recentRows,totals,protectionMix,newProtectionRecord,observationClock,observationAge,portNodes,countryNodes,briefingFacts,briefingRotation,destinationClock,countryFlag,activitySeries,receiverCoverage,watchRing,watchOpacity,gaugeBand,tacticalStatusLights,watchCountdown,watchSector,mergedRows,metricTrend,displayMetricTrend,restartPulse,clearPulse,observeBriefingFlight,briefingFlightGeometry,reconcileChildren,setText,setAttr,setCountryLabel,svgSpec,syncSvg};return;}
+  if(typeof module!=='undefined'&&module.exports){module.exports={treeGroups,treeLayout,treeRibbon,treeRoute,treeMemory,treeAppearance,treeObservationClock,treeLimit,treeMemoryLimit,treeGrowMs,nexusViewWidth,nexusGeometry,nexusGroups,nexusLayout,nexusPeers,nexusBoxes,nexusOverlap,nexusTrailProfile,nexusOrbitPoint,nexusPaintDeadline,nexusTransform,nexusLabels,nexusLabelViewport,nexusLabelRenderer,nexusTurnMs,nexusClearance,nexusPortWindowMs,nexusPortHorizon,nexusCurve,nexusSegment,nexusLightSegments,nexusHeartbeat,nexusSignalMs,useMinimalSessionCounter,minimalActivityPaths,densityTracker,recentRows,totals,protectionMix,newProtectionRecord,observationClock,observationAge,portNodes,countryNodes,briefingFacts,briefingRotation,destinationClock,countryFlag,activitySeries,receiverCoverage,watchRing,watchOpacity,gaugeBand,tacticalStatusLights,watchCountdown,watchSector,mergedRows,metricTrend,displayMetricTrend,restartPulse,clearPulse,observeBriefingFlight,briefingFlightGeometry,reconcileChildren,setText,setAttr,setCountryLabel,svgSpec,syncSvg};return;}
   const el=id=>document.getElementById(id),source=document.documentElement.dataset.source;
   const observation=observationClock(),rotation=briefingRotation();let lastBriefing=-Infinity,headsupTimer=null,stopHeadsupFlight=null;
   const tracker=densityTracker();
@@ -1142,7 +1214,7 @@
       const scope=document.createElement('p');scope.id='nexus-scope';scope.textContent='Waiting for observations';
       const controls=document.createElement('div');controls.className='nexus-controls';
       const details=document.createElement('details'),summary=document.createElement('summary'),note=document.createElement('p');
-      summary.textContent=tree?'Tree details':'Orbit details';note.textContent=tree?'Geographic groups of retained mapped records, not network routes or unique attacks. Up to 12 countries, three observed TCP/UDP destination ports per family. Branch width represents retained activity; fading branches are no longer in the displayed sample. Lights show selected observations, not delivery or severity. DNS is local.':'Country estimates, not routes. Counts are retained mapped firewall, blocklist and IPS records (may overlap); ports are observed TCP/UDP destination ports. Up to 32 countries and 10 ports per country; visible nodes depend on available space throughout the orbit. Port bubble size reflects relative port frequency within that country. The slow orbit and neutral heartbeat are decorative, not traffic; coloured lights represent selected new observations. DNS is local. Motion shows selected new records; not delivery or severity.';
+      summary.textContent=tree?'Tree details':'Orbit details';note.textContent=tree?'Geographic groups, not network routes or unique attacks. Thermal memory sets the time since a tip was last newly observed; individual ports and their last active parent wither together. Memory starts with new observations after opening or reconnecting; retained snapshots do not refresh tips. Counts are observations since each active tip appeared, including active tips not displayed, not a rolling total. Up to 12 countries and three observed TCP/UDP ports per family; other active tips may be omitted. Thermal memory Off shows retained records without withering. Lights show selected observations, not delivery or severity. DNS is local.':'Country estimates, not routes. Counts are retained mapped firewall, blocklist and IPS records (may overlap); ports are observed TCP/UDP destination ports. Up to 32 countries and 10 ports per country; visible nodes depend on available space throughout the orbit. Port bubble size reflects relative port frequency within that country. The slow orbit and neutral heartbeat are decorative, not traffic; coloured lights represent selected new observations. DNS is local. Motion shows selected new records; not delivery or severity.';
       details.append(summary,note);
       const fullscreen=document.createElement('button');fullscreen.type='button';fullscreen.textContent='Fullscreen';fullscreen.addEventListener('click',()=>{if(document.fullscreenElement===stage)document.exitFullscreen();else stage.requestFullscreen?.().catch(()=>{});});
       controls.append(details,fullscreen);heading.append(scope,controls);
@@ -1286,7 +1358,7 @@
     watchMotion(now);
     if(watchSweepAnimation&&next)watchSweepAnimation.currentTime=(next.asOf%5000+5000)%5000;
   }
-  function tick(){const d=new Date(),now=performance.now();if(!nexus)window.threatMapSolarTick(d.getTime());renderDestination(d);write('utc-clock',clock(d,true));if(instruments)write('ops-date',d.toISOString().slice(0,10)+' UTC');mode(now);renderObservation(now);watchMotion(now);if(!document.documentElement.classList.contains('snapshot-stale')){updateAge();renderBriefing(now);if(!nexus)window.threatMapHeatTick(now);if(latest&&rankDirty)ranks(latest,false,now);for(const f of fields)flushPulse(f,now);}}
+  function tick(){const d=new Date(),now=performance.now();if(!nexus)window.threatMapSolarTick(d.getTime());renderDestination(d);write('utc-clock',clock(d,true));if(instruments)write('ops-date',d.toISOString().slice(0,10)+' UTC');mode(now);renderObservation(now);watchMotion(now);if(!document.documentElement.classList.contains('snapshot-stale')){updateAge();renderBriefing(now);if(!nexus)window.threatMapHeatTick(now);if(tree&&latest&&!baseline&&thermalDuration>0)renderTree(latest);if(latest&&rankDirty)ranks(latest,false,now);for(const f of fields)flushPulse(f,now);}}
   function clearEffects(keepActivity=false){if(nexus)stopNexusMotion();if(tactical&&!keepActivity)renderWatch(null,performance.now());if(sentinel){document.documentElement.dataset.sentinelMotion='off';document.querySelectorAll('.sentinel-port-pulse').forEach(n=>n.remove());}hideHeadsup();window.threatMapClearRoomEffects();for(const f of fields){clearTimeout(deltaTimers[f]);write('delta-'+f,'');clearPulse(el('metric-'+f),'counter-pulse');delete lastPulse[f];delete pendingDelta[f];clearPulse(el('metric-'+f),'period-change');}tracker.reset();if(!keepActivity){previousActivity=null;updateMetricTrends(null);if(minimal||nexus)renderMinimalActivity(null);}}
   function canPulse(){return !document.hidden&&el('map-animate').checked;}
   function flushPulse(f,now){
@@ -1467,7 +1539,7 @@
     const lights=tacticalStatusLights(s,Boolean(latest),source==='demo'&&latest?.demo?.paused);
     setAttr(el('sr-transport'),'data-active',lights.connected);
     setAttr(el('sr-receiver'),'data-active',lights.receiver);
-  }const stale=/unreachable|reconnecting|invalid|unavailable|retrying|hidden/i.test(s);document.documentElement.classList.toggle('snapshot-stale',stale);if(stale){if(sentinel)write('sentinel-receiver-age','Last receipt unavailable · stale');clearEffects();baseline=true;observation.clear('Observation unavailable');renderObservation(performance.now());displayBriefing('Observation interrupted','Last snapshot retained','Waiting for transport');}}
+  }const stale=/unreachable|reconnecting|invalid|unavailable|retrying|hidden/i.test(s);document.documentElement.classList.toggle('snapshot-stale',stale);if(stale){if(tree)treeClock.update(performance.now(),false);if(sentinel)write('sentinel-receiver-age','Last receipt unavailable · stale');clearEffects();baseline=true;observation.clear('Observation unavailable');renderObservation(performance.now());displayBriefing('Observation interrupted','Last snapshot retained','Waiting for transport');}}
   const svgNode=(tag,attrs)=>{const n=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);return n;};
   function renderOpsSnapshot(d){
     write('ops-geo',source==='demo'?'Fictional associations':d.geoip.enabled?`${d.geoip.created||'Date unavailable'} · ${d.geoip.verified?'Verified':'Unverified'}`:'Unavailable');
@@ -1494,7 +1566,8 @@
   const nexusForcedColors=nexus&&!tree&&window.matchMedia?.('(forced-colors: active)');
   // The graph uses the existing relationship wallboard shell, but has its own
   // fixed hierarchical layout. One bounded RAF animates only tree effects.
-  let treeStates=new Map(),treeGraph=treeLayout([]),treeKey='',treeFrame=0,treeLast=null,treeSignals=[],treeTime=0,treePaintAt=0,treeVisuals=[],treeLights=[],treeRootPulse=null;
+  const treeThermal=treeMemory(thermalDuration*1000),treeClock=treeObservationClock();
+  let treeRecency=new Map(),treeBirth=new Map(),treeGraph=treeLayout([]),treeKey='',treeFrame=0,treeLast=null,treeSignals=[],treeTime=0,treePaintAt=0,treeVisuals=[],treeLights=[],treeRootPulse=null;
   function stopTreeMotion(){
     if(treeFrame)cancelAnimationFrame(treeFrame);
     treeFrame=0;treeLast=null;treeSignals=[];treePaintAt=0;
@@ -1502,23 +1575,22 @@
     for(const light of treeLights)setAttr(light,'visibility','hidden');
     if(treeRootPulse)setAttr(treeRootPulse,'visibility','hidden');
   }
-  function treeVigor(codes){return !codes.length?1:Math.max(...codes.map(code=>treeStates.get(code)?.life??0));}
   function paintTree(){
+    const now=treeClock.read();
     for(const {item,element,edge} of treeVisuals){
-      const life=treeVigor(item.codes),state=item.codes.some(code=>treeStates.get(code)?.target);
-      // Tips disappear ahead of the thicker trunk. Colour is never a family
-      // or severity indicator; only moving impulses use protection colours.
-      const level={port:.38,family:.28,country:.18,region:.10,continent:.04,trunk:0}[item.kind]??0;
-      const amount=state?life:Math.max(0,Math.min(1,(life-level)/(1-level)));
-      setAttr(element,'opacity',amount.toFixed(3));
+      const look=treeAppearance(treeRecency.get(item.id),now,thermalDuration*1000);
+      const grow=nexusMotionAllowed()?Math.min(1,Math.max(0,(now-(treeBirth.get(item.id)??-treeGrowMs))/treeGrowMs)):1;
+      const opacity=look.opacity*grow;
+      setAttr(element,'opacity',opacity.toFixed(3));
+      const warm=Math.round(look.warmth*100),cold=100-warm;
       if(edge){
-        const step=Math.round(amount*100);
-        if(item.paintStep!==step){
-          item.paintStep=step;
-          setAttr(element,'d',treeRibbon(item,step/100,step/100));
-          setAttr(element,'style',`--tree-life:${step}%;`);
+        const step=Math.round(look.width*100),progress=Math.round(grow*100),key=[step,progress,warm].join(':');
+        if(item.paintStep!==key){
+          item.paintStep=key;
+          setAttr(element,'d',treeRibbon(item,progress/100,step/100));
+          setAttr(element,'style',`--tree-life:${warm}%;`);
         }
-      }
+      }else setAttr(element,'style',`--tree-life:${warm}%;--tree-cold:${cold}%;`);
     }
     treeSignals=treeSignals.filter(s=>treeTime-s.time<treeSignalMs+500);
     let pulse=null;
@@ -1541,10 +1613,12 @@
       if(pulse){setAttr(treeRootPulse,'style','stroke:'+nexusColors[pulse.family]);setAttr(treeRootPulse,'opacity',pulse.alpha);setAttr(treeRootPulse,'stroke-width',String(2+3*pulse.alpha));}
     }
   }
+  function treeGrowing(){return [...treeBirth.values()].some(t=>treeClock.read()-t<treeGrowMs);}
+  function treeClockRunning(d=latest){return !document.hidden&&!document.documentElement.classList.contains('snapshot-stale')&&!(source==='demo'&&d?.demo?.paused);}
   function startTreeMotion(){
     if(!nexusMotionAllowed()||treeFrame)return;
     el('nexus-orbit').classList.add('tree-sway');
-    if(!treeSignals.length&&![...treeStates.values()].some(s=>s.target?s.life<1:s.life>0))return;
+    if(!treeSignals.length&&!treeGrowing())return;
     treeFrame=requestAnimationFrame(treeTick);
   }
   function treeTick(now){
@@ -1552,32 +1626,22 @@
     if(!nexusMotionAllowed()){stopTreeMotion();return;}
     if(treeLast===null)treeLast=now;
     const dt=Math.max(0,Math.min(100,now-treeLast));treeLast=now;treeTime+=dt;
-    let expired=false;
-    for(const state of treeStates.values()){
-      state.life=treeStage(state.life,state.target,dt);
-      if(!state.target&&state.life===0)expired=true;
-    }
-    if(expired&&latest){for(const [code,state] of treeStates)if(!state.target&&state.life===0)treeStates.delete(code);renderTree(latest,{},false);}
+    treeClock.update(now,treeClockRunning());
     if(now>=treePaintAt){treePaintAt=now+32;paintTree();}
-    if(treeSignals.length||[...treeStates.values()].some(s=>s.target?s.life<1:s.life>0))startTreeMotion();
-    else{treeLast=null;paintTree();}
+    if(treeSignals.length||treeGrowing())startTreeMotion();else{treeLast=null;paintTree();}
   }
   function renderTree(d,delta={},reset=false){
-    const svg=el('nexus-orbit'),motion=nexusMotionAllowed(),rect=svg.getBoundingClientRect(),width=Math.max(800,Math.min(1800,Math.round((rect.height?rect.width/rect.height:12/7)*700/20)*20)),limit=Math.min(treeLimit,Math.max(4,Math.floor(width/100))),data=treeGroups(d,limit);
-    if(reset){stopTreeMotion();treeStates.clear();treeKey='';}
-    const current=new Set(data.nodes.map(g=>g.code));
-    for(const g of data.nodes){
-      const prior=treeStates.get(g.code);
-      treeStates.set(g.code,{...prior,data:g,target:true,life:motion&&!reset?(prior?.life??0):1});
-    }
-    for(const [code,state] of treeStates)if(!current.has(code)){if(!motion)treeStates.delete(code);else state.target=false;}
-    // New observed countries have priority over decorative fading branches.
-    const ghosts=[...treeStates.values()].filter(s=>!s.target).sort((a,b)=>b.life-a.life);
-    for(const ghost of ghosts.slice(Math.max(0,limit-current.size)))treeStates.delete(ghost.data.code);
-    const groups=[...treeStates.values()].map(s=>s.target?s.data:{...s.data,count:0,visualCount:s.data.count,families:Object.fromEntries(Object.entries(s.data.families).map(([k,f])=>[k,{...f,count:0,visualCount:f.count}]))});
-    const key=JSON.stringify([groups,width,[...current].sort()]);
+    const svg=el('nexus-orbit'),motion=nexusMotionAllowed(),rect=svg.getBoundingClientRect(),width=Math.max(800,Math.min(1800,Math.round((rect.height?rect.width/rect.height:12/7)*700/20)*20)),limit=Math.min(treeLimit,Math.max(4,Math.floor(width/100)));
+    if(reset){stopTreeMotion();treeThermal.clear();treeClock.reset();treeBirth.clear();treeKey='';}
+    const now=treeClock.update(performance.now(),treeClockRunning(d)),fresh=reset?[]:nexusPeers({events:delta.fresh,ips:{events:delta.freshIPS},blocklists:{events:delta.freshBlocklists}});
+    treeThermal.observe(fresh,now);
+    const data=thermalDuration>0?treeThermal.groups(now,limit):treeGroups(d,limit),groups=data.nodes;
+    treeRecency=data.times??new Map();
+    const current=new Set(groups.map(g=>g.code));
+    const key=JSON.stringify([groups,width]);
     if(key!==treeKey){
       treeKey=key;treeGraph=treeLayout(groups,width);
+      const previousBirth=treeBirth;treeBirth=new Map(treeGraph.nodes.filter(n=>!['root','dns'].includes(n.kind)).map(n=>[n.id,previousBirth.get(n.id)??(motion&&!reset?now:now-treeGrowMs)]));
       setAttr(svg,'viewBox',`0 0 ${treeGraph.width} 700`);
       const node=svgSpec,defs=node('defs'),children=[defs],canopy=node('g',{class:'tree-canopy'}),faces=node('g');canopy.key='canopy';faces.key='faces';
       for(const e of treeGraph.edges){const p=node('path',{class:'tree-branch','data-tree-kind':e.kind,'data-tree-edge':e.id,d:treeRibbon(e)});p.key='edge-'+e.id;(e.kind==='dns'?children:canopy.children).push(p);}
@@ -1591,13 +1655,13 @@
           const r=n.radius,clip=node('clipPath',{id:'tree-flag-'+n.code});clip.key=n.code;clip.append(node('circle',{r:r-2}));defs.append(clip);
           g.append(node('circle',{r,class:'nexus-country-face'}));
           const flag=node('g',{'clip-path':`url(#tree-flag-${n.code})`});flag.append(node('use',{href:countryFlag(n.code),x:-r*1.6,y:-r*1.6,width:3.2*r,height:3.2*r}));g.append(flag);
-          const max=Math.max(5,Math.floor((n.span-22)/7));g.append(text(n.label.length>max?n.label.slice(0,max-1)+'…':n.label,r+12,'tree-country-name'),text(current.has(n.code)?String(n.count):'Fading',r+25,'tree-count'),node('title',{},n.label+' · '+(current.has(n.code)?n.count+' retained mapped records':'Fading from displayed sample')));
+          const max=Math.max(5,Math.floor((n.span-22)/7));g.append(text(n.label.length>max?n.label.slice(0,max-1)+'…':n.label,r+12,'tree-country-name'),text(String(n.count),r+25,'tree-count'),node('title',{},n.label+' · '+(n.count+(thermalDuration>0?' active-tip observations':' retained mapped records'))));
         }else if(n.kind==='family'||n.kind==='port'){
           const label=n.label,r=n.kind==='port'?13:15;
-          g.append(node('circle',{r,class:'tree-family-face',style:'stroke:'+nexusColors[n.family]}),text(label,3.2,'tree-small'),node('title',{},(n.kind==='family'?{FW:'Firewall',BL:'Blocklist',IPS:'IPS'}[label]:'Destination port '+label)+' · '+(n.codes.some(code=>current.has(code))?n.count+' retained records':'Fading from displayed sample')));
+          g.append(node('circle',{r,class:'tree-family-face',style:'--tree-family-color:'+nexusColors[n.family]}),text(label,3.2,'tree-small'),node('title',{},(n.kind==='family'?{FW:'Firewall',BL:'Blocklist',IPS:'IPS'}[label]:'Destination port '+label)+' · '+(n.count+(thermalDuration>0?' active-tip observations':' retained records'))));
         }else{
           const max=Math.max(6,Math.floor(((n.span||100)-12)/6.5)),title=n.label.length>max?n.label.slice(0,max-1)+'…':n.label,wide=n.kind==='dns'?84:Math.min(126,Math.max(42,title.length*6.4+14));
-          g.append(node('rect',{x:-wide/2,y:-13,width:wide,height:26,rx:10,class:'tree-geo-face'}),text(title,4,'tree-region-label'),node('title',{},n.label+(n.kind==='dns'?' · Local rule hits':' · '+n.count+' retained mapped records')));
+          g.append(node('rect',{x:-wide/2,y:-13,width:wide,height:26,rx:10,class:'tree-geo-face'}),text(title,4,'tree-region-label'),node('title',{},n.label+(n.kind==='dns'?' · Local rule hits':' · '+n.count+(thermalDuration>0?' active-tip observations':' retained mapped records'))));
         }
         (n.kind==='root'||n.kind==='dns'?children:faces.children).push(g);
       }
@@ -1612,7 +1676,6 @@
       treeLights=[...svg.querySelector('.tree-lights').children];treeRootPulse=svg.querySelector('.tree-root-pulse');
     }
     if(!reset&&motion){
-      const fresh=nexusPeers({events:delta.fresh,ips:{events:delta.freshIPS},blocklists:{events:delta.freshBlocklists}});
       if(delta.freshDNS)fresh.push({family:'dns',direction:'inbound'});
       for(const peer of fresh){
         if(treeSignals.length>=8)break;
@@ -1620,8 +1683,8 @@
         treeSignals.push({...peer,time:treeTime});
       }
     }
-    write('nexus-scope',`Retained mapped records · ${data.nodes.length}/${data.countries} countries${data.omitted?' · '+fmt(data.omitted)+' other records':''}`);
-    setAttr(svg,'aria-label',data.nodes.length?data.nodes.map(n=>n.label+': '+n.count).join('; '):'No retained mapped records; local DNS');
+    write('nexus-scope',`${thermalDuration>0?'Active tips · '+thermalDuration/60+' min memory':'Retained mapped records'} · ${data.nodes.length}/${data.countries} countries${data.omitted?' · '+fmt(data.omitted)+' other observations':''}`);
+    setAttr(svg,'aria-label',data.nodes.length?data.nodes.map(n=>n.label+': '+n.count).join('; '):(thermalDuration>0?'Waiting for newly observed activity; local DNS':'No retained mapped records; local DNS'));
     if(!motion)stopTreeMotion();paintTree();startTreeMotion();
   }
   function showNexusLabels(visible){
@@ -1888,7 +1951,7 @@
   document.addEventListener('visibilitychange',()=>document.hidden?pause():start());
   window.addEventListener('pagehide',()=>{stopped=true;pause();});
   window.addEventListener('pageshow',e=>{if(e.persisted)location.reload();});
-  el('map-animate').addEventListener('change',()=>{if(nexus){stopNexusMotion();if(latest)renderNexus(latest,{fresh:[],freshIPS:[],freshBlocklists:[]},true);}if(sentinel)document.querySelectorAll('.sentinel-port-pulse').forEach(n=>n.remove());mode(performance.now());if(tactical)watchMotion(performance.now());});
+  el('map-animate').addEventListener('change',()=>{if(nexus){stopNexusMotion();if(latest){if(tree)renderTree(latest);else renderNexus(latest,{fresh:[],freshIPS:[],freshBlocklists:[]},true);}}if(sentinel)document.querySelectorAll('.sentinel-port-pulse').forEach(n=>n.remove());mode(performance.now());if(tactical)watchMotion(performance.now());});
   document.addEventListener('fullscreenchange',()=>{hideHeadsup();if(tactical)watchMotion(performance.now());});
   window.addEventListener('resize',hideHeadsup);
   if(tree){

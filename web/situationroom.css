@@ -1342,8 +1342,8 @@
 :root[data-room-color=light][data-feel=sentinel] .sentinel-projector{filter:none}
 
 /* Living Canopy uses the relationship wallboard shell and the shared palette. */
-:root[data-feel=threat-tree]{--tree-wither:#69422d;--tree-healthy:#64a798;--tree-bark:#39786f}
-:root[data-feel=threat-tree][data-room-color=light]{--tree-wither:#8d6546;--tree-healthy:#327d70;--tree-bark:#245c55}
+:root[data-feel=threat-tree]{--tree-wither:#805638;--tree-dry-text:#b99270;--tree-healthy:#64a798;--tree-bark:#39786f}
+:root[data-feel=threat-tree][data-room-color=light]{--tree-wither:#976b43;--tree-dry-text:#79583d;--tree-healthy:#327d70;--tree-bark:#245c55}
 [data-feel=threat-tree] .tree-branch{fill:var(--tree-healthy);fill:color-mix(in srgb,var(--tree-branch-color,var(--tree-healthy)) var(--tree-life,100%),var(--tree-wither));stroke:none}
 [data-feel=threat-tree] .tree-root-face,[data-feel=threat-tree] .tree-geo-face{fill:var(--panel);stroke:var(--accent);stroke-width:1.6}
 [data-feel=threat-tree] .tree-root-face{stroke-width:3}
@@ -1366,3 +1366,11 @@
 @keyframes tree-canopy-breath{0%,100%{transform:skewX(0deg)}25%{transform:skewX(.24deg)}75%{transform:skewX(-.24deg)}}
 [data-feel=threat-tree]:is([data-map-motion=off],.snapshot-stale) .tree-canopy{animation:none}
 [data-feel=threat-tree] .tree-port .tree-small{font-size:8px}
+
+/* Warm living tips retain their event colour. Brown outlines, desaturated
+   flags and a warmer face announce the age of individual tips and parents. */
+[data-feel=threat-tree] .tree-family-face{stroke:var(--tree-family-color,var(--accent));stroke:color-mix(in srgb,var(--tree-family-color,var(--accent)) var(--tree-life,100%),var(--tree-wither))}
+[data-feel=threat-tree] :is(.tree-country .nexus-country-face,.tree-region .tree-geo-face,.tree-continent .tree-geo-face){stroke:color-mix(in srgb,var(--accent) var(--tree-life,100%),var(--tree-wither))}
+[data-feel=threat-tree] :is(.tree-family-face,.tree-country .nexus-country-face,.tree-region .tree-geo-face,.tree-continent .tree-geo-face){fill:color-mix(in srgb,var(--panel) 76%,color-mix(in srgb,var(--tree-wither) var(--tree-cold,0%),var(--panel)))}
+[data-feel=threat-tree] .tree-country use{filter:grayscale(var(--tree-cold,0%)) sepia(var(--tree-cold,0%))}
+[data-feel=threat-tree] #nexus-orbit :is(.tree-family,.tree-port,.tree-country,.tree-region,.tree-continent) text{fill:color-mix(in srgb,var(--text) var(--tree-life,100%),var(--tree-dry-text))}

@@ -1,5 +1,9 @@
 # Changelog
 
+## Patch 019f-fix2 — Seasonal Decay (1.23.2)
+
+- Living Canopy now tracks bounded individual country/family/port tips from fresh delivered observations using the selected Thermal memory duration. Tips turn brown, thin and fade independently; the last visible tip sets the parent’s age. Portless observations maintain family activity; DNS remains local. Thermal memory Off shows the retained tree. Stable occupied tip slots, monotonic observation age and source/reconnect reset avoid replay and clock-skew revival.
+
 ## Patch 019f-fix1 — Organic Branching (1.23.1)
 
 - Refine Living Canopy with a single tapered trunk, deterministic asymmetric branch heights, activity-scaled country flags, circular family and port tips, wider logical layout under dense traffic, and subtle optional canopy sway. Signal paths follow the same branch curves; fading and revival retain the existing observed-country lifecycle.
