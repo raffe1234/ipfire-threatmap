@@ -217,7 +217,8 @@
       return doc.cookie.split(';').some(c=>c.trim()===name+'='+value);
     }catch{return false;}
   }
-  if(typeof module!=='undefined'&&module.exports){module.exports={preferences,profileStorage,themes,rows,periods,statisticsIntervals,sourceScope,saveDisplaySource,rotationConfig,rotationStep,rotationURL,rotationOptions,shuffled};return;}
+  function roomColorMode(theme,systemLight){return theme==='light'||(theme==='system'&&systemLight)?'light':'dark';}
+  if(typeof module!=='undefined'&&module.exports){module.exports={roomColorMode,preferences,profileStorage,themes,rows,periods,statisticsIntervals,sourceScope,saveDisplaySource,rotationConfig,rotationStep,rotationURL,rotationOptions,shuffled};return;}
   // Theme is loaded before the body, even if storage is denied.
   let storage={getItem:k=>localStorage.getItem(k),setItem:(k,v)=>localStorage.setItem(k,v),removeItem:k=>localStorage.removeItem(k)};
   const dataset=document.documentElement.dataset;
@@ -252,4 +253,17 @@
   window.threatMapSourceScope=()=>sourceScope(document.documentElement.dataset);
   window.threatMapSaveDisplaySource=value=>saveDisplaySource(document,value,location.protocol==='https:');
   document.documentElement.dataset.theme=window.threatMapPreferences().read('general','theme','original');
+  if(dataset.view==='situationroom'){
+    const system=window.matchMedia('(prefers-color-scheme: light)');
+    const applyRoomColor=()=>{
+      const mode=roomColorMode(dataset.theme,system.matches);
+      dataset.roomColor=mode;
+      dataset.skinTone=mode;
+    };
+    applyRoomColor();
+    if(dataset.theme==='system'){
+      if(system.addEventListener)system.addEventListener('change',applyRoomColor);
+      else if(system.addListener)system.addListener(applyRoomColor);
+    }
+  }
 })();

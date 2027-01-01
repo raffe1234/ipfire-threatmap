@@ -373,3 +373,35 @@ test('destination migration priority and saved profile isolation',()=>{
  assert.equal(preferences(profileStorage(profile),ordinary).read('general','destination',''),'SE');
  assert.equal(preferences(profileStorage({}),ordinary).read('general','destination',''),'LU');
 });
+
+test('all Situation Room Feels resolve explicit themes and follow system changes without rewriting preferences',()=>{
+ const {roomColorMode}=require('../web/preferences.js');
+ for(const systemLight of [false,true]){
+  assert.equal(roomColorMode('original',systemLight),'dark');
+  assert.equal(roomColorMode('dark',systemLight),'dark');
+  assert.equal(roomColorMode('light',systemLight),'light');
+  assert.equal(roomColorMode('system',systemLight),systemLight?'light':'dark');
+ }
+ const vm=require('node:vm'),fs=require('node:fs');
+ const code=fs.readFileSync('web/preferences.js','utf8');
+ for(const feel of ['command-center','security-operations','sentinel','tactical','threat-wall','nexus']){
+  for(const theme of ['original','dark','light','system']){
+   const {data}=fixture([['ipfire-threatmap.v1.theme',theme]]);
+   const dataset={view:'situationroom',source:'live',feel},document={documentElement:{dataset}};
+   let listener;
+   const media={matches:false,addEventListener:(event,fn)=>{assert.equal(event,'change');listener=fn;}};
+   const window={matchMedia:()=>media};
+   const localStorage={getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)};
+   vm.runInNewContext(code,{document,window,localStorage,location:{search:'',protocol:'http:'},URLSearchParams});
+   assert.equal(dataset.theme,theme);
+   assert.equal(dataset.roomColor,theme==='light'?'light':'dark');
+   assert.equal(dataset.skinTone,dataset.roomColor);
+   assert.equal(Boolean(listener),theme==='system');
+   if(listener){
+    media.matches=true;listener();assert.equal(dataset.roomColor,'light');assert.equal(dataset.skinTone,'light');
+    media.matches=false;listener();assert.equal(dataset.roomColor,'dark');
+   }
+   assert.equal(data.get('ipfire-threatmap.v1.theme'),theme);
+  }
+ }
+});

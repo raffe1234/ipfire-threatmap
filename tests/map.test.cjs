@@ -371,9 +371,9 @@ test('arrival shields are restricted to logged drops and blocked IPS actions',()
  const a={time:'2026-12-10T12:00:00Z',direction:'inbound',external_peer:'192.0.2.1',location:{country:'PL'},action:'unknown'};
  h.window.threatMapUpdate([],[],false,[a],[a]);
  const g=h.arcs.children[0];assert.equal(g.children.at(-2).attrs.class,'room-origin');assert.equal(g.children.at(-1).attrs.class,'room-intercept');
- assert.match(g.children.at(-1).children[1].attrs.d,/^M-8 -8/);assert.equal(g.children.at(-1).attrs.color,'#51d6ff');
- h.window.threatMapUpdate([],[],false,[{...a,action:'blocked'}],[{...a,action:'blocked'}]);assert.equal(h.arcs.children.at(-1).children.at(-1).attrs.color,'#86dcb0');
- h.add();assert.equal(h.arcs.children.at(-1).children.at(-1).attrs.color,'#86dcb0');
+ assert.match(g.children.at(-1).children[1].attrs.d,/^M-8 -8/);assert.equal(g.children.at(-1).attrs.color,'var(--room-light-ips,#51d6ff)');
+ h.window.threatMapUpdate([],[],false,[{...a,action:'blocked'}],[{...a,action:'blocked'}]);assert.equal(h.arcs.children.at(-1).children.at(-1).attrs.color,'var(--room-light-success,#86dcb0)');
+ h.add();assert.equal(h.arcs.children.at(-1).children.at(-1).attrs.color,'var(--room-light-success,#86dcb0)');
 });
 
 test('thermal duration defaults to five minutes, scales decay and supports off',()=>{
@@ -478,7 +478,7 @@ test('both map views show outbound direction and correct stop or detection, with
    assert.match(find('event-arc').attrs.d,/^M530,110.*550,110$/);
    assert.ok(find('outbound-arrow'));assert.equal(Boolean(find('outbound-guide')),g.children[0].textContent.includes('drop')||g.children[0].textContent.includes('blocked action'));
    const arrival=find('room-intercept'),blocked=Boolean(find('outbound-guide'));
-   assert.equal(arrival.attrs.color,blocked?'#86dcb0':'#51d6ff');const geo=arcGeometry(find('event-arc').attrs.d),stop=geo.at(blocked?Math.min(geo.length*.25,45):geo.length);assert.equal(arrival.attrs.transform,`translate(${stop.x} ${stop.y})`);
+   assert.equal(arrival.attrs.color,room?(blocked?'var(--room-light-success,#86dcb0)':'var(--room-light-ips,#51d6ff)'):(blocked?'#86dcb0':'#51d6ff'));const geo=arcGeometry(find('event-arc').attrs.d),stop=geo.at(blocked?Math.min(geo.length*.25,45):geo.length);assert.equal(arrival.attrs.transform,`translate(${stop.x} ${stop.y})`);
   }
   // Run the frame scheduler at start and arrival, then verify the solid trace.
   for(const [id,fn] of [...h.frames]){h.frames.delete(id);fn(0);}
@@ -538,7 +538,7 @@ test('SOC anchor, inbound glyphs and reset are local to presentation; reset pres
  assert.equal(h.el('map-target').children[0].attrs.class,'ops-anchor');
  h.add();h.add();assert.equal(h.arcs.children.length,1);
  assert.equal(h.el('map-markers').children[0].attrs.class,'ops-marker');
- assert.equal(h.arcs.children[0].children.find(n=>n.attrs.class==='event-arc').attrs.stroke,'#ff365c');
+ assert.equal(h.arcs.children[0].children.find(n=>n.attrs.class==='event-arc').attrs.stroke,'var(--room-light-firewall,#ff365c)');
  h.el('map-zoom-in').fire('click');assert.equal(h.el('map-reset').disabled,false);
  h.el('map-reset').fire('click');assert.equal(h.el('map-reset').disabled,true);
  assert.equal(h.el('world-map').attrs.viewBox,'0 0 1000 500');assert.equal(h.el('map-motion-layer').attrs.viewBox,'0 0 1000 500');
@@ -752,7 +752,7 @@ test('Tactical ring echoes appear once per crossed ring using only existing moti
  for(const [i,hit] of hits.entries()){
   frameAt(hit.distance/geometry.length*travel+1);
   assert.equal(flash().length,i+1);assert.equal(flash().at(-1).children.length,5);
-  assert.equal(flash().at(-1).attrs.stroke,'#64ff45');
+  assert.equal(flash().at(-1).attrs.stroke,'var(--room-light-success,#64ff45)');
   assert.equal(h.frames.size,1);assert.equal(h.timers.size,1);
  }
  flash()[0].fire('animationend');assert.equal(flash().length,4);
@@ -776,7 +776,7 @@ test('Tactical DNS uses fading dashes, flashes only crossed rings and retains th
   const time=hit.distance/geometry.length*1300;
   frameAt(time-1);assert.equal(flash().length,i);
   frameAt(time+1);assert.equal(flash().length,i+1);
-  assert.equal(flash().at(-1).attrs.stroke,'#64ff45');
+  assert.equal(flash().at(-1).attrs.stroke,'var(--room-light-success,#64ff45)');
   assert.equal(flash().at(-1).children.length,5);
   assert.equal(h.frames.size,1);assert.equal(h.timers.size,1);
  }
@@ -826,4 +826,14 @@ test('Minimal trail moves its transparent rear along the curve and clears before
  assert.equal(dot.attrs.opacity,'0');
  assert.equal(arrivals,0);
  frame(2000);assert.equal(arrivals,1);
+});
+
+test('room event palettes retain native fallback colors while using shared light family roles',()=>{
+ const {roomEventPalette}=require('../web/map.js');
+ const native={DROP_INPUT:'#ff4569',DROP_HOSTILE:'#d78bfa',DROP_FORWARD:'#ffb34e',IPS:'#51d6ff',BLOCKLIST:'#e9c34b',DNS:'#a78bfa'};
+ const palette=roomEventPalette(native);
+ assert.deepEqual(palette,{DROP_INPUT:'var(--room-light-firewall,#ff4569)',DROP_HOSTILE:'var(--room-light-hostile,#d78bfa)',DROP_FORWARD:'var(--room-light-forward,#ffb34e)',IPS:'var(--room-light-ips,#51d6ff)',BLOCKLIST:'var(--room-light-warning,#e9c34b)',DNS:'var(--room-light-dns,#a78bfa)'});
+ const grouped=roomEventPalette(native,true);
+ for(const rule of ['DROP_INPUT','DROP_HOSTILE','DROP_FORWARD'])assert.equal(grouped[rule],`var(--room-light-firewall,${native[rule]})`);
+ assert.equal(grouped.IPS,palette.IPS);assert.equal(grouped.DNS,palette.DNS);
 });

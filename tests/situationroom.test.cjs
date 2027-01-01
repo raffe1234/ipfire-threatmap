@@ -531,3 +531,42 @@ test('Nexus six-minute orbit maintains varied radii and clear clusters through e
   previous=placed;
  }
 });
+
+test('shared light instrument roles are scoped to Situation Room and cover all native fallbacks',()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const read=name=>fs.readFileSync(path.join(__dirname,'../web',name),'utf8');
+ const theme=read('theme.css'),room=read('situationroom.css'),map=read('map.js'),html=read('situationroom.html'),js=read('situationroom.js');
+ const definitions=new Set([...theme.matchAll(/--room-light-([\w-]+):/g)].map(m=>m[1]));
+ for(const file of [room,map,html,js]){
+  for(const [,role] of file.matchAll(/var\(--room-light-([\w-]+)[,)]/g))assert.ok(definitions.has(role),role);
+ }
+ assert.match(theme,/:root\[data-view=situationroom\]\[data-room-color=light\]\{\s*color-scheme:light/);
+ for(const feel of ['command-center','security-operations','sentinel','tactical','threat-wall'])assert.ok(theme.includes(`[data-room-color=light][data-feel=${feel}]`),feel);
+ for(const selector of ['#minimal-dots-base','#sentinel-sea','#room-land','#sentinel-country-core-fill','#map-night-shade'])assert.ok(room.includes(selector),selector);
+ assert.match(room,/--bg:var\(--room-light-surface,#000\)/);
+ assert.match(room,/--bg:var\(--room-light-surface,#01040a\)/);
+ assert.match(room,/--bg:var\(--theme-surface\)/); // Nexus remains on its original shared palette.
+ assert.doesNotMatch(room,/(?:filter|backdrop-filter):[^;{}]*invert\(/);
+});
+
+test('light theme primary text, muted text and event colors contrast with the main light surfaces',()=>{
+ const css=require('node:fs').readFileSync(require('node:path').join(__dirname,'../web/theme.css'),'utf8');
+ const block=css.match(/:root\[data-theme=light\]\{(--theme-surface:[^}]+)\}/);
+ assert.ok(block);
+ const palette=Object.fromEntries([...block[1].matchAll(/--theme-([\w-]+):(#\w+)/g)].map(m=>[m[1],m[2]]));
+ const luminance=hex=>{
+  const h=hex.length===4?hex.slice(1).replace(/./g,c=>c+c):hex.slice(1);
+  const c=[0,2,4].map(i=>parseInt(h.slice(i,i+2),16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);
+  return c[0]*.2126+c[1]*.7152+c[2]*.0722;
+ };
+ const contrast=(a,b)=>(Math.max(luminance(a),luminance(b))+.05)/(Math.min(luminance(a),luminance(b))+.05);
+ for(const role of ['text','muted','accent','firewall','blocklists','ips','dns']){
+  for(const bg of ['surface','panel'])assert.ok(contrast(palette[role],palette[bg])>=4.5,`${role} on ${bg}`);
+ }
+ for(const feel of ['command-center','security-operations','sentinel','tactical','threat-wall']){
+  const rule=css.match(new RegExp(`\\[data-room-color=light\\]\\[data-feel=${feel}\\]\\{([^}]+)\\}`))[1];
+  const colors=Object.fromEntries([...rule.matchAll(/--room-light-([\w-]+):(#\w+)/g)].map(m=>[m[1],m[2]]));
+  assert.ok(contrast(colors.accent,colors.surface||palette.surface)>=4.5,feel);
+  assert.ok(contrast(colors.accent,colors.panel||palette.panel)>=4.5,feel);
+ }
+});

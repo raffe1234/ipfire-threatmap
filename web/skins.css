@@ -263,3 +263,7 @@
 }
 [data-skin-motion=slow] .skin-atmosphere canvas{animation-play-state:running!important}
 @media print{.skin-atmosphere{display:none!important}}
+
+/* A system theme change may leave an already allocated extreme atmosphere.
+   Keep the light palette readable while leaving its saved style intact. */
+:root[data-skin-tone=light] .skin-atmosphere{display:none}

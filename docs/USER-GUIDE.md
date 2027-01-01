@@ -46,7 +46,7 @@ Open **Settings → General**. These options apply to both displays.
 | --- | --- | --- |
 | Data source | Live / all firewalls, or Demo when Live is unavailable | Select the aggregate Live feed, a numbered firewall or synthetic Demo. |
 | Destination country | Luxembourg | Shared visual map destination and representative local clock for ordinary Live and Demo displays. Choose your country here or from the Dashboard map. Not a WAN or GeoIP configuration. |
-| Color theme | Original | Original, Dark, Light or Follow System. Nexus uses the shared palette; existing Feels retain their native appearance. Dashboard map retains its dark canvas. |
+| Color theme | Original | Original, Dark, Light or Follow System. All Situation Room Feels support the shared theme selection; Original and Dark preserve their current native dark palettes. Dashboard map retains its dark canvas. |
 | Situation Room label | IPFire | A plain-text label of 1–10 characters, shared by every Feel and source in this browser. Leave blank for IPFire. |
 | Pixel shift | Off | Move display content by up to 3 CSS pixels while idle, every 1, 5 or 10 minutes. |
 | Automatic dimming | Off | Dim after 1, 5, 15, 30 or 60 minutes without input. |
@@ -278,6 +278,15 @@ displayed colours, and native browser capability limits still apply.
 
 ### Feels and Skins
 
+Use Settings → General → Color theme for every Feel. Original preserves
+the native design; Dark uses the same native dark palette for the current
+six Feels, Light adapts surfaces and semantic event colors to a lighter
+background, and Follow System follows the OS. Reload separately opened
+views after saving the preference; a running Follow System view reacts to
+OS changes. Native country flags and the deliberate black rotation curtain
+are not inverted. Light uses the existing light-safe skin treatment rather
+than dark immersive surfaces. Saved display profiles retain their theme.
+
 **Feels**
 
 - **Command Center:** classic overview with the map and compact operational panels.
@@ -375,8 +384,16 @@ Decorations are omitted in print.
 
 #### Nexus / Orbit
 
-Select Nexus / Orbit under Situation Room → Appearance → Feel. Country groups combine retained mapped firewall, IPS and blocklist records; counts may overlap and are not unique attacks. Up to 32 countries and ten observed TCP/UDP destination ports per country can be shown, subject to available space. The adaptive orbit prioritizes country flags and names, then allocates satellites in port-frequency order across countries. Port bubble sizes reflect relative frequency within each country; larger country flags reflect greater retained activity. With Map animations enabled, the clusters make a slow six-minute elliptical orbit with varied country radii and upright labels. A compact counter column leaves more room for the orbit; the ellipse adapts to wider display areas without stretching flags or text. Country positions are checked for a full turn; port slots adapt to available space along the way and dense displays may use smaller nodes. Omitted country record counts are shown in the orbit heading. A faint decorative heartbeat moves in both directions along idle links; selected real event signals temporarily replace it with a brighter source-coloured impulse that fades at both ends. Motion stops when disabled, hidden, stale or Demo is paused. DNS is local. Recent lists show up to five records (or completed DNS minutes when details are disabled). Session totals and selected-period rates/chart have different scopes. Set General → Color theme to Original, Light, Dark or Follow System. Other Feels retain their native palettes until individually adapted.
+Select Nexus / Orbit under Situation Room → Appearance → Feel. Country groups combine retained mapped firewall, IPS and blocklist records; counts may overlap and are not unique attacks. Up to 32 countries and ten observed TCP/UDP destination ports per country can be shown, subject to available space. The adaptive orbit prioritizes country flags and names, then allocates satellites in port-frequency order across countries. Port bubble sizes reflect relative frequency within each country; larger country flags reflect greater retained activity. With Map animations enabled, the clusters make a slow six-minute elliptical orbit with varied country radii and upright labels. A compact counter column leaves more room for the orbit; the ellipse adapts to wider display areas without stretching flags or text. Country positions are checked for a full turn; port slots adapt to available space along the way and dense displays may use smaller nodes. Omitted country record counts are shown in the orbit heading. A faint decorative heartbeat moves in both directions along idle links; selected real event signals temporarily replace it with a brighter source-coloured impulse that fades at both ends. Motion stops when disabled, hidden, stale or Demo is paused. DNS is local. Recent lists show up to five records (or completed DNS minutes when details are disabled). Session totals and selected-period rates/chart have different scopes. Set General → Color theme to Original, Light, Dark or Follow System. All six Feels support these choices.
 
+<details>
+<summary>Nexus / Orbit — real Live capture (1.20.8)</summary>
+
+[![Nexus Orbit displaying country flags and port satellites around the firewall, session counters, activity chart and recent records.](screenshots/nexus-orbit-live.webp)](screenshots/nexus-orbit-live.webp)
+
+Unskinned wallboard, Live (all firewalls), 23 of 23 retained country groups. This Original dark capture predates the shared colour palettes. Country associations are estimates, not actual network routes or a threat ranking.
+
+</details>
 
 ### Display rotation
 
@@ -482,8 +499,8 @@ Every Skin works with every Feel. The images below are real application
 captures of **synthetic Demo activity**; they do not represent real traffic,
 country threat rankings or live sky and weather conditions. All examples
 in the following three groups use the Extreme style and showcase the three
-original Feels. Tactical and Threat Wall / Minimal are shown separately
-above without Skins; both are also available in the
+original Feels. Tactical, Threat Wall / Minimal and Nexus / Orbit are shown
+separately above without Skins; all three are also available in the
 [README gallery](../README.md#see-it-in-action).
 Click a Skin image to open its full-size 1920 × 1080 capture.
 

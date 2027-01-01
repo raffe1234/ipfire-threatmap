@@ -1,5 +1,11 @@
 # Changelog
 
+## Patch 019d — Shared light and dark Feel palettes (1.21.0)
+
+- Extend General color theme to all six Situation Room Feels. Original and Dark retain the native dark palettes; Light uses shared semantic color roles with individual Feel accents and Follow System switches with the OS. Preserve flags, layout, data, motion preferences and the Dashboard map canvas. Recolor map gradients, live SVG event signals, Minimal dots, Sentinel instruments and Tactical gauges without page-wide filters. Use light-safe skin decoration on light palettes.
+
+- Include the maintainer’s genuine 1.20.8 Nexus / Orbit Live capture in the README and User Guide, with screenshot provenance, checksums and source-package inventory.
+
 ## Patch 019c-fix5 — Calmer, varied Nexus orbit (1.20.8)
 
 - Slow the living orbit to one revolution per six minutes and broaden the preferred country radii, with a modest outward bias for busy clusters. Preserve stable, collision-checked positions, the existing event light and heartbeat timing, and the responsive desktop grid. Test every port placement window across a complete turn.

@@ -59,9 +59,86 @@ button{cursor:pointer}button:disabled{cursor:default}
 #world-map[tabindex="0"]:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
 
 /* Shared instrument palette. Feels opt in by mapping their semantic tokens
-   to these colors; the native palettes of existing Feels are unchanged. */
+   to these colors, retaining their original palette when requested. */
 :root{--theme-surface:#09111b;--theme-panel:#111e2a;--theme-border:#35495b;--theme-text:#edf5fc;--theme-muted:#a9bbc9;--theme-accent:#70dcca;--theme-firewall:#ff668a;--theme-blocklists:#e9c34b;--theme-ips:#51d6ff;--theme-dns:#b39af8}
 :root[data-theme=light]{--theme-surface:#f4f7fa;--theme-panel:#fff;--theme-border:#c3ceda;--theme-text:#17283b;--theme-muted:#465b70;--theme-accent:#086c68;--theme-firewall:#ac2450;--theme-blocklists:#886100;--theme-ips:#006985;--theme-dns:#6742ad}
 @media(prefers-color-scheme:light){
  :root[data-theme=system]{--theme-surface:#f4f7fa;--theme-panel:#fff;--theme-border:#c3ceda;--theme-text:#17283b;--theme-muted:#465b70;--theme-accent:#086c68;--theme-firewall:#ac2450;--theme-blocklists:#886100;--theme-ips:#006985;--theme-dns:#6742ad}
 }
+
+/* Shared light instrument roles. A native color in each fallback is kept
+   for Original and Dark. Active theme is resolved before the wallboard loads.
+   Dashboard map and external artwork remain independent. */
+:root[data-view=situationroom][data-room-color=light]{
+ color-scheme:light;
+ --room-light-hostile:#852a91;
+ --room-light-forward:#a14d0d;
+ --room-light-dot:#75828d;
+ --room-light-gauge-low:#aa956a;
+ --room-light-gauge-mid:#a87521;
+ --room-light-gauge-high:#785100;
+ --room-light-surface:var(--theme-surface);
+ --room-light-panel:var(--theme-panel);
+ --room-light-line:#a2b3c2;
+ --room-light-ink:var(--theme-text);
+ --room-light-muted:var(--theme-muted);
+ --room-light-accent:#086c68;
+ --room-light-recess:#e6edf3;
+ --room-light-raised:#d9e7ee;
+ --room-light-tint:#c6dce7;
+ --room-light-firewall:var(--theme-firewall);
+ --room-light-warning:var(--theme-blocklists);
+ --room-light-ips:var(--theme-ips);
+ --room-light-ips-55:color-mix(in srgb,var(--room-light-ips) 55%,transparent);
+ --room-light-dns:var(--theme-dns);
+ --room-light-success:#167342;
+ --room-light-heat-old:#e5cbd8;
+ --room-light-heat-mid:#e5a0b5;
+ --room-light-heat-new:#d8728d;
+ --room-light-land:#9dbbc9;
+ --room-light-land-shadow:#cbdde4;
+ --room-light-night:#526e86;
+ --room-light-shadow:#45627d;
+ --room-light-demo-surface:#fff0d4;
+ --room-light-accent-10:color-mix(in srgb,var(--room-light-accent) 10%,transparent);
+ --room-light-accent-15:color-mix(in srgb,var(--room-light-accent) 15%,transparent);
+ --room-light-accent-20:color-mix(in srgb,var(--room-light-accent) 20%,transparent);
+ --room-light-accent-25:color-mix(in srgb,var(--room-light-accent) 25%,transparent);
+ --room-light-accent-35:color-mix(in srgb,var(--room-light-accent) 35%,transparent);
+ --room-light-accent-45:color-mix(in srgb,var(--room-light-accent) 45%,transparent);
+ --room-light-accent-55:color-mix(in srgb,var(--room-light-accent) 55%,transparent);
+ --room-light-accent-65:color-mix(in srgb,var(--room-light-accent) 65%,transparent);
+ --room-light-accent-75:color-mix(in srgb,var(--room-light-accent) 75%,transparent);
+ --room-light-demo-surface-25:color-mix(in srgb,var(--room-light-demo-surface) 25%,transparent);
+ --room-light-dns-45:color-mix(in srgb,var(--room-light-dns) 45%,transparent);
+ --room-light-dns-55:color-mix(in srgb,var(--room-light-dns) 55%,transparent);
+ --room-light-firewall-55:color-mix(in srgb,var(--room-light-firewall) 55%,transparent);
+ --room-light-firewall-65:color-mix(in srgb,var(--room-light-firewall) 65%,transparent);
+ --room-light-line-25:color-mix(in srgb,var(--room-light-line) 25%,transparent);
+ --room-light-line-35:color-mix(in srgb,var(--room-light-line) 35%,transparent);
+ --room-light-panel-45:color-mix(in srgb,var(--room-light-panel) 45%,transparent);
+ --room-light-panel-55:color-mix(in srgb,var(--room-light-panel) 55%,transparent);
+ --room-light-panel-65:color-mix(in srgb,var(--room-light-panel) 65%,transparent);
+ --room-light-panel-75:color-mix(in srgb,var(--room-light-panel) 75%,transparent);
+ --room-light-panel-85:color-mix(in srgb,var(--room-light-panel) 85%,transparent);
+ --room-light-panel-95:color-mix(in srgb,var(--room-light-panel) 95%,transparent);
+ --room-light-raised-20:color-mix(in srgb,var(--room-light-raised) 20%,transparent);
+ --room-light-recess-35:color-mix(in srgb,var(--room-light-recess) 35%,transparent);
+ --room-light-recess-65:color-mix(in srgb,var(--room-light-recess) 65%,transparent);
+ --room-light-shadow-35:color-mix(in srgb,var(--room-light-shadow) 35%,transparent);
+ --room-light-shadow-55:color-mix(in srgb,var(--room-light-shadow) 55%,transparent);
+ --room-light-success-35:color-mix(in srgb,var(--room-light-success) 35%,transparent);
+ --room-light-surface-65:color-mix(in srgb,var(--room-light-surface) 65%,transparent);
+ --room-light-surface-75:color-mix(in srgb,var(--room-light-surface) 75%,transparent);
+ --room-light-surface-85:color-mix(in srgb,var(--room-light-surface) 85%,transparent);
+ --room-light-surface-95:color-mix(in srgb,var(--room-light-surface) 95%,transparent);
+ --room-light-warning-10:color-mix(in srgb,var(--room-light-warning) 10%,transparent);
+ --room-light-warning-20:color-mix(in srgb,var(--room-light-warning) 20%,transparent);
+ --room-light-warning-55:color-mix(in srgb,var(--room-light-warning) 55%,transparent);
+}
+/* Keep each Feel recognizable rather than imposing a single flat layout. */
+:root[data-room-color=light][data-feel=command-center]{--room-light-accent:#146d9b}
+:root[data-room-color=light][data-feel=security-operations]{--room-light-accent:#087970;--room-light-raised:#d2e8e7;--room-light-tint:#bcdedb}
+:root[data-room-color=light][data-feel=sentinel]{--room-light-accent:#006e99;--room-light-raised:#d9eaf7;--room-light-tint:#c1d9f1}
+:root[data-room-color=light][data-feel=tactical]{--room-light-surface:#f5f4ec;--room-light-panel:#fffef8;--room-light-recess:#e9ebdf;--room-light-raised:#dce4d0;--room-light-tint:#cbd9b7;--room-light-line:#a0a68d;--room-light-accent:#80581b;--room-light-land:#a9ba8d;--room-light-land-shadow:#d2ddbf}
+:root[data-room-color=light][data-feel=threat-wall]{--room-light-surface:#fafbfc;--room-light-panel:#fff;--room-light-line:#c1cbd2;--room-light-accent:#197557}

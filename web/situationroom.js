@@ -246,6 +246,7 @@
   // Nexus uses only the bounded retained records supplied by the selected source.
   // Country counts are records, not unique attacks; DNS never acquires a peer.
   const nexusLimit=32,nexusPortLimit=10;
+  const sentinelPortPalette=['var(--room-light-ips,#63f4ff)','var(--room-light-warning,#ffe05e)','var(--room-light-dns,#b892ff)','var(--room-light-success,#57ffc2)','var(--room-light-firewall,#ff8cbb)'];
   function nexusPeers(d){
     const peers=[];
     for(const family of ['matched','blocklists','ips']){
@@ -762,24 +763,24 @@
     // Fixed decorative geometry, no additional animation or data.
     pedestal.innerHTML=`<defs>
       <linearGradient id="sentinel-base-metal" x2="0" y2="1"><stop stop-color="#185b8c"/><stop offset=".35" stop-color="#071b30"/><stop offset=".8" stop-color="#123957"/><stop offset="1" stop-color="#020916"/></linearGradient>
-      <radialGradient id="sentinel-base-lift"><stop stop-color="#ffffff"/><stop offset=".12" stop-color="#aaffff" stop-opacity=".96"/><stop offset=".35" stop-color="#25e7ff" stop-opacity=".65"/><stop offset=".7" stop-color="#167fff" stop-opacity=".24"/><stop offset="1" stop-color="#167fff" stop-opacity="0"/></radialGradient>
-      <linearGradient id="sentinel-beam" x1="0" y1="1" x2="0" y2="0"><stop stop-color="#2ff2ff" stop-opacity=".65"/><stop offset="1" stop-color="#26acff" stop-opacity="0"/></linearGradient>
+      <radialGradient id="sentinel-base-lift"><stop stop-color="#ffffff"/><stop offset=".12" stop-color="var(--room-light-panel,#aaffff)" stop-opacity=".96"/><stop offset=".35" stop-color="var(--room-light-ips,#25e7ff)" stop-opacity=".65"/><stop offset=".7" stop-color="var(--room-light-accent,#167fff)" stop-opacity=".24"/><stop offset="1" stop-color="var(--room-light-accent,#167fff)" stop-opacity="0"/></radialGradient>
+      <linearGradient id="sentinel-beam" x1="0" y1="1" x2="0" y2="0"><stop stop-color="var(--room-light-ips,#2ff2ff)" stop-opacity=".65"/><stop offset="1" stop-color="var(--room-light-ips,#26acff)" stop-opacity="0"/></linearGradient>
       </defs>
-      <ellipse cx="240" cy="95" rx="225" ry="18" fill="#020610"/>
-      <path d="M16 68A224 39 0 0 0 464 68V88A224 26 0 0 1 16 88Z" fill="url(#sentinel-base-metal)" stroke="#246baf"/>
-      <ellipse cx="240" cy="67" rx="224" ry="34" fill="#061629" stroke="#326ec4" stroke-width="2"/>
-      <ellipse cx="240" cy="63" rx="210" ry="29" fill="none" stroke="#b49aff" stroke-width="1.7" class="pedestal-violet"/>
-      <ellipse cx="240" cy="58" rx="187" ry="26" fill="#071b34" stroke="#3ceeff" stroke-width="2.5" class="pedestal-glow"/>
-      <ellipse cx="240" cy="52" rx="158" ry="22" fill="url(#sentinel-base-lift)" stroke="#70f7ff" stroke-width="1.4" class="pedestal-glow"/>
-      <ellipse cx="240" cy="46" rx="135" ry="19" fill="none" stroke="#2abfff" stroke-width="1.4" class="pedestal-glow"/>
+      <ellipse cx="240" cy="95" rx="225" ry="18" fill="var(--room-light-shadow,#020610)"/>
+      <path d="M16 68A224 39 0 0 0 464 68V88A224 26 0 0 1 16 88Z" fill="url(#sentinel-base-metal)" stroke="var(--room-light-line,#246baf)"/>
+      <ellipse cx="240" cy="67" rx="224" ry="34" fill="var(--room-light-recess,#061629)" stroke="var(--room-light-accent,#326ec4)" stroke-width="2"/>
+      <ellipse cx="240" cy="63" rx="210" ry="29" fill="none" stroke="var(--room-light-dns,#b49aff)" stroke-width="1.7" class="pedestal-violet"/>
+      <ellipse cx="240" cy="58" rx="187" ry="26" fill="var(--room-light-raised,#071b34)" stroke="var(--room-light-ips,#3ceeff)" stroke-width="2.5" class="pedestal-glow"/>
+      <ellipse cx="240" cy="52" rx="158" ry="22" fill="url(#sentinel-base-lift)" stroke="var(--room-light-ips,#70f7ff)" stroke-width="1.4" class="pedestal-glow"/>
+      <ellipse cx="240" cy="46" rx="135" ry="19" fill="none" stroke="var(--room-light-ips,#2abfff)" stroke-width="1.4" class="pedestal-glow"/>
       <path d="M215 44L158 -18L182 -18L232 44Z M248 44L298 -18L322 -18L265 44Z M233 44L222 -18H258L247 44Z" fill="url(#sentinel-beam)" opacity=".55"/>
-      <ellipse cx="240" cy="33" rx="204" ry="25" fill="none" stroke="#b698ff" stroke-width="1.2" class="pedestal-violet"/>
-      <ellipse cx="240" cy="17" rx="183" ry="17" fill="none" stroke="#6cf8ff" stroke-width="1.3" class="pedestal-glow"/>
+      <ellipse cx="240" cy="33" rx="204" ry="25" fill="none" stroke="var(--room-light-dns,#b698ff)" stroke-width="1.2" class="pedestal-violet"/>
+      <ellipse cx="240" cy="17" rx="183" ry="17" fill="none" stroke="var(--room-light-ips,#6cf8ff)" stroke-width="1.3" class="pedestal-glow"/>
       <ellipse cx="240" cy="35" rx="146" ry="38" fill="url(#sentinel-base-lift)"/>
       <ellipse cx="240" cy="37" rx="88" ry="8" fill="url(#sentinel-base-lift)" class="pedestal-emitter"/>
-      <ellipse cx="240" cy="37" rx="28" ry="2.4" fill="#e6ffff" class="pedestal-emitter"/>
-      <path d="M37 78Q70 98 118 101 M362 101Q410 98 443 78" fill="none" stroke="#ffb34e" stroke-width="2.5" class="pedestal-violet"/>
-      <path d="M29 70Q50 84 78 90 M402 90Q430 84 451 70" fill="none" stroke="#9efcff" stroke-width="3" class="pedestal-glow"/>`;
+      <ellipse cx="240" cy="37" rx="28" ry="2.4" fill="var(--room-light-panel,#e6ffff)" class="pedestal-emitter"/>
+      <path d="M37 78Q70 98 118 101 M362 101Q410 98 443 78" fill="none" stroke="var(--room-light-warning,#ffb34e)" stroke-width="2.5" class="pedestal-violet"/>
+      <path d="M29 70Q50 84 78 90 M402 90Q430 84 451 70" fill="none" stroke="var(--room-light-ips,#9efcff)" stroke-width="3" class="pedestal-glow"/>`;
     projector.append(pedestal,clock);map.insertBefore(projector,map.querySelector('.map-key'));
     const key=map.querySelector('.map-key');map.querySelector('.map-details > div').append(key.querySelector('.thermal-key'),key.querySelector('.marker-key'));const legend=document.createElement('section');legend.className='ocean sentinel-legend';const legendTitle=document.createElement('h3');legendTitle.textContent='Event color legend';legend.append(legendTitle,key);
     // Fullscreen keeps the same legend, not a second copy of its data.
@@ -1120,7 +1121,7 @@
   }
   function renderPorts(groups){
     const svg=el('port-constellation'),node=svgSpec;
-    const palette=['#63f4ff','#ffe05e','#b892ff','#57ffc2','#ff8cbb'];
+    const palette=sentinelPortPalette;
     const nodes=portNodes(groups),children=[];
     if(svg.hidden!==!nodes.length)svg.hidden=!nodes.length;const empty=el('port-empty');if(empty.hidden!==Boolean(nodes.length))empty.hidden=Boolean(nodes.length);
     if(nodes.length){
@@ -1167,7 +1168,7 @@
       },(li,g,i)=>{
         if(!g)return;
         const [label,count,bar]=li.children;
-        if(sentinel&&f==='port')setStyle(li,'--port-accent',['#63f4ff','#ffe05e','#b892ff','#57ffc2','#ff8cbb'][i%5]);
+        if(sentinel&&f==='port')setStyle(li,'--port-accent',sentinelPortPalette[i%5]);
         if(!minimal&&f==='country'&&g.known)setCountryLabel(label,g.key.slice(2),g.label);
         else{setText(label,g.label);if(label.title!==g.label)label.title=g.label;}
         const share=100*g.count/d.events.length;

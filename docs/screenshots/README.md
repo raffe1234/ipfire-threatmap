@@ -4,7 +4,7 @@
 
 These are screenshots and an animation of IPFire ThreatMap, not
 illustrative mockups. Event visualizations use synthetic Demo data except
-for the explicitly labelled Threat Wall Live capture. Neither source
+for the explicitly labelled Threat Wall and Nexus / Orbit Live captures. Neither source
 represents a country's real threat level. The
 Display Profiles screenshot shows Demo preferences and the independent
 display-link source selector; no link address is visible.
@@ -46,6 +46,13 @@ The maintainer supplied `threat-wall-live.webp` on 2026-12-31 for
 Threat Wall / Minimal from 1.19.1, retained as supplied without re-encoding
 or modifying the UI. It shows aggregate counts, country-level associations
 and activity trends; no individual log records or addresses are visible.
+
+The maintainer supplied `nexus-orbit-live.webp` on 2027-01-01. It is a real
+2048 × 1152 Live (all firewalls) capture of Nexus / Orbit from 1.20.8,
+retained as supplied without re-encoding or modifying the UI. It shows
+23 retained country groups, observed port satellites, session totals,
+activity curves and recent firewall, blocklist, IPS and DNS summaries.
+No individual IP addresses are visible.
 
 The exact bundled files are listed in [SHA256SUMS](SHA256SUMS); verify
 from this directory with `sha256sum -c SHA256SUMS`.
