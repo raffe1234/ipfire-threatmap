@@ -1,5 +1,9 @@
 # Changelog
 
+## Patch 019f-fix1 — Organic Branching (1.23.1)
+
+- Refine Living Canopy with a single tapered trunk, deterministic asymmetric branch heights, activity-scaled country flags, circular family and port tips, wider logical layout under dense traffic, and subtle optional canopy sway. Signal paths follow the same branch curves; fading and revival retain the existing observed-country lifecycle.
+
 ## Patch 019f — Threat Tree / Living Canopy (1.23.0)
 
 - Add a seventh Situation Room Feel with a bottom-root geographic hierarchy, observed country flags, protection families and destination ports. Retained group growth, withering and revival, direction-aware event lights and local DNS root pulse reuse existing source data, theme and motion controls.

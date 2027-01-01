@@ -742,3 +742,31 @@ test('Living Canopy groups observed peers into bounded geographic and family bra
  assert.equal(new Set(graph.nodes.map(n=>n.id)).size,graph.nodes.length);
  for(const edge of graph.edges)assert.ok(graph.nodes.some(n=>n.id===edge.id));
 });
+
+test('organic canopy tapers one shared trunk, keeps stable lanes and links each port directly to its family',()=>{
+ const {treeLayout,treeRibbon,treeRoute}=require('../web/situationroom.js');
+ const countries=['SE','NO','GB','DE','FR','PL','US','CA','CN','JP','AU','IN'];
+ const groups=countries.map((code,i)=>({code,label:code,continent:i<6?'Europe':i<8?'North America':'Asia',region:i<6?'Northern Europe':i<8?'Northern America':'Eastern Asia',count:10+i*i,families:Object.fromEntries(['matched','blocklists','ips'].map(f=>[f,{count:3,ports:[['443',3],['65535',2],['22',1]]}]))}));
+ const graph=treeLayout(groups,800),byID=new Map(graph.nodes.map(n=>[n.id,n]));
+ assert.equal(graph.width,50+36*44);
+ assert.equal(byID.get('trunk').parent,'root');
+ assert.ok(graph.nodes.filter(n=>n.kind==='continent').every(n=>n.parent==='trunk'));
+ assert.equal(graph.nodes.filter(n=>n.kind==='country').length,12);
+ assert.ok(new Set(graph.nodes.filter(n=>n.kind==='country').map(n=>n.y)).size>5);
+ assert.ok(byID.get('g:IN').radius>byID.get('g:SE').radius);
+ const tips=graph.nodes.filter(n=>n.kind==='port');
+ assert.equal(tips.length,108);
+ for(const n of tips){
+   assert.equal(byID.get(n.parent).kind,'family');
+   assert.ok(n.x>=13&&n.x<=graph.width-13&&n.y>=13);
+   assert.ok(n.y<byID.get(n.parent).y);
+   for(const other of tips)if(other!==n)assert.ok(Math.hypot(n.x-other.x,n.y-other.y)>=26);
+   const edge=graph.edges.find(e=>e.id===n.id);
+   assert.ok(treeRibbon(edge).endsWith('Z'));
+   assert.ok(!treeRibbon(edge).includes('NaN'));
+   assert.equal(treeRibbon(edge,0),'');
+   assert.notEqual(treeRibbon(edge,.5,.5),treeRibbon(edge));
+   assert.ok(treeRoute(graph,{code:n.codes[0],family:n.family,port:n.label}).endsWith(edge.segment));
+ }
+ assert.deepEqual(treeLayout([...groups].reverse(),800),graph);
+});

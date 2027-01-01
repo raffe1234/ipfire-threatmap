@@ -1342,9 +1342,9 @@
 :root[data-room-color=light][data-feel=sentinel] .sentinel-projector{filter:none}
 
 /* Living Canopy uses the relationship wallboard shell and the shared palette. */
-:root[data-feel=threat-tree]{--tree-wither:#69422d;--tree-healthy:#5a9e90}
-:root[data-feel=threat-tree][data-room-color=light]{--tree-wither:#9b7758;--tree-healthy:#327d70}
-[data-feel=threat-tree] .tree-branch{fill:none;stroke:var(--tree-healthy);stroke:color-mix(in srgb,var(--tree-healthy) var(--tree-life,100%),var(--tree-wither));stroke-linecap:round}
+:root[data-feel=threat-tree]{--tree-wither:#69422d;--tree-healthy:#64a798;--tree-bark:#39786f}
+:root[data-feel=threat-tree][data-room-color=light]{--tree-wither:#8d6546;--tree-healthy:#327d70;--tree-bark:#245c55}
+[data-feel=threat-tree] .tree-branch{fill:var(--tree-healthy);fill:color-mix(in srgb,var(--tree-branch-color,var(--tree-healthy)) var(--tree-life,100%),var(--tree-wither));stroke:none}
 [data-feel=threat-tree] .tree-root-face,[data-feel=threat-tree] .tree-geo-face{fill:var(--panel);stroke:var(--accent);stroke-width:1.6}
 [data-feel=threat-tree] .tree-root-face{stroke-width:3}
 [data-feel=threat-tree] .tree-root-title{font-size:19px}
@@ -1357,3 +1357,12 @@
 [data-feel=threat-tree] :is(.tree-lights,.tree-root-pulse){fill:none;stroke-linecap:round;pointer-events:none}
 [data-feel=threat-tree] .tree-root-pulse{stroke-width:3}
 [data-feel=threat-tree]:is([data-map-motion=off],.snapshot-stale) :is(.tree-lights,.tree-root-pulse){display:none}
+
+/* The whole connected canopy sways around its fixed root, never independently
+   jiggling its nodes. No extra JS animation loop for this ambient motion. */
+[data-feel=threat-tree] .tree-branch:is([data-tree-kind=trunk],[data-tree-kind=continent]){--tree-branch-color:var(--tree-bark)}
+[data-feel=threat-tree] .tree-canopy{transform-box:view-box;transform-origin:50% 92.5714%}
+[data-feel=threat-tree] .tree-sway .tree-canopy{animation:tree-canopy-breath 48s ease-in-out infinite}
+@keyframes tree-canopy-breath{0%,100%{transform:skewX(0deg)}25%{transform:skewX(.24deg)}75%{transform:skewX(-.24deg)}}
+[data-feel=threat-tree]:is([data-map-motion=off],.snapshot-stale) .tree-canopy{animation:none}
+[data-feel=threat-tree] .tree-port .tree-small{font-size:8px}

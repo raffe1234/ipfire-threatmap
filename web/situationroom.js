@@ -316,36 +316,85 @@
     const nodes=ordered.slice(0,Math.min(treeLimit,Math.max(0,limit))).map(g=>({...g,families:Object.fromEntries(Object.entries(g.families).map(([k,f])=>[k,{count:f.count,ports:[...f.ports].sort((a,b)=>b[1]-a[1]||Number(a[0])-Number(b[0])).slice(0,treePortLimit)}]))}));
     return {nodes,countries:ordered.length,omitted:ordered.slice(nodes.length).reduce((sum,g)=>sum+g.count,0)};
   }
-  // Weighted country columns keep neighbouring branches in the same geographic
-  // group and reserve separate slots for each family/port. No force simulation.
+  // Stable, asymmetric growing space: geographic siblings share a sector,
+  // while each country's family lanes reserve independent space for its tips.
+  // Positions depend on keys rather than random values or a running simulation.
+  function treeVariation(key){
+    let h=2166136261;
+    for(const c of key)h=Math.imul(h^c.charCodeAt(0),16777619);
+    return ((h>>>0)%1001)/500-1;
+  }
   function treeLayout(groups,width=1200){
     const sorted=[...groups].slice(0,treeLimit).sort((a,b)=>a.continent.localeCompare(b.continent)||a.region.localeCompare(b.region)||a.code.localeCompare(b.code));
+    const weights=sorted.map(g=>Math.max(1,Object.keys(g.families).length)),total=weights.reduce((a,b)=>a+b,0)||1;
+    // At high density expand the logical canvas rather than overlap port faces.
+    width=Math.max(width,50+total*44);
     const nodes=[],edges=[],byID=new Map(),add=(id,parent,x,y,kind,label,count,codes=[],extra={})=>{
       const n={id,parent,x,y,kind,label,count,codes,...extra};nodes.push(n);byID.set(id,n);return n;
     };
     add('root',null,width/2,648,'root','',0);
-    add('dns','root',width-58,570,'dns','Local DNS',0);
-    const weighted=sorted.map(g=>Math.max(1,Object.keys(g.families).length*.65)),total=weighted.reduce((a,b)=>a+b,0)||1;
+    add('dns','root',width/2+Math.min(width*.37,360),605,'dns','Local DNS',0);
+    if(sorted.length)add('trunk','root',width/2+treeVariation('trunk')*20,570,'trunk','',sorted.reduce((sum,g)=>sum+(g.visualCount??g.count),0),sorted.map(g=>g.code));
     let x=25;
     for(let i=0;i<sorted.length;i++){
-      const g=sorted[i],span=(width-50)*weighted[i]/total,mid=x+span/2,region='r:'+g.continent+':'+g.region,continent='c:'+g.continent;
-      if(!byID.has(continent))add(continent,'root',mid,485,'continent',g.continent,0,[]);
-      if(!byID.has(region))add(region,continent,mid,380,'region',g.region,0,[]);
-      for(const id of [continent,region]){const n=byID.get(id);n.x=(n.x*n.codes.length+mid)/(n.codes.length+1);n.codes.push(g.code);n.count+=g.count;n.visualCount=(n.visualCount||0)+(g.visualCount??g.count);n.span=(n.span||0)+span;}
-      const country=add('g:'+g.code,region,mid,268,'country',g.label,g.count,[g.code],{code:g.code,span,visualCount:g.visualCount??g.count});
+      const g=sorted[i],span=(width-50)*weights[i]/total,mid=x+span/2,region='r:'+g.continent+':'+g.region,continent='c:'+g.continent;
+      if(!byID.has(continent))add(continent,'trunk',mid,492+treeVariation(continent)*22,'continent',g.continent,0,[]);
+      if(!byID.has(region))add(region,continent,mid,399+treeVariation(region)*18,'region',g.region,0,[]);
+      for(const id of [continent,region]){
+        const n=byID.get(id);n.x=(n.x*n.codes.length+mid)/(n.codes.length+1);n.codes.push(g.code);n.count+=g.count;
+        n.visualCount=(n.visualCount||0)+(g.visualCount??g.count);n.span=(n.span||0)+span;
+      }
+      const cy=272+treeVariation(g.code)*31,cx=mid+treeVariation('x:'+g.code)*Math.min(22,Math.max(0,span/2-29));
+      const radius=Math.min(27,span/2-5,13+Math.sqrt(g.visualCount??g.count)*1.25);
+      const country=add('g:'+g.code,region,cx,cy,'country',g.label,g.count,[g.code],{code:g.code,span,radius,visualCount:g.visualCount??g.count});
       const families=Object.keys(treeFamilyLabel).filter(f=>f!=='dns'&&g.families[f]);
+      const lane=span/Math.max(1,families.length);
       families.forEach((f,j)=>{
-        const fx=x+span*(j+.5)/families.length,family=add(country.id+':'+f,country.id,fx,174,'family',treeFamilyLabel[f],g.families[f].count,[g.code],{family:f,visualCount:g.families[f].visualCount??g.families[f].count});
-        g.families[f].ports.forEach(([port,count],k)=>add(family.id+':'+port,family.id,fx,125-k*34,'port',port,count,[g.code],{family:f}));
+        const id=country.id+':'+f,fx=x+lane*(j+.5),fy=cy-91+treeVariation(id)*11;
+        const family=add(id,country.id,fx,fy,'family',treeFamilyLabel[f],g.families[f].count,[g.code],{family:f,visualCount:g.families[f].visualCount??g.families[f].count});
+        const ports=g.families[f].ports,spread=Math.min(36,lane/2-16);
+        ports.forEach(([port,count],k)=>{
+          // Wide lanes fan into a crown; narrow lanes stagger the tips so
+          // neighbouring country/family faces cannot collide.
+          const side=ports.length===1?treeVariation(id+':'+port):k===0?-1:k===1?1:0;
+          const px=fx+side*spread;
+          const py=lane>=94?fy-46-(k===2?36:0)-Math.abs(treeVariation(id+':'+port))*12:fy-39-k*31;
+          add(family.id+':'+port,family.id,px,py,'port',port,count,[g.code],{family:f,bend:lane<94&&k>0?(k===1?1:-1)*Math.min(22,lane/2-2):0});
+        });
       });
       x+=span;
     }
     for(const n of nodes)if(n.parent){
-      const p=byID.get(n.parent),dy=(n.y-p.y)*.55;
-      const segment=`C${p.x} ${p.y+dy} ${n.x} ${n.y-dy} ${n.x} ${n.y}`;
-      edges.push({id:n.id,codes:n.codes,kind:n.kind,count:n.visualCount??n.count,d:`M${p.x} ${p.y} ${segment}`,segment});
+      const p=byID.get(n.parent),dy=n.y-p.y,dx=n.x-p.x;
+      // The first control follows the branch's ascent; lean into the
+      // destination without forcing every limb into the same S curve.
+      const lean=treeVariation(n.id),bend=n.bend??lean*Math.min(22,Math.abs(dy)*.19);
+      const curve=[[p.x,p.y],[p.x+dx*.22+bend,p.y+dy*.57],[n.x-dx*.13+bend,n.y-dy*.27],[n.x,n.y]];
+      const segment='C'+curve.slice(1).map(pt=>pt.join(' ')).join(' ');
+      const count=n.visualCount??n.count;
+      const caps={trunk:20,continent:13,region:8,country:6,family:4,port:2.1,dns:1.6};
+      const base=Math.min(caps[n.kind],Math.max(n.kind==='trunk'?8:1.1,1+Math.sqrt(count)*.85));
+      edges.push({id:n.id,codes:n.codes,kind:n.kind,count,curve,base,d:`M${p.x} ${p.y} ${segment}`,segment});
     }
     return {nodes,edges,width};
+  }
+  // Sample the cubic centreline into a bounded tapered ribbon. Signals use
+  // the exact same centreline, so they follow the branch as it changes.
+  function treeRibbon(edge,progress=1,vigor=1){
+    if(progress<=0||vigor<=0)return '';
+    const [a,b,c,d]=edge.curve,left=[],right=[];
+    for(let i=0;i<=16;i++){
+      const t=progress*i/16,u=1-t;
+      const x=u*u*u*a[0]+3*u*u*t*b[0]+3*u*t*t*c[0]+t*t*t*d[0];
+      const y=u*u*u*a[1]+3*u*u*t*b[1]+3*u*t*t*c[1]+t*t*t*d[1];
+      const dx=3*u*u*(b[0]-a[0])+6*u*t*(c[0]-b[0])+3*t*t*(d[0]-c[0]);
+      const dy=3*u*u*(b[1]-a[1])+6*u*t*(c[1]-b[1])+3*t*t*(d[1]-c[1]);
+      const length=Math.hypot(dx,dy)||1;
+      const half=edge.base*(.32+.68*(1-t))*(.2+.8*vigor)/2;
+      left.push([x-dy/length*half,y+dx/length*half]);
+      right.push([x+dy/length*half,y-dx/length*half]);
+    }
+    return 'M'+left.concat(right.reverse()).map(pt=>pt.map(v=>v.toFixed(2)).join(' ')).join('L')+'Z';
   }
   function treeRoute(layout,peer){
     const id=peer.family==='dns'?'dns':'g:'+peer.code+':'+peer.family;
@@ -923,7 +972,7 @@
     function stop(){if(active){active=false;observer.disconnect();boxes.clear();}}
     observer.observe(popup);observer.observe(target);return stop;
   }
-  if(typeof module!=='undefined'&&module.exports){module.exports={treeGroups,treeLayout,treeRoute,treeStage,treeLimit,treeFadeMs,treeGrowMs,nexusViewWidth,nexusGeometry,nexusGroups,nexusLayout,nexusPeers,nexusBoxes,nexusOverlap,nexusTrailProfile,nexusOrbitPoint,nexusPaintDeadline,nexusTransform,nexusLabels,nexusLabelViewport,nexusLabelRenderer,nexusTurnMs,nexusClearance,nexusPortWindowMs,nexusPortHorizon,nexusCurve,nexusSegment,nexusLightSegments,nexusHeartbeat,nexusSignalMs,useMinimalSessionCounter,minimalActivityPaths,densityTracker,recentRows,totals,protectionMix,newProtectionRecord,observationClock,observationAge,portNodes,countryNodes,briefingFacts,briefingRotation,destinationClock,countryFlag,activitySeries,receiverCoverage,watchRing,watchOpacity,gaugeBand,tacticalStatusLights,watchCountdown,watchSector,mergedRows,metricTrend,displayMetricTrend,restartPulse,clearPulse,observeBriefingFlight,briefingFlightGeometry,reconcileChildren,setText,setAttr,setCountryLabel,svgSpec,syncSvg};return;}
+  if(typeof module!=='undefined'&&module.exports){module.exports={treeGroups,treeLayout,treeRibbon,treeRoute,treeStage,treeLimit,treeFadeMs,treeGrowMs,nexusViewWidth,nexusGeometry,nexusGroups,nexusLayout,nexusPeers,nexusBoxes,nexusOverlap,nexusTrailProfile,nexusOrbitPoint,nexusPaintDeadline,nexusTransform,nexusLabels,nexusLabelViewport,nexusLabelRenderer,nexusTurnMs,nexusClearance,nexusPortWindowMs,nexusPortHorizon,nexusCurve,nexusSegment,nexusLightSegments,nexusHeartbeat,nexusSignalMs,useMinimalSessionCounter,minimalActivityPaths,densityTracker,recentRows,totals,protectionMix,newProtectionRecord,observationClock,observationAge,portNodes,countryNodes,briefingFacts,briefingRotation,destinationClock,countryFlag,activitySeries,receiverCoverage,watchRing,watchOpacity,gaugeBand,tacticalStatusLights,watchCountdown,watchSector,mergedRows,metricTrend,displayMetricTrend,restartPulse,clearPulse,observeBriefingFlight,briefingFlightGeometry,reconcileChildren,setText,setAttr,setCountryLabel,svgSpec,syncSvg};return;}
   const el=id=>document.getElementById(id),source=document.documentElement.dataset.source;
   const observation=observationClock(),rotation=briefingRotation();let lastBriefing=-Infinity,headsupTimer=null,stopHeadsupFlight=null;
   const tracker=densityTracker();
@@ -1449,6 +1498,7 @@
   function stopTreeMotion(){
     if(treeFrame)cancelAnimationFrame(treeFrame);
     treeFrame=0;treeLast=null;treeSignals=[];treePaintAt=0;
+    el('nexus-orbit').classList.remove('tree-sway');
     for(const light of treeLights)setAttr(light,'visibility','hidden');
     if(treeRootPulse)setAttr(treeRootPulse,'visibility','hidden');
   }
@@ -1458,14 +1508,16 @@
       const life=treeVigor(item.codes),state=item.codes.some(code=>treeStates.get(code)?.target);
       // Tips disappear ahead of the thicker trunk. Colour is never a family
       // or severity indicator; only moving impulses use protection colours.
-      const level={port:.32,family:.24,country:.16,region:.08,continent:0}[item.kind]??0;
+      const level={port:.38,family:.28,country:.18,region:.10,continent:.04,trunk:0}[item.kind]??0;
       const amount=state?life:Math.max(0,Math.min(1,(life-level)/(1-level)));
       setAttr(element,'opacity',amount.toFixed(3));
       if(edge){
-        setAttr(element,'stroke-width',(Math.max(1,Math.min(8,1+Math.sqrt(item.count)*.55))*(.25+.75*amount)).toFixed(2));
-        setAttr(element,'style',`--tree-life:${Math.round(amount*100)}%;`);
-        setAttr(element,'stroke-dasharray',state&&amount<1?'1':'none');
-        setAttr(element,'stroke-dashoffset',state?String(1-amount):'0');
+        const step=Math.round(amount*100);
+        if(item.paintStep!==step){
+          item.paintStep=step;
+          setAttr(element,'d',treeRibbon(item,step/100,step/100));
+          setAttr(element,'style',`--tree-life:${step}%;`);
+        }
       }
     }
     treeSignals=treeSignals.filter(s=>treeTime-s.time<treeSignalMs+500);
@@ -1491,6 +1543,7 @@
   }
   function startTreeMotion(){
     if(!nexusMotionAllowed()||treeFrame)return;
+    el('nexus-orbit').classList.add('tree-sway');
     if(!treeSignals.length&&![...treeStates.values()].some(s=>s.target?s.life<1:s.life>0))return;
     treeFrame=requestAnimationFrame(treeTick);
   }
@@ -1525,36 +1578,37 @@
     const key=JSON.stringify([groups,width,[...current].sort()]);
     if(key!==treeKey){
       treeKey=key;treeGraph=treeLayout(groups,width);
-      setAttr(svg,'viewBox',`0 0 ${width} 700`);
-      const node=svgSpec,defs=node('defs'),children=[defs];
-      for(const e of treeGraph.edges){const p=node('path',{class:'tree-branch','data-tree-edge':e.id,d:e.d,pathLength:'1'});p.key='edge-'+e.id;children.push(p);}
+      setAttr(svg,'viewBox',`0 0 ${treeGraph.width} 700`);
+      const node=svgSpec,defs=node('defs'),children=[defs],canopy=node('g',{class:'tree-canopy'}),faces=node('g');canopy.key='canopy';faces.key='faces';
+      for(const e of treeGraph.edges){const p=node('path',{class:'tree-branch','data-tree-kind':e.kind,'data-tree-edge':e.id,d:treeRibbon(e)});p.key='edge-'+e.id;(e.kind==='dns'?children:canopy.children).push(p);}
       for(const n of treeGraph.nodes){
+        if(n.kind==='trunk')continue;
         const g=node('g',{class:'tree-'+n.kind,'data-tree-node':n.id,transform:`translate(${n.x} ${n.y})`});g.key=n.id;
         const text=(label,y,cls='')=>node('text',{y,class:cls},label);
         if(n.kind==='root'){
           g.append(node('rect',{x:-105,y:-29,width:210,height:57,rx:25,class:'tree-root-face'}),node('path',{d:'M-82 -13L-70 -8V2Q-72 12 -82 16Q-92 12 -94 2V-8Z',class:'nexus-shield'}),node('text',{x:10,y:-1,class:'tree-root-title'},wallboardLabel),node('text',{x:10,y:15,class:'tree-root-subtitle'},'FIREWALL'));
         }else if(n.kind==='country'){
-          const r=15+Math.min(5,Math.sqrt(n.count)),clip=node('clipPath',{id:'tree-flag-'+n.code});clip.key=n.code;clip.append(node('circle',{r:r-2}));defs.append(clip);
+          const r=n.radius,clip=node('clipPath',{id:'tree-flag-'+n.code});clip.key=n.code;clip.append(node('circle',{r:r-2}));defs.append(clip);
           g.append(node('circle',{r,class:'nexus-country-face'}));
           const flag=node('g',{'clip-path':`url(#tree-flag-${n.code})`});flag.append(node('use',{href:countryFlag(n.code),x:-r*1.6,y:-r*1.6,width:3.2*r,height:3.2*r}));g.append(flag);
-          const max=Math.max(8,Math.floor(n.span/7));g.append(text(n.label.length>max?n.label.slice(0,max-1)+'…':n.label,30,'tree-country-name'),text(current.has(n.code)?String(n.count):'Fading',43,'tree-count'),node('title',{},n.label+' · '+(current.has(n.code)?n.count+' retained mapped records':'Fading from displayed sample')));
+          const max=Math.max(5,Math.floor((n.span-22)/7));g.append(text(n.label.length>max?n.label.slice(0,max-1)+'…':n.label,r+12,'tree-country-name'),text(current.has(n.code)?String(n.count):'Fading',r+25,'tree-count'),node('title',{},n.label+' · '+(current.has(n.code)?n.count+' retained mapped records':'Fading from displayed sample')));
         }else if(n.kind==='family'||n.kind==='port'){
-          const label=n.label,w=n.kind==='port'?32:30;
-          g.append(node('rect',{x:-w/2,y:-10,width:w,height:20,rx:8,class:'tree-family-face',style:'stroke:'+nexusColors[n.family]}),text(label,4,'tree-small'),node('title',{},(n.kind==='family'?{FW:'Firewall',BL:'Blocklist',IPS:'IPS'}[label]:'Destination port '+label)+' · '+(n.codes.some(code=>current.has(code))?n.count+' retained records':'Fading from displayed sample')));
+          const label=n.label,r=n.kind==='port'?13:15;
+          g.append(node('circle',{r,class:'tree-family-face',style:'stroke:'+nexusColors[n.family]}),text(label,3.2,'tree-small'),node('title',{},(n.kind==='family'?{FW:'Firewall',BL:'Blocklist',IPS:'IPS'}[label]:'Destination port '+label)+' · '+(n.codes.some(code=>current.has(code))?n.count+' retained records':'Fading from displayed sample')));
         }else{
           const max=Math.max(6,Math.floor(((n.span||100)-12)/6.5)),title=n.label.length>max?n.label.slice(0,max-1)+'…':n.label,wide=n.kind==='dns'?84:Math.min(126,Math.max(42,title.length*6.4+14));
           g.append(node('rect',{x:-wide/2,y:-13,width:wide,height:26,rx:10,class:'tree-geo-face'}),text(title,4,'tree-region-label'),node('title',{},n.label+(n.kind==='dns'?' · Local rule hits':' · '+n.count+' retained mapped records')));
         }
-        children.push(g);
+        (n.kind==='root'||n.kind==='dns'?children:faces.children).push(g);
       }
       const lightGroup=node('g',{class:'tree-lights','aria-hidden':'true'});lightGroup.key='lights';
       for(let i=0;i<8;i++){const g=node('g',{visibility:'hidden'});g.key='signal-'+i;for(const [opacity,w] of [[.12,2],[.4,3],[1,4],[.4,3],[.12,2]])g.append(node('path',{pathLength:'1','stroke-dasharray':'.042 1.1','stroke-opacity':opacity,'stroke-width':w}));lightGroup.append(g);}
-      children.splice(1+treeGraph.edges.length,0,lightGroup);
-      const pulse=node('rect',{x:width/2-110,y:614,width:220,height:67,rx:29,class:'tree-root-pulse',visibility:'hidden'});pulse.key='pulse';children.push(pulse);
+      canopy.append(lightGroup,faces);children.splice(2,0,canopy);
+      const pulse=node('rect',{x:treeGraph.width/2-110,y:614,width:220,height:67,rx:29,class:'tree-root-pulse',visibility:'hidden'});pulse.key='pulse';children.push(pulse);
       syncSvg(svg,children);
       const nodeElements=new Map([...svg.querySelectorAll('[data-tree-node]')].map(e=>[e.dataset.treeNode,e]));
       const edgeElements=new Map([...svg.querySelectorAll('[data-tree-edge]')].map(e=>[e.dataset.treeEdge,e]));
-      treeVisuals=[...treeGraph.nodes.map(item=>({item,element:nodeElements.get(item.id),edge:false})),...treeGraph.edges.map(item=>({item,element:edgeElements.get(item.id),edge:true}))];
+      treeVisuals=[...treeGraph.nodes.filter(item=>item.kind!=='trunk').map(item=>({item,element:nodeElements.get(item.id),edge:false})),...treeGraph.edges.map(item=>({item,element:edgeElements.get(item.id),edge:true}))];
       treeLights=[...svg.querySelector('.tree-lights').children];treeRootPulse=svg.querySelector('.tree-root-pulse');
     }
     if(!reset&&motion){
