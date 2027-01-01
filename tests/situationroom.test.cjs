@@ -819,3 +819,31 @@ test('thermal memory preserves occupied port slots until expiry and bounds activ
  const h=treeMemory(60000);h.observe([p(22),p(22)],0);h.observe([{...p(1),code:'US',label:'US'}],20000);
  assert.equal(h.groups(25000,1).times.get('trunk'),0);
 });
+
+test('canopy reconstructs still-living tips after reconnect without renewing old observations',()=>{
+ const {treeMemory,treeAppearance,treeSnapshotReference,nexusPeers}=require('../web/situationroom.js');
+ const asOf=Date.parse('2027-01-01T14:00:00Z');
+ const e=(port,age,code='SE')=>({port:String(port),protocol:'TCP',time:new Date(asOf-age).toISOString(),location:{country:code}});
+ const snapshot={as_of:new Date(asOf).toISOString(),events:[e(443,5000),e(22,50000),e(443,20000),e(23,60000),e(99,61000),e(80,-120000),{...e(81,1000),time:'invalid'}]};
+ const m=treeMemory(60000);
+ m.restore(nexusPeers(snapshot),0,treeSnapshotReference(snapshot));
+ let g=m.groups(0);
+ assert.deepEqual(g.nodes[0].families.matched.ports,[['443',2],['22',1]]);
+ assert.equal(g.times.get('g:SE:matched:22'),-50000);
+ assert.equal(g.times.get('g:SE:matched:443'),-5000);
+ assert.equal(treeAppearance(g.times.get('g:SE:matched:22'),0,60000).warmth,0);
+ assert.ok(treeAppearance(g.times.get('g:SE:matched:22'),0,60000).opacity<1);
+ assert.equal(g.times.get('g:SE'),-5000);
+ // A tab switch 11 seconds later does not give the old port a new lifetime.
+ const resumed={...snapshot,as_of:new Date(asOf+11000).toISOString()};
+ m.restore(nexusPeers(resumed),0,treeSnapshotReference(resumed),true);
+ g=m.groups(0);assert.deepEqual(g.nodes[0].families.matched.ports,[['443',2]]);
+ assert.equal(g.times.get('g:SE:matched:443'),-16000);
+ assert.deepEqual(m.groups(44000).nodes,[]);
+ // When already paused, reopening uses the server's frozen pause reference.
+ const paused={...snapshot,as_of:new Date(asOf+3600000).toISOString(),demo:{paused:true,paused_at:snapshot.as_of}};
+ assert.equal(treeSnapshotReference(paused),asOf);
+ m.restore(nexusPeers(paused),0,treeSnapshotReference(paused));
+ assert.equal(m.groups(0).nodes[0].count,3);
+ m.restore(nexusPeers(snapshot),0,NaN);assert.deepEqual(m.groups(0).nodes,[]);
+});

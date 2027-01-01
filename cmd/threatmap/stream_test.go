@@ -200,3 +200,37 @@ func TestStreamBoundedFanout(t *testing.T) {
 		t.Fatalf("unexpected coalesced snapshot total %d", got.Total)
 	}
 }
+
+func TestStreamReconnectRefreshesClockWithoutReplayingIdleFrame(t *testing.T) {
+	s := &store{}
+	s.addTest(testDrop, "red0")
+	h := newStreamHub(s, streamHeartbeat)
+	first, ok := h.subscribe()
+	if !ok {
+		t.Fatal("subscribe failed")
+	}
+	defer h.unsubscribe(first)
+	<-first
+	// Model an idle hub whose cached snapshot has not changed for an hour.
+	h.mu.Lock()
+	h.previous.AsOf = time.Now().UTC().Add(-time.Hour)
+	cached := h.previous.AsOf
+	h.latest, _ = snapshotFrame(h.previous)
+	h.mu.Unlock()
+	before := time.Now().UTC()
+	second, ok := h.subscribe()
+	if !ok {
+		t.Fatal("reconnect failed")
+	}
+	defer h.unsubscribe(second)
+	got := readStreamSnapshot(t, bufio.NewReader(strings.NewReader(string(<-second))))
+	if got.AsOf.Before(before) || !got.AsOf.After(cached) || got.Total != 1 || len(got.Events) != 1 {
+		t.Fatalf("reconnect clock or retained data invalid: %+v", got)
+	}
+	if len(first) != 0 {
+		t.Fatal("idle reconnect replayed a frame to an existing subscriber")
+	}
+	if rest := s.snapshot(); rest.AsOf.Before(before) || rest.Total != 1 {
+		t.Fatalf("HTTP snapshot missing current clock: %+v", rest)
+	}
+}

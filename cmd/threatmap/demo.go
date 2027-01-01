@@ -19,6 +19,7 @@ import (
 // receives UDP input or uses the GeoIP database.
 type demoState struct {
 	Paused     bool   `json:"paused"`
+	PausedAt   string `json:"paused_at,omitempty"`
 	Speed      string `json:"speed"`
 	Generation uint64 `json:"generation"`
 }
@@ -413,9 +414,13 @@ func (s *store) controlDemo(cmd demoCommand) bool {
 		}
 		switch cmd.Action {
 		case "pause":
+			if !s.demo.Paused {
+				s.demo.PausedAt = time.Now().UTC().Format(time.RFC3339Nano)
+			}
 			s.demo.Paused = true
 		case "resume":
 			s.demo.Paused = false
+			s.demo.PausedAt = ""
 		case "reset":
 			s.received = 0
 			s.total = 0

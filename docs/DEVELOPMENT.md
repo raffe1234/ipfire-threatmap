@@ -978,3 +978,7 @@ Browser-managed forced colours and native View Transition availability
 remain outside the application's control; unsupported crossfade uses fade.
 Retain existing print suppression, idle/input safety and hidden/fullscreen
 lifecycle rules. No change to source streams, storage or capture limits.
+
+### Canopy snapshot continuity
+
+Event snapshots expose `as_of` (server UTC snapshot clock); an initial SSE subscriber receives a current clock even without new events. The optional Demo state includes `paused_at` while paused. Living Canopy uses these references to restore only retained records within Thermal memory duration without making them fresh or replaying animations.

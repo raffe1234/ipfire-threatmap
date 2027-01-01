@@ -41,17 +41,25 @@ func newStreamHub(s *store, heartbeat time.Duration) *streamHub {
 	return h
 }
 
+func snapshotFrame(next snapshot) ([]byte, error) {
+	data, err := json.Marshal(next)
+	if err != nil {
+		return nil, err
+	}
+	return []byte(fmt.Sprintf("event: snapshot-v1\ndata: %s\n\n", data)), nil
+}
+
 // Called under hub.mu; no network writes occur while holding any lock.
 func (h *streamHub) publishLocked() {
 	next, changed := h.store.snapshotSince(h.previous, h.latest == nil)
 	if !changed {
 		return
 	}
-	data, err := json.Marshal(next)
+	frame, err := snapshotFrame(next)
 	if err != nil {
 		return
 	}
-	h.latest = []byte(fmt.Sprintf("event: snapshot-v1\ndata: %s\n\n", data))
+	h.latest = frame
 	h.previous = next
 	for ch := range h.clients {
 		select {
@@ -95,8 +103,17 @@ func (h *streamHub) subscribe() (chan []byte, bool) {
 		return nil, false
 	}
 	h.publishLocked()
+	// The cached frame may be hours old when the receiver is idle. Give
+	// only the joining client a current server clock without replaying an
+	// unchanged snapshot to established subscribers.
+	initial := h.previous
+	initial.AsOf = time.Now().UTC()
+	frame, err := snapshotFrame(initial)
+	if err != nil {
+		return nil, false
+	}
 	ch := make(chan []byte, 1)
-	ch <- h.latest
+	ch <- frame
 	h.clients[ch] = struct{}{}
 	return ch, true
 }

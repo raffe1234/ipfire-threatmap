@@ -256,7 +256,7 @@
         if(family!=='matched'&&(!e.external_peer||!['inbound','outbound'].includes(e.direction)))continue;
         const port=family==='matched'?e.port:e.destination_port;
         peers.push({code,label:nexusName(code,e.location.country_name||code),family,direction:family==='matched'?'inbound':e.direction,
-          port:/^(TCP|UDP)$/i.test(e.protocol||'')&&/^\d{1,5}$/.test(String(port??''))&&Number(port)<=65535?String(Number(port)):null});
+          stamp:Date.parse(e.time),port:/^(TCP|UDP)$/i.test(e.protocol||'')&&/^\d{1,5}$/.test(String(port??''))&&Number(port)<=65535?String(Number(port)):null});
       }
     }
     return peers;
@@ -316,9 +316,9 @@
     const nodes=ordered.slice(0,Math.min(treeLimit,Math.max(0,limit))).map(g=>({...g,families:Object.fromEntries(Object.entries(g.families).map(([k,f])=>[k,{count:f.count,ports:[...f.ports].sort((a,b)=>b[1]-a[1]||Number(a[0])-Number(b[0])).slice(0,treePortLimit)}]))}));
     return {nodes,countries:ordered.length,omitted:ordered.slice(nodes.length).reduce((sum,g)=>sum+g.count,0)};
   }
-  // Thermal memory is local to this display and selected source. Only fresh
-  // delivered observations refresh a tip; replaying a retained snapshot must
-  // never resurrect a withered port. Portless events remain family activity.
+  // Thermal memory is local to this display and selected source. Fresh
+  // delivered observations refresh tips; a baseline may only restore records
+  // at their original server-relative ages. Portless events retain family activity.
   const treeMemoryLimit=1024;
   function treeMemory(duration,capacity=treeMemoryLimit){
     const leaves=new Map(),slots=new Map();
@@ -375,7 +375,16 @@
       for(const id of slots.keys())if(!activeFamilies.has(id))slots.delete(id);
       return {nodes,countries:ordered.length,omitted:ordered.slice(nodes.length).reduce((sum,g)=>sum+g.count,0),times};
     }
-    return {observe,groups,clear(){leaves.clear();slots.clear();}};
+    function restore(peers,now,asOf,preserveSlots=false){
+      leaves.clear();if(!preserveSlots)slots.clear();
+      if(duration<=0||!Number.isFinite(asOf))return;
+      // Server receipt stamps and its own snapshot clock avoid client clock
+      // skew. No old or invalid/future timestamps are made "fresh" on resume.
+      const recent=peers.filter(p=>Number.isFinite(p.stamp)&&p.stamp<=asOf&&asOf-p.stamp<duration).sort((a,b)=>a.stamp-b.stamp);
+      for(const p of recent)observe([p],now-(asOf-p.stamp));
+      prune(now);
+    }
+    return {observe,restore,groups,clear(){leaves.clear();slots.clear();}};
   }
   function treeAppearance(last,now,duration){
     const life=duration>0&&Number.isFinite(last)?Math.max(0,Math.min(1,1-(now-last)/duration)):1;
@@ -383,6 +392,10 @@
     // the most recent visible child, so the final tip and parent fade together.
     const warmth=Math.max(0,Math.min(1,(life-.2)/.55)),opacity=Math.min(1,life/.22);
     return {life,warmth,opacity,width:.22+.78*life};
+  }
+  function treeSnapshotReference(d){
+    const asOf=Date.parse(d.as_of),pausedAt=d.demo?.paused?Date.parse(d.demo.paused_at):NaN;
+    return Number.isFinite(pausedAt)&&Number.isFinite(asOf)?Math.min(asOf,pausedAt):asOf;
   }
   function treeObservationClock(){
     let elapsed=0,previous=null;
@@ -1044,7 +1057,7 @@
     function stop(){if(active){active=false;observer.disconnect();boxes.clear();}}
     observer.observe(popup);observer.observe(target);return stop;
   }
-  if(typeof module!=='undefined'&&module.exports){module.exports={treeGroups,treeLayout,treeRibbon,treeRoute,treeMemory,treeAppearance,treeObservationClock,treeLimit,treeMemoryLimit,treeGrowMs,nexusViewWidth,nexusGeometry,nexusGroups,nexusLayout,nexusPeers,nexusBoxes,nexusOverlap,nexusTrailProfile,nexusOrbitPoint,nexusPaintDeadline,nexusTransform,nexusLabels,nexusLabelViewport,nexusLabelRenderer,nexusTurnMs,nexusClearance,nexusPortWindowMs,nexusPortHorizon,nexusCurve,nexusSegment,nexusLightSegments,nexusHeartbeat,nexusSignalMs,useMinimalSessionCounter,minimalActivityPaths,densityTracker,recentRows,totals,protectionMix,newProtectionRecord,observationClock,observationAge,portNodes,countryNodes,briefingFacts,briefingRotation,destinationClock,countryFlag,activitySeries,receiverCoverage,watchRing,watchOpacity,gaugeBand,tacticalStatusLights,watchCountdown,watchSector,mergedRows,metricTrend,displayMetricTrend,restartPulse,clearPulse,observeBriefingFlight,briefingFlightGeometry,reconcileChildren,setText,setAttr,setCountryLabel,svgSpec,syncSvg};return;}
+  if(typeof module!=='undefined'&&module.exports){module.exports={treeGroups,treeLayout,treeRibbon,treeRoute,treeMemory,treeAppearance,treeSnapshotReference,treeObservationClock,treeLimit,treeMemoryLimit,treeGrowMs,nexusViewWidth,nexusGeometry,nexusGroups,nexusLayout,nexusPeers,nexusBoxes,nexusOverlap,nexusTrailProfile,nexusOrbitPoint,nexusPaintDeadline,nexusTransform,nexusLabels,nexusLabelViewport,nexusLabelRenderer,nexusTurnMs,nexusClearance,nexusPortWindowMs,nexusPortHorizon,nexusCurve,nexusSegment,nexusLightSegments,nexusHeartbeat,nexusSignalMs,useMinimalSessionCounter,minimalActivityPaths,densityTracker,recentRows,totals,protectionMix,newProtectionRecord,observationClock,observationAge,portNodes,countryNodes,briefingFacts,briefingRotation,destinationClock,countryFlag,activitySeries,receiverCoverage,watchRing,watchOpacity,gaugeBand,tacticalStatusLights,watchCountdown,watchSector,mergedRows,metricTrend,displayMetricTrend,restartPulse,clearPulse,observeBriefingFlight,briefingFlightGeometry,reconcileChildren,setText,setAttr,setCountryLabel,svgSpec,syncSvg};return;}
   const el=id=>document.getElementById(id),source=document.documentElement.dataset.source;
   const observation=observationClock(),rotation=briefingRotation();let lastBriefing=-Infinity,headsupTimer=null,stopHeadsupFlight=null;
   const tracker=densityTracker();
@@ -1214,7 +1227,7 @@
       const scope=document.createElement('p');scope.id='nexus-scope';scope.textContent='Waiting for observations';
       const controls=document.createElement('div');controls.className='nexus-controls';
       const details=document.createElement('details'),summary=document.createElement('summary'),note=document.createElement('p');
-      summary.textContent=tree?'Tree details':'Orbit details';note.textContent=tree?'Geographic groups, not network routes or unique attacks. Thermal memory sets the time since a tip was last newly observed; individual ports and their last active parent wither together. Memory starts with new observations after opening or reconnecting; retained snapshots do not refresh tips. Counts are observations since each active tip appeared, including active tips not displayed, not a rolling total. Up to 12 countries and three observed TCP/UDP ports per family; other active tips may be omitted. Thermal memory Off shows retained records without withering. Lights show selected observations, not delivery or severity. DNS is local.':'Country estimates, not routes. Counts are retained mapped firewall, blocklist and IPS records (may overlap); ports are observed TCP/UDP destination ports. Up to 32 countries and 10 ports per country; visible nodes depend on available space throughout the orbit. Port bubble size reflects relative port frequency within that country. The slow orbit and neutral heartbeat are decorative, not traffic; coloured lights represent selected new observations. DNS is local. Motion shows selected new records; not delivery or severity.';
+      summary.textContent=tree?'Tree details':'Orbit details';note.textContent=tree?'Geographic groups, not network routes or unique attacks. Thermal memory sets the time since a tip was last newly observed; individual ports and their last active parent wither together. Opening or reconnecting restores only recent retained observations at their original server-relative age; no old or expired tips are renewed. Restore is limited to the retained event rings. Counts are observations since each active tip appeared, including active tips not displayed, not a rolling total. Up to 12 countries and three observed TCP/UDP ports per family; other active tips may be omitted. Thermal memory Off shows retained records without withering. Lights show selected observations, not delivery or severity. DNS is local.':'Country estimates, not routes. Counts are retained mapped firewall, blocklist and IPS records (may overlap); ports are observed TCP/UDP destination ports. Up to 32 countries and 10 ports per country; visible nodes depend on available space throughout the orbit. Port bubble size reflects relative port frequency within that country. The slow orbit and neutral heartbeat are decorative, not traffic; coloured lights represent selected new observations. DNS is local. Motion shows selected new records; not delivery or severity.';
       details.append(summary,note);
       const fullscreen=document.createElement('button');fullscreen.type='button';fullscreen.textContent='Fullscreen';fullscreen.addEventListener('click',()=>{if(document.fullscreenElement===stage)document.exitFullscreen();else stage.requestFullscreen?.().catch(()=>{});});
       controls.append(details,fullscreen);heading.append(scope,controls);
@@ -1567,7 +1580,7 @@
   // The graph uses the existing relationship wallboard shell, but has its own
   // fixed hierarchical layout. One bounded RAF animates only tree effects.
   const treeThermal=treeMemory(thermalDuration*1000),treeClock=treeObservationClock();
-  let treeRecency=new Map(),treeBirth=new Map(),treeGraph=treeLayout([]),treeKey='',treeFrame=0,treeLast=null,treeSignals=[],treeTime=0,treePaintAt=0,treeVisuals=[],treeLights=[],treeRootPulse=null;
+  let treeRecency=new Map(),treeBirth=new Map(),treeIdentity='',treeGraph=treeLayout([]),treeKey='',treeFrame=0,treeLast=null,treeSignals=[],treeTime=0,treePaintAt=0,treeVisuals=[],treeLights=[],treeRootPulse=null;
   function stopTreeMotion(){
     if(treeFrame)cancelAnimationFrame(treeFrame);
     treeFrame=0;treeLast=null;treeSignals=[];treePaintAt=0;
@@ -1632,9 +1645,11 @@
   }
   function renderTree(d,delta={},reset=false){
     const svg=el('nexus-orbit'),motion=nexusMotionAllowed(),rect=svg.getBoundingClientRect(),width=Math.max(800,Math.min(1800,Math.round((rect.height?rect.width/rect.height:12/7)*700/20)*20)),limit=Math.min(treeLimit,Math.max(4,Math.floor(width/100)));
-    if(reset){stopTreeMotion();treeThermal.clear();treeClock.reset();treeBirth.clear();treeKey='';}
+    const identity=JSON.stringify([source,d.firewall_id??0,d.session??'',d.demo?.generation??null]);
+    const sameIdentity=identity===treeIdentity;
+    if(reset){stopTreeMotion();treeClock.reset();treeBirth.clear();treeKey='';treeIdentity=identity;}
     const now=treeClock.update(performance.now(),treeClockRunning(d)),fresh=reset?[]:nexusPeers({events:delta.fresh,ips:{events:delta.freshIPS},blocklists:{events:delta.freshBlocklists}});
-    treeThermal.observe(fresh,now);
+    if(reset)treeThermal.restore(nexusPeers(d),now,treeSnapshotReference(d),sameIdentity);else treeThermal.observe(fresh,now);
     const data=thermalDuration>0?treeThermal.groups(now,limit):treeGroups(d,limit),groups=data.nodes;
     treeRecency=data.times??new Map();
     const current=new Set(groups.map(g=>g.code));

@@ -318,3 +318,23 @@ func TestDemoSyntheticCountries(t *testing.T) {
 		t.Fatal("incomplete country coverage", len(firewall), len(blocklists), len(ips))
 	}
 }
+
+func TestDemoPauseReferenceIsStableAndClearedOnResume(t *testing.T) {
+	s := &store{demo: &demoState{Speed: "normal"}}
+	if !s.controlDemo(demoCommand{Action: "pause"}) {
+		t.Fatal("pause failed")
+	}
+	first := s.snapshot()
+	pausedAt, err := time.Parse(time.RFC3339Nano, first.Demo.PausedAt)
+	if err != nil || pausedAt.After(first.AsOf) {
+		t.Fatalf("bad pause reference: %+v", first.Demo)
+	}
+	s.controlDemo(demoCommand{Action: "pause"})
+	if got := s.snapshot(); got.Demo.PausedAt != first.Demo.PausedAt {
+		t.Fatal("repeated pause moved the reference")
+	}
+	s.controlDemo(demoCommand{Action: "resume"})
+	if got := s.snapshot(); got.Demo.Paused || got.Demo.PausedAt != "" {
+		t.Fatal("resume did not clear reference")
+	}
+}

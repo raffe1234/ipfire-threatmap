@@ -1,5 +1,9 @@
 # Changelog
 
+## Patch 019f-fix3 — Canopy Continuity (1.23.3)
+
+- Restore recent retained canopy tips at their original server-relative receipt age when opening, changing settings or reconnecting; never renew expired or invalid records. Snapshot clocks are current for new SSE subscribers even when the hub is idle; existing subscribers receive no extra replay. Paused Demo snapshots include their pause reference. Recovery is limited to the bounded retained rings and requires no browser traffic storage.
+
 ## Patch 019f-fix2 — Seasonal Decay (1.23.2)
 
 - Living Canopy now tracks bounded individual country/family/port tips from fresh delivered observations using the selected Thermal memory duration. Tips turn brown, thin and fade independently; the last visible tip sets the parent’s age. Portless observations maintain family activity; DNS remains local. Thermal memory Off shows the retained tree. Stable occupied tip slots, monotonic observation age and source/reconnect reset avoid replay and clock-skew revival.

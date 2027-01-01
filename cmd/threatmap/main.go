@@ -160,6 +160,7 @@ type store struct {
 }
 
 type snapshot struct {
+	AsOf         time.Time         `json:"as_of"`
 	FirewallID   int               `json:"firewall_id,omitempty"`
 	DNS          dnsSnapshot       `json:"dns"`
 	Blocklists   blocklistSnapshot `json:"blocklists"`
@@ -309,7 +310,7 @@ func (s *store) snapshot() snapshot {
 // snapshotLocked requires s.mu to be held by the caller.
 func (s *store) snapshotLocked(status geoStatus) snapshot {
 	n := min(s.total, capacity)
-	result := snapshot{FirewallID: s.firewallID, DNS: s.dnsSnapshotLocked(), Blocklists: s.blocklistSnapshotLocked(), IPS: s.ipsSnapshotLocked(), Session: s.session, Received: s.received, Total: s.total, Events: make([]event, 0, n), GeoIP: status}
+	result := snapshot{AsOf: time.Now().UTC(), FirewallID: s.firewallID, DNS: s.dnsSnapshotLocked(), Blocklists: s.blocklistSnapshotLocked(), IPS: s.ipsSnapshotLocked(), Session: s.session, Received: s.received, Total: s.total, Events: make([]event, 0, n), GeoIP: status}
 	if !s.lastReceived.IsZero() {
 		result.LastReceived = s.lastReceived.Format(time.RFC3339)
 	}
