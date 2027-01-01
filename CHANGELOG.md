@@ -1,5 +1,10 @@
 # Changelog
 
+## Patch 019d-fix1 — Light Skin materials and steadier Nexus motion (1.21.1)
+
+- Restore Medium and Extreme scenery and atmospheric layers in Light using pale, readable skin material tokens and a light scene veil. Retain the dark materials, intensity, snowfall and motion settings.
+- Preserve clear existing Nexus country anchors and port satellites before allocating new ones, avoid redundant SVG reconciliation across unchanged rolling windows, and paint the orbit on a display-aligned cadence without advancing its clock during a snapshot render.
+
 ## Patch 019d — Shared light and dark Feel palettes (1.21.0)
 
 - Extend General color theme to all six Situation Room Feels. Original and Dark retain the native dark palettes; Light uses shared semantic color roles with individual Feel accents and Follow System switches with the OS. Preserve flags, layout, data, motion preferences and the Dashboard map canvas. Recolor map gradients, live SVG event signals, Minimal dots, Sentinel instruments and Tactical gauges without page-wide filters. Use light-safe skin decoration on light palettes.

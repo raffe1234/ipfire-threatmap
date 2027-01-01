@@ -505,7 +505,7 @@ test('Nexus six-minute orbit maintains varied radii and clear clusters through e
  const counts=[78,74,27,26,23,18,10,6,4,4,4,3,2,1,1,1];
  const groups=names.map((label,i)=>({code:String(i),label,count:counts[i],ports:Array.from({length:Math.min(counts[i],10)},(_,j)=>[String(j+65520),1])}));
  const geometry=nexusGeometry(1225);
- let previous=[];
+ let previous=[],retained=0,relocated=0;
  for(let ms=0;ms<nexusTurnMs;ms+=nexusPortWindowMs){
   const phase=ms/nexusTurnMs*2*Math.PI;
   const placed=nexusLayout(groups,previous,true,undefined,phase,geometry);
@@ -513,7 +513,18 @@ test('Nexus six-minute orbit maintains varied radii and clear clusters through e
   assert.ok(Math.min(...placed.map(p=>p.depth))<=.65);
   assert.ok(Math.max(...placed.map(p=>p.depth))>=.90);
   assert.ok(placed.reduce((sum,p)=>sum+p.ports.length,0)>=80);
-  if(previous.length)assert.deepEqual(placed.map(p=>[p.code,p.x,p.y]),previous.map(p=>[p.code,p.x,p.y]));
+  if(previous.length){
+   assert.deepEqual(placed.map(p=>[p.code,p.x,p.y]),previous.map(p=>[p.code,p.x,p.y]));
+   for(const p of placed){
+    const prior=previous.find(q=>q.code===p.code);
+    p.ports.forEach(([port],i)=>{
+     const j=prior.ports.findIndex(([id])=>id===port);if(j<0)return;
+     retained++;
+     const a=prior.satellites[j],b=p.satellites[i];
+     if(Math.hypot(a.x-b.x,a.y-b.y)>.001)relocated++;
+    });
+   }
+  }
   for(const delta of [0,.5,1]){
    const at=phase+delta*nexusPortHorizon/nexusTurnMs*2*Math.PI;
    const projected=placed.map(p=>({...p,...nexusOrbitPoint(p,at,geometry)}));
@@ -530,6 +541,8 @@ test('Nexus six-minute orbit maintains varied radii and clear clusters through e
   }
   previous=placed;
  }
+ assert.ok(retained>20000);
+ assert.ok(relocated/retained<.02,`${relocated}/${retained} retained ports relocated`);
 });
 
 test('shared light instrument roles are scoped to Situation Room and cover all native fallbacks',()=>{
@@ -569,4 +582,20 @@ test('light theme primary text, muted text and event colors contrast with the ma
   assert.ok(contrast(colors.accent,colors.surface||palette.surface)>=4.5,feel);
   assert.ok(contrast(colors.accent,colors.panel||palette.panel)>=4.5,feel);
  }
+});
+
+
+test('Nexus keeps stable anchors through rank changes and reuses the visible SVG for identical rolling-window layouts',()=>{
+ const {nexusLayout,nexusGeometry,nexusOrbitPoint}=require('../web/situationroom.js');
+ const geo=nexusGeometry(1225);
+ const groups=['PL','US','FR','CA','DE','NL'].map((code,i)=>({code,label:code,count:10,ports:[[String(20+i),1],[String(80+i),1]]}));
+ const a=nexusLayout(groups,[],true,undefined,0,geo);
+ const b=nexusLayout([...groups].reverse(),a,true,undefined,.02,geo);
+ assert.deepEqual(b.map(p=>[p.code,p.x,p.y]),a.map(p=>[p.code,p.x,p.y]));
+ for(const p of b){const q=a.find(p0=>p0.code===p.code);assert.deepEqual(p.satellites,q.satellites);}
+ const js=require('node:fs').readFileSync(require('node:path').join(__dirname,'../web/situationroom.js'),'utf8');
+ assert.match(js,/if\(now-nexusPainted>=15\)/);
+ assert.match(js,/needsPacking&&rendered.get\('nexus-paint'\)!==paintKey/);
+ assert.match(js,/paintNexus\(now,nexusMotionAllowed\(\),false\)/);
+ assert.match(js,/const position=nexusOrbitPoint\(p,nexusPhase,nexusGeometryState\)/);
 });

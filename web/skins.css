@@ -69,9 +69,9 @@
 [data-skin-motion=slow] .skin-header-art canvas{animation-play-state:running!important}
 @keyframes skin-aurora-drift{from{transform:translateX(-4%)}to{transform:translateX(4%)}}
 @keyframes skin-aurora-drift-back{from{transform:translateX(4%)}to{transform:translateX(-4%)}}
-/* A future light Feel can opt into a lower artwork ceiling without duplicating
-   the skin. Fullscreen map is intentionally free of decorative overlays. */
-:root[data-skin-tone=light]{--skin-header-ceiling:.14}
+/* Light header decoration remains visible without obscuring dark text.
+   Fullscreen map is intentionally free of decorative overlays. */
+:root[data-skin-tone=light]{--skin-header-ceiling:.24}
 @media print{
   :root[data-view=situationroom][data-skin] body::before,.skin-header-art{display:none!important}
 }
@@ -93,10 +93,10 @@
     --skin-glass-bottom:calc(100% - var(--skin-intensity,.6) * 34%);
     --skin-glass-dense:calc(100% - var(--skin-intensity,.6) * 18%);
   }
-  :root[data-skin-tone=light][data-skin-style]{--skin-header-ceiling:.14}
+  :root[data-skin-tone=light][data-skin-style=medium]{--skin-header-ceiling:.34}
 
   /* Scene assets are shared by Medium and Extreme, served locally and never
-     tiled. Additional dark Feels can reuse these slots without copying art. */
+     tiled. All Feels can reuse these slots without copying art. */
   :root[data-skin=aurora]{
     --skin-face-top:#102f27;--skin-face-bottom:#141d30;
     --skin-edge-color:#77d8b8;--skin-haze-color:#66d7a8;--skin-second-color:#a68be9;
@@ -113,11 +113,11 @@
     --skin-scene:url("/assets/skin-art/christmas.webp");
   }
 
-  /* Unsupported clients and future light Feels keep their original surfaces.
+  /* Unsupported clients keep their original surfaces.
      No backdrop-filter, video, fixed background on every card or extra image
-     per panel. The dark scrim and glass are independent of text opacity. */
+     per panel. The scene scrim and glass are independent of text opacity. */
   @supports (color:color-mix(in srgb,black,white)){
-    :root[data-view=situationroom][data-skin]:is([data-skin-style=medium],[data-skin-style=extreme]):not([data-skin-tone=light]){
+    :root[data-view=situationroom][data-skin]:is([data-skin-style=medium],[data-skin-style=extreme]){
       --skin-panel-base:var(--skin-feel-panel,#0b1c2a);
       --skin-face-a:color-mix(in srgb,var(--skin-panel-base),var(--skin-face-top) calc(var(--skin-intensity,.6) * var(--skin-face-weight)));
       --skin-face-b:color-mix(in srgb,var(--skin-panel-base),var(--skin-face-bottom) calc(var(--skin-intensity,.6) * var(--skin-face-weight)));
@@ -134,109 +134,130 @@
     :root[data-feel=sentinel]{--skin-feel-panel:#061928}
     :root[data-feel=tactical]{--skin-feel-panel:#131b15}
 
+    /* The same art and material contract works in Light. Tint the scene
+       and the glass independently; dark text is never filtered or faded.
+       Dense data retains more backing than the decorative instrument faces. */
+    :root[data-view=situationroom][data-skin][data-skin-tone=light]{
+      --skin-feel-panel:var(--room-light-panel);--skin-hud-edge:var(--room-light-line);
+      --skin-scene-veil:#ffffff70;--skin-perimeter-veil:#ffffff80;--skin-edge-veil:#ffffff45;
+    }
+    :root[data-skin=aurora][data-skin-tone=light]{--skin-face-top:#e4f6ed;--skin-face-bottom:#eee9f8;--skin-edge-color:#448b77}
+    :root[data-skin=winter][data-skin-tone=light]{--skin-face-top:#e5f4fc;--skin-face-bottom:#edf3fa;--skin-edge-color:#6d97b8}
+    :root[data-skin=christmas][data-skin-tone=light]{--skin-face-top:#eaf3e4;--skin-face-bottom:#fbf1db;--skin-edge-color:#ab873f}
+    :root[data-skin-tone=light][data-skin-style=extreme]{
+      --skin-glass-top:calc(100% - var(--skin-intensity,.6) * 28%);
+      --skin-glass-bottom:calc(100% - var(--skin-intensity,.6) * 34%);
+      --skin-glass-dense:calc(100% - var(--skin-intensity,.6) * 12%);
+    }
+
     /* Medium uses the same scene as Extreme, but the centre recedes into the
        Feel's own background. Keep the existing bounded header animation and
        keep data surfaces opaque. Only a few instrument faces reveal the art,
        with a local fade toward the opaque part of the panel. No tiled images,
        pseudo-elements or additional textures per panel. */
-    :root[data-view=situationroom][data-skin][data-skin-style=medium]:not([data-skin-tone=light]){
+    :root[data-view=situationroom][data-skin][data-skin-style=medium]{
       --skin-medium-window:color-mix(in srgb,var(--skin-face-a) calc(100% - var(--skin-intensity,.6) * 40%),transparent);
       --skin-medium-header-glass:color-mix(in srgb,var(--skin-face-a) calc(100% - var(--skin-intensity,.6) * 30%),transparent);
     }
-    :root[data-view=situationroom][data-skin][data-skin-style=medium]:not([data-skin-tone=light]) body::before{
-      background:radial-gradient(ellipse at 50% 48%,var(--bg) 25%,color-mix(in srgb,var(--bg) 85%,transparent) 46%,#0003 82%,#0001 100%),var(--skin-scene) center/cover no-repeat;
+    :root[data-view=situationroom][data-skin][data-skin-style=medium] body::before{
+      background:radial-gradient(ellipse at 50% 48%,var(--bg) 25%,color-mix(in srgb,var(--bg) 85%,transparent) 46%,var(--skin-perimeter-veil,#0003) 82%,var(--skin-edge-veil,#0001) 100%),var(--skin-scene) center/cover no-repeat;
       opacity:calc(var(--skin-intensity,.6) * .85);
     }
     @media(max-aspect-ratio:4/3){
-      :root[data-view=situationroom][data-skin][data-skin-style=medium]:not([data-skin-tone=light]) body::before{
+      :root[data-view=situationroom][data-skin][data-skin-style=medium] body::before{
         background-size:auto,100% auto;background-position:center,center top;
       }
     }
-    :root[data-view=situationroom][data-skin][data-skin-style=medium]:not([data-skin-tone=light]) .wall-header{
+    :root[data-view=situationroom][data-skin][data-skin-style=medium] .wall-header{
       background:linear-gradient(90deg,var(--skin-medium-header-glass),var(--skin-face-a) 30%,var(--skin-face-b) 70%,var(--skin-medium-header-glass));
     }
 
-    :root[data-view=situationroom][data-skin][data-skin-style=medium]:not([data-skin-tone=light]) footer{
+    :root[data-view=situationroom][data-skin][data-skin-style=medium] footer{
       background:var(--skin-face-b);
     }
 
     /* A single artwork scene lets frost, greenery or aurora pass across panel
        boundaries. The dark veil limits contrast behind translucent glass. */
-    :root[data-view=situationroom][data-skin][data-skin-style=extreme]:not([data-skin-tone=light]) body::before{
-      background:linear-gradient(#0004,#0004),var(--skin-scene) center/cover no-repeat;
+    :root[data-view=situationroom][data-skin][data-skin-style=extreme] body::before{
+      background:linear-gradient(var(--skin-scene-veil,#0004),var(--skin-scene-veil,#0004)),var(--skin-scene) center/cover no-repeat;
       opacity:var(--skin-intensity,.6);
     }
     @media(max-aspect-ratio:4/3){
-      :root[data-view=situationroom][data-skin][data-skin-style=extreme]:not([data-skin-tone=light]) body::before{
+      :root[data-view=situationroom][data-skin][data-skin-style=extreme] body::before{
         background-size:auto,100% auto;background-position:center,center top;
       }
     }
     /* Replace the old illustrated header in Extreme, leaving all text and
        functional header borders in their original layers. Very small footer
        text gets a darker backing than the glass panels. */
-    :root[data-view=situationroom][data-skin][data-skin-style=extreme]:not([data-skin-tone=light]) .skin-header-art{display:none}
-    :root[data-view=situationroom][data-skin][data-skin-style=extreme]:not([data-skin-tone=light]) .wall-header{
+    :root[data-view=situationroom][data-skin][data-skin-style=extreme] .skin-header-art{display:none}
+    :root[data-view=situationroom][data-skin][data-skin-style=extreme] .wall-header{
       background:linear-gradient(90deg,var(--skin-glass-a),var(--skin-glass-d) 50%,var(--skin-glass-a));
     }
-    :root[data-view=situationroom][data-skin][data-skin-style=extreme]:not([data-skin-tone=light]) footer{
+    :root[data-view=situationroom][data-skin][data-skin-style=extreme] footer{
       background:linear-gradient(90deg,var(--skin-glass-d),var(--skin-glass-d));
     }
 
     /* Rectangular panels use material, not stamped corner decoration. Dense
        readouts have a quieter tinted face; larger instruments reveal more art.
        Keep the map details popover, family edges and stale states untouched. */
-    :root[data-view=situationroom][data-skin]:is([data-skin-style=medium],[data-skin-style=extreme]):not([data-skin-tone=light],[data-feel=sentinel]) :is(.metric,.flow,.ocean):not(.map-panel *):not([hidden]){
+    :root[data-view=situationroom][data-skin]:is([data-skin-style=medium],[data-skin-style=extreme]):not([data-feel=sentinel]) :is(.metric,.flow,.ocean):not(.map-panel *):not([hidden]){
       background:var(--skin-panel-paint);
     }
-    :root[data-view=situationroom][data-skin]:is([data-skin-style=medium],[data-skin-style=extreme]):not([data-skin-tone=light],[data-feel=sentinel]) :is(.metric,.flow,.ops-feed,.ops-telemetry):not(.map-panel *):not([hidden]){
+    :root[data-view=situationroom][data-skin]:is([data-skin-style=medium],[data-skin-style=extreme]):not([data-feel=sentinel]) :is(.metric,.flow,.ops-feed,.ops-telemetry):not(.map-panel *):not([hidden]){
       background:var(--skin-data-paint);
     }
-    :root[data-view=situationroom][data-skin]:is([data-skin-style=medium],[data-skin-style=extreme]):not([data-skin-tone=light],[data-feel=sentinel],.snapshot-stale) :is(.metric,.flow,.ocean):not(.map-panel *):not([hidden]){
+    :root[data-view=situationroom][data-skin]:is([data-skin-style=medium],[data-skin-style=extreme]):not([data-feel=sentinel],.snapshot-stale) :is(.metric,.flow,.ocean):not(.map-panel *):not([hidden]){
       border-inline-color:var(--skin-frame);border-bottom-color:var(--skin-frame);
       box-shadow:inset 0 1px 0 #ffffff17,inset 0 -1px 0 var(--skin-frame);
     }
     /* Sentinel's existing HUD geometry and shared face slots. */
-    :root[data-view=situationroom][data-skin][data-feel=sentinel]:is([data-skin-style=medium],[data-skin-style=extreme]):not([data-skin-tone=light]) :is(.sentinel-column>.ocean,.activity-cards,.sentinel-bottom){
+    :root[data-view=situationroom][data-skin][data-feel=sentinel]:is([data-skin-style=medium],[data-skin-style=extreme]) :is(.sentinel-column>.ocean,.activity-cards,.sentinel-bottom){
       --hud-surface:var(--skin-panel-paint);
     }
-    :root[data-view=situationroom][data-skin][data-feel=sentinel]:is([data-skin-style=medium],[data-skin-style=extreme]):not([data-skin-tone=light]) :is(.activity-cards,.sentinel-bottom){
+    :root[data-view=situationroom][data-skin][data-feel=sentinel]:is([data-skin-style=medium],[data-skin-style=extreme]) :is(.activity-cards,.sentinel-bottom){
       --hud-surface:var(--skin-data-paint);
     }
-    :root[data-view=situationroom][data-skin][data-feel=sentinel]:is([data-skin-style=medium],[data-skin-style=extreme]):not([data-skin-tone=light],.snapshot-stale) :is(.sentinel-column>.ocean,.activity-cards,.sentinel-bottom){
-      --hud-light:linear-gradient(130deg,var(--skin-frame),color-mix(in srgb,var(--skin-frame) 60%,#173042) 48%,var(--skin-frame));
+    :root[data-view=situationroom][data-skin][data-feel=sentinel]:is([data-skin-style=medium],[data-skin-style=extreme]):not(.snapshot-stale) :is(.sentinel-column>.ocean,.activity-cards,.sentinel-bottom){
+      --hud-light:linear-gradient(130deg,var(--skin-frame),color-mix(in srgb,var(--skin-frame) 60%,var(--skin-hud-edge,#173042)) 48%,var(--skin-frame));
     }
     /* Medium's featured faces use semantic instrument roles rather than a
        position in a particular grid. A shared scene remains spatially aligned
        across them, with differently placed windows fading into solid material.
        Metrics, feeds, telemetry, charts and footer need no image window. */
-    :root[data-view=situationroom][data-skin][data-skin-style=medium]:not([data-skin-tone=light]) .ocean:is(.source-status,.ops-coverage,.countries,.ports,.activity-mix):not(.map-panel *):not([hidden]){
+    :root[data-view=situationroom][data-skin][data-skin-style=medium] .ocean:is(.source-status,.ops-coverage,.countries,.ports,.activity-mix):not(.map-panel *):not([hidden]){
       --skin-medium-feature-paint:radial-gradient(ellipse at var(--skin-feature-origin,0% 0%),var(--skin-medium-window),var(--skin-face-a) 68%,var(--skin-face-b));
     }
-    :root[data-view=situationroom][data-skin][data-skin-style=medium]:not([data-skin-tone=light]) :is(.countries,.ports,.activity-mix){
+    :root[data-view=situationroom][data-skin][data-skin-style=medium] :is(.countries,.ports,.activity-mix){
       --skin-feature-origin:100% 0%;
     }
-    :root[data-view=situationroom][data-skin][data-skin-style=medium]:not([data-skin-tone=light]) .ports{
+    :root[data-view=situationroom][data-skin][data-skin-style=medium] .ports{
       --skin-feature-origin:100% 100%;
     }
-    :root[data-view=situationroom][data-skin][data-skin-style=medium]:not([data-skin-tone=light]) .ops-coverage{
+    :root[data-view=situationroom][data-skin][data-skin-style=medium] .ops-coverage{
       --skin-feature-origin:0% 100%;
     }
-    :root[data-view=situationroom][data-skin][data-feel=sentinel][data-skin-style=medium]:not([data-skin-tone=light]) .sentinel-left>.countries{
+    :root[data-view=situationroom][data-skin][data-feel=sentinel][data-skin-style=medium] .sentinel-left>.countries{
       --skin-feature-origin:0% 0%;
     }
-    :root[data-view=situationroom][data-skin][data-skin-style=medium]:not([data-skin-tone=light],[data-feel=sentinel]) .ocean:is(.source-status,.ops-coverage,.countries,.ports,.activity-mix):not(.map-panel *):not([hidden]){
+    :root[data-view=situationroom][data-skin][data-skin-style=medium]:not([data-feel=sentinel]) .ocean:is(.source-status,.ops-coverage,.countries,.ports,.activity-mix):not(.map-panel *):not([hidden]){
       background:var(--skin-medium-feature-paint);
     }
-    :root[data-view=situationroom][data-skin][data-feel=sentinel][data-skin-style=medium]:not([data-skin-tone=light]) .sentinel-column:not(.sentinel-bottom)>.ocean:is(.source-status,.ops-coverage,.countries,.ports,.activity-mix):not([hidden]){
+    :root[data-view=situationroom][data-skin][data-feel=sentinel][data-skin-style=medium] .sentinel-column:not(.sentinel-bottom)>.ocean:is(.source-status,.ops-coverage,.countries,.ports,.activity-mix):not([hidden]){
       --hud-surface:var(--skin-medium-feature-paint);
+    }
+    /* Light Nexus reveals the same scene behind the orbit without tinting
+       flags, individual bubble faces or the standalone fullscreen view. */
+    :root[data-view=situationroom][data-skin][data-skin-tone=light][data-skin-style=extreme] .nexus-stage:not(:fullscreen){
+      background:var(--skin-panel-paint);
     }
     /* Only the map shell reveals the same scene. Geographic pixels, curves,
        controls, legend and the standalone fullscreen map remain untouched. */
-    :root[data-view=situationroom][data-skin][data-skin-style=extreme]:not([data-skin-tone=light]) .map-panel:not(:fullscreen){
+    :root[data-view=situationroom][data-skin][data-skin-style=extreme] .map-panel:not(:fullscreen){
       background:radial-gradient(ellipse at 0% 10%,var(--skin-haze),transparent 42%),linear-gradient(145deg,var(--skin-glass-d),var(--skin-glass-a));
       box-shadow:inset 0 0 0 1px var(--skin-frame),inset 0 0 1.3rem var(--skin-haze);
     }
-    :root[data-view=situationroom][data-skin][data-feel=sentinel][data-skin-style=extreme]:not([data-skin-tone=light]) .map-panel:not(:fullscreen){
+    :root[data-view=situationroom][data-skin][data-feel=sentinel][data-skin-style=extreme] .map-panel:not(:fullscreen){
       background:radial-gradient(ellipse at 0% 20%,var(--skin-haze),transparent 43%),radial-gradient(ellipse at 100% 85%,var(--skin-haze-alt),transparent 47%);
     }
   }
@@ -263,7 +284,3 @@
 }
 [data-skin-motion=slow] .skin-atmosphere canvas{animation-play-state:running!important}
 @media print{.skin-atmosphere{display:none!important}}
-
-/* A system theme change may leave an already allocated extreme atmosphere.
-   Keep the light palette readable while leaving its saved style intact. */
-:root[data-skin-tone=light] .skin-atmosphere{display:none}

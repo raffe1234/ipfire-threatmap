@@ -149,19 +149,21 @@ test('Enhanced CSS shares panel paint, respects Sentinel shape and stale states,
  const css=fs.readFileSync('web/skins.css','utf8');
  assert.match(css,/--skin-face-weight:78%/);assert.match(css,/--skin-face-weight:100%/);
  assert.match(css,/--skin-panel-paint:radial-gradient/);assert.match(css,/--skin-data-paint:radial-gradient/);assert.doesNotMatch(css,/skin-panel-ornament|skin-extreme-ornament|repeating-conic-gradient/);assert.match(css,/--hud-surface:var\(--skin-panel-paint\)/);
- assert.match(css,/:not\(\[data-skin-tone=light\],\.snapshot-stale\).*--hud-light/s);
+ assert.match(css,/:not\(\.snapshot-stale\).*--hud-light/s);
  assert.match(css,/\.map-panel:not\(:fullscreen\)/);assert.doesNotMatch(css,/\.map-panel:fullscreen\s*\{/);
  assert.match(css,/:not\(\.map-panel \*\)/);assert.match(css,/border-inline-color:var\(--skin-frame\)/);assert.doesNotMatch(css,/border-top-color:/);
  assert.match(css,/\[data-skin-style=extreme\] \.skin-atmosphere\{display:block\}/);assert.match(css,/\[data-skin-atmosphere=aurora\] canvas/);assert.match(css,/\[data-skin-atmosphere=snow\] canvas/);
  assert.match(css,/@media print\{\.skin-atmosphere\{display:none!important\}\}/);
 });
 
-test('Extreme scene replaces hidden header work; unsupported or light Feels retain original art',()=>{
+test('Extreme scene works in both tones; unsupported clients retain original art',()=>{
  for(const selected of ['aurora','winter','christmas']){
   const immersive=fixture({selected,style:'extreme'});immersive.start();
   assert.equal(immersive.header.children[0].children.length,0);
   assert.equal(immersive.body.children.length,1);
-  for(const opts of [{colorMix:false},{tone:'light'}]){
+  const light=fixture({selected,style:'extreme',tone:'light'});light.start();
+  assert.equal(light.header.children[0].children.length,0);assert.equal(light.body.children.length,1);
+  for(const opts of [{colorMix:false},{colorMix:false,tone:'light'}]){
    const fallback=fixture({selected,style:'extreme',...opts});fallback.start();
    assert.equal(fallback.header.children[0].children.length,2);
    assert.equal(fallback.body.children.length,0);
@@ -173,11 +175,11 @@ test('Original scene is one local untiled viewport background, with no asset URL
  const urls=[...css.matchAll(/url\("([^"]+)"\)/g)].map(m=>m[1]).sort();
  assert.deepEqual(urls,['/assets/skin-art/aurora.webp','/assets/skin-art/christmas.webp','/assets/skin-art/winter.webp']);
  assert.equal((css.match(/var\(--skin-scene\)/g)||[]).length,2);
- assert.match(css,/\[data-skin-style=extreme\]:not\(\[data-skin-tone=light\]\) body::before\{\s*background:linear-gradient\(#0004,#0004\),var\(--skin-scene\) center\/cover no-repeat/);
+ assert.match(css,/\[data-skin-style=extreme\] body::before\{\s*background:linear-gradient\(var\(--skin-scene-veil,#0004\),var\(--skin-scene-veil,#0004\)\),var\(--skin-scene\) center\/cover no-repeat/);
  assert.match(css,/--skin-glass-top:calc\(100% - var\(--skin-intensity,\.6\) \* 28%\)/);
  assert.match(css,/--skin-glass-bottom:calc\(100% - var\(--skin-intensity,\.6\) \* 34%\)/);
  assert.match(css,/--skin-glass-dense:calc\(100% - var\(--skin-intensity,\.6\) \* 18%\)/);
- assert.match(css,/\[data-skin-style=extreme\]:not\(\[data-skin-tone=light\]\) \.skin-header-art\{display:none\}/);
+ assert.match(css,/\[data-skin-style=extreme\] \.skin-header-art\{display:none\}/);
  assert.doesNotMatch(css,/background-attachment:fixed|backdrop-filter:|animation:[^;{}\n]*scene/);
 });
 
@@ -187,7 +189,7 @@ test('Medium scene stays peripheral and only selected instrument faces reveal ar
  const sceneRules=[...css.matchAll(/([^{}]+)\{([^{}]*var\(--skin-scene\)[^{}]*)\}/g)];
  assert.equal(sceneRules.length,2);
  const medium=sceneRules.find(m=>m[1].includes('[data-skin-style=medium]'));
- assert.ok(medium);assert.match(medium[1],/\[data-view=situationroom\].*\[data-skin-tone=light\].*body::before/s);
+ assert.ok(medium);assert.match(medium[1],/\[data-view=situationroom\].*\[data-skin-style=medium\].*body::before/s);
  assert.match(medium[2],/radial-gradient\(ellipse at 50% 48%,var\(--bg\) 25%/);
  assert.match(medium[2],/var\(--skin-scene\) center\/cover no-repeat/);
  assert.match(medium[2],/opacity:calc\(var\(--skin-intensity,\.6\) \* \.85\)/);
@@ -204,7 +206,7 @@ test('Medium scene stays peripheral and only selected instrument faces reveal ar
  const paintDefinition=css.match(/([^{}]+)\{([^{}]*--skin-medium-feature-paint:[^{}]*)\}/);
  assert.match(paintDefinition[1],/\.ocean:is/);assert.match(paintDefinition[2],/var\(--skin-feature-origin,0% 0%\)/);
  assert.match(css,/--skin-medium-window:color-mix\(in srgb,var\(--skin-face-a\) calc\(100% - var\(--skin-intensity,\.6\) \* 40%\),transparent\)/);
- assert.match(css,/\[data-skin-style=medium\]:not\(\[data-skin-tone=light\]\) footer\{\s*background:var\(--skin-face-b\)/);
+ assert.match(css,/\[data-skin-style=medium\] footer\{\s*background:var\(--skin-face-b\)/);
  // Only Extreme changes the map shell. Medium does not allocate new canvases.
  assert.doesNotMatch(css,/[^{}]*\[data-skin-style=medium\][^{}]*\.map-panel:not\(:fullscreen\)[^{}]*\{/);
  for(const selected of ['aurora','winter','christmas'])for(const opts of [{},{colorMix:false},{tone:'light'},{reduced:true},{forced:true}]){
@@ -213,7 +215,7 @@ test('Medium scene stays peripheral and only selected instrument faces reveal ar
 });
 
 test('all Skin styles, sources and Feels keep their chosen appearance under both system accessibility flags',()=>{
- for(const source of ['live','demo'])for(const feel of ['command-center','security-operations','sentinel','tactical'])
+ for(const source of ['live','demo'])for(const feel of ['command-center','security-operations','sentinel','tactical','threat-wall','nexus'])
  for(const selected of ['aurora','winter','christmas'])for(const style of ['subtle','medium','extreme']){
   for(const [motion,snow,expected] of [['slow','true','slow'],['still','true','still'],[null,'true','still'],['slow','false',selected==='aurora'?'slow':'still']]){
    const f=fixture({source,feel,selected,style,motion,snow,reduced:true,forced:true});f.start();
@@ -226,4 +228,20 @@ test('all Skin styles, sources and Feels keep their chosen appearance under both
    assert.equal(f.root.dataset.skinStyle,style);assert.equal(f.root.dataset.skinMotion,expected);
   }
  }
+});
+
+
+test('Light skins use shared scene, glass and atmosphere with their own pale material tokens',()=>{
+ const css=fs.readFileSync('web/skins.css','utf8');
+ for(const name of ['aurora','winter','christmas']){
+  assert.match(css,new RegExp('\\[data-skin='+name+'\\]\\[data-skin-tone=light\\]\\{--skin-face-top:#[a-f0-9]{6};--skin-face-bottom:#[a-f0-9]{6}'));
+  for(const style of ['subtle','medium','extreme']){
+   const f=fixture({selected:name,style,tone:'light'});f.start();
+   assert.equal(f.root.dataset.skinStyle,style);assert.equal(f.body.children.length,style==='extreme'?1:0);
+  }
+ }
+ assert.match(css,/--skin-feel-panel:var\(--room-light-panel\)/);
+ assert.match(css,/--skin-scene-veil:#ffffff70/);
+ assert.doesNotMatch(css,/:not\(\[data-skin-tone=light\]/);
+ assert.doesNotMatch(css,/\[data-skin-tone=light\] .*skin-atmosphere\{display:none/);
 });

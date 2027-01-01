@@ -284,8 +284,8 @@ six Feels, Light adapts surfaces and semantic event colors to a lighter
 background, and Follow System follows the OS. Reload separately opened
 views after saving the preference; a running Follow System view reacts to
 OS changes. Native country flags and the deliberate black rotation curtain
-are not inverted. Light uses the existing light-safe skin treatment rather
-than dark immersive surfaces. Saved display profiles retain their theme.
+are not inverted. Light uses coordinated pale skin materials and a light scene veil for
+Medium and Extreme, with denser backing behind small data text. Saved display profiles retain their theme.
 
 **Feels**
 

@@ -170,8 +170,8 @@
     root.style.setProperty('--skin-intensity',String(intensity/100));
     root.dataset.skin=skin;
     // The immersive scene replaces the header illustration. Keep the
-    // old bounded header painter as a fallback for older or light Feels.
-    const immersive=style==='extreme'&&root.dataset.skinTone!=='light'&&
+    // old bounded header painter as a fallback for older clients.
+    const immersive=style==='extreme'&&
       win.CSS?.supports?.('color','color-mix(in srgb,black,white)')===true;
     const slot=doc.createElement('div');
     slot.className='skin-header-art';slot.setAttribute('aria-hidden','true');

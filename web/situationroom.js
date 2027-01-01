@@ -424,7 +424,12 @@
     // The outer orbit handles the first sixteen countries. Further countries
     // prefer the gaps of an inner orbit. Both may use the whole annular area.
     const outer=Math.min(n,16),inner=n-outer;
-    for(const [i,g] of items.entries()){
+    // Place established country anchors before newcomers. A rank change or
+    // new record should not evict an otherwise clear existing cluster.
+    const order=items.map((g,i)=>({g,i}));
+    const priorOrder=new Map(previous.map((p,i)=>[p.code,i]));
+    if(rotating)order.sort((a,b)=>(priorOrder.get(a.g.code)??nexusLimit)-(priorOrder.get(b.g.code)??nexusLimit));
+    for(const {g,i} of order){
       const {r}=g;
       const prior=old.get(g.code);
       const want=i<outer?-Math.PI/2+i*2*Math.PI/outer:-Math.PI/2+(i-outer+.5)*2*Math.PI/inner;
@@ -467,11 +472,32 @@
     if(rotating&&placed.length<n&&scale>.72)return nexusLayout(groups,previous,true,Math.max(.72,Math.round((scale-.09)*100)/100),phase,geometry);
     const portSpace=rotating?nexusWindowSpace(phase,geometry):null;
     if(portSpace)for(const p of placed)for(const b of nexusBoxes(p))portSpace.add(b,p);
+    const placedPorts=new Map(placed.map(p=>[p.code,new Set()]));
+    const portFits=(p,s)=>{
+      const distance=Math.hypot(s.x,s.y);
+      return distance>=p.r+s.r+7&&s.y/distance<=.48&&(portSpace?portSpace.fits(nexusPortBox(p,s),p):fits(nexusPortBox(p,s),p)&&space.clearSpoke(p,s));
+    };
+    function addPort(p,entry,s){
+      p.ports.push(entry);p.satellites.push(s);placedPorts.get(p.code).add(entry[0]);
+      if(portSpace)portSpace.add(nexusPortBox(p,s),p);else add(nexusPortBox(p,s),p,p.code);
+    }
+    // Reserve all still-clear existing satellites before allocating any new
+    // ones. Otherwise a single moved port can displace an entire chain of
+    // already visible neighbors every rolling window.
+    if(rotating)for(const p of placed){
+      const g=byCode.get(p.code),prior=old.get(p.code);if(!prior)continue;
+      const current=new Map(g.ports);
+      for(const [j,[port]] of prior.ports.entries()){
+        const count=current.get(port);if(count===undefined||!prior.satellites[j])continue;
+        const s={...prior.satellites[j],r:Math.round(nexusPortRadius(count,g.portMax)*scale)};
+        if(portFits(p,s))addPort(p,[port,count],s);
+      }
+    }
     // Round-robin allocation gives each country a chance at its highest-ranked
     // observed port before spending space on another country's lower ranks.
     for(let i=0;i<nexusPortLimit;i++){
       for(const p of placed){
-        const g=byCode.get(p.code),entry=g.ports[i];if(!entry)continue;
+        const g=byCode.get(p.code),entry=g.ports[i];if(!entry||placedPorts.get(p.code).has(entry[0]))continue;
         const radius=Math.round(nexusPortRadius(entry[1],g.portMax)*scale),prior=old.get(p.code);
         const candidates=[];
         const same=prior?.ports.findIndex(([port])=>port===entry[0]);
@@ -487,8 +513,8 @@
             candidates.push({x:Math.cos(angle)*distance,y:Math.sin(angle)*distance,r:radius});
           }
         }
-        const s=candidates.find(s=>{const distance=Math.hypot(s.x,s.y);return distance>=p.r+s.r+7&&s.y/distance<=.48&&(portSpace?portSpace.fits(nexusPortBox(p,s),p):fits(nexusPortBox(p,s),p)&&space.clearSpoke(p,s));});
-        if(s){p.ports.push(entry);p.satellites.push(s);if(portSpace)portSpace.add(nexusPortBox(p,s),p);else add(nexusPortBox(p,s),p,p.code);}
+        const s=candidates.find(s=>portFits(p,s));
+        if(s)addPort(p,entry,s);
       }
     }
     return packed(placed);
@@ -1248,8 +1274,8 @@
     for(const d of nexusDrawables){setAttr(d.idle,'visibility','hidden');setAttr(d.trail,'visibility','hidden');}
     if(nexusDNS)setAttr(nexusDNS,'visibility','hidden');
   }
-  function paintNexus(now,motion){
-    if(motion){
+  function paintNexus(now,motion,advance=true){
+    if(motion&&advance){
       if(nexusLastTick!==null)nexusElapsed+=Math.min(120,Math.max(0,now-nexusLastTick));
       nexusLastTick=now;nexusPhase=(nexusElapsed%nexusTurnMs)/nexusTurnMs*2*Math.PI;
     }
@@ -1283,8 +1309,9 @@
   }
   function nexusTick(now){
     if(!nexusMotionAllowed()){stopNexusMotion();return;}
-    // Slow orbit needs no full-rate redraw. Bound DOM work to 25 fps.
-    if(now-nexusPainted>=40){
+    // Move on the display refresh cadence (at most about 60 fps), not the
+    // uneven 25 fps cadence. Expensive packing still uses the rolling window.
+    if(now-nexusPainted>=15){
       nexusPainted=now;paintNexus(now,true);
       if(latest&&Math.floor(nexusElapsed/nexusPortWindowMs)!==nexusBucket){
         renderNexus(latest,{fresh:[],freshIPS:[],freshBlocklists:[]},false);
@@ -1306,8 +1333,13 @@
     }
     nexusBucket=rotating?Math.floor(nexusElapsed/nexusPortWindowMs):0;
     const phase=(nexusBucket*nexusPortWindowMs%nexusTurnMs)/nexusTurnMs*2*Math.PI,key=JSON.stringify([data,rotating,nexusBucket,geometry.width]);
-    const changed=reset||rendered.get('nexus-groups')!==key;
-    if(changed){nexusPositions=nexusLayout(data.nodes,nexusPositions,rotating,undefined,phase,geometry);rendered.set('nexus-groups',key);}
+    const needsPacking=reset||rendered.get('nexus-groups')!==key;
+    if(needsPacking){nexusPositions=nexusLayout(data.nodes,nexusPositions,rotating,undefined,phase,geometry);rendered.set('nexus-groups',key);}
+    // A window advance is not a visual change if all placements still fit.
+    // Keep the existing SVG nodes, transforms and active light paths intact.
+    const paintKey=needsPacking?JSON.stringify([data.countries,data.omitted,data.nodes.map(p=>[p.code,p.count]),nexusPositions,geometry.width]):null;
+    const changed=reset||(needsPacking&&rendered.get('nexus-paint')!==paintKey);
+    if(changed)rendered.set('nexus-paint',paintKey);
     const now=performance.now();
     nexusSignals=nexusSignals.filter(s=>now-s.time<nexusSignalMs);
     if(!reset&&nexusMotionAllowed()){
@@ -1334,7 +1366,8 @@
     }
     const dns=node('circle',{cx:500,cy:350,r:71,class:'nexus-dns-pulse',visibility:'hidden'});dns.key='dns';children.push(dns,core);
     for(const p of nexusPositions){
-      const g=node('g',{class:'nexus-contact','data-nexus-contact':p.code,transform:`translate(${p.x} ${p.y})`});g.key=p.code;
+      const position=nexusOrbitPoint(p,nexusPhase,nexusGeometryState);
+      const g=node('g',{class:'nexus-contact','data-nexus-contact':p.code,transform:`translate(${Math.round(position.x*10)/10} ${Math.round(position.y*10)/10})`});g.key=p.code;
       const clip=node('clipPath',{id:'nexus-flag-'+p.code});clip.key=p.code;clip.append(node('circle',{cx:0,cy:0,r:p.r-3}));defs.append(clip);
       g.append(node('circle',{r:p.r,class:'nexus-country-face'}));
       const flag=node('g',{'clip-path':`url(#nexus-flag-${p.code})`});flag.append(node('use',{href:countryFlag(p.code),x:-p.r*1.6,y:-p.r*1.6,width:p.r*3.2,height:p.r*3.2}));g.append(flag);
@@ -1357,7 +1390,7 @@
     const contacts=new Map([...svg.querySelectorAll('[data-nexus-contact]')].map(e=>[e.dataset.nexusContact,e]));
     nexusDrawables=nexusPositions.map(p=>{const [link,idle,trail]=links.get(p.code).children;return {p,link,idle,trail,contact:contacts.get(p.code)};});
     nexusDNS=svg.querySelector('.nexus-dns-pulse');
-    paintNexus(now,nexusMotionAllowed());startNexusMotion();
+    paintNexus(now,nexusMotionAllowed(),false);startNexusMotion();
   }
   function renderMinimalActivity(d){
     const coverage=el('minimal-coverage'),svg=el('ops-trend-chart');
