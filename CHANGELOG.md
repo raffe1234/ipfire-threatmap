@@ -1,5 +1,10 @@
 # Changelog
 
+## Patch 019d-fix3 — Refine Nexus links and orbit cadence (1.21.3)
+
+- Restore fine structural links and port outlines while retaining the contrast-aware Light/Dark ink over Skin scenery. Keep event trails and heartbeat colors unchanged.
+- Use a refresh-aligned, bounded paint deadline for Nexus and unquantized country transforms, with finer curve path coordinates. Keep the six-minute orbit, existing collision-aware packing and motion controls.
+
 ## Patch 019d-fix2 — Nexus link contrast (1.21.2)
 
 - Separate Nexus structural link and satellite border ink from faint panel borders. Use contrast-aware neutral strokes in Light and Dark, including over Skin artwork, while keeping the event signal colors, orbit motion and decorative scene intact.

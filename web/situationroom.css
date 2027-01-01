@@ -1258,9 +1258,9 @@
 [data-feel=nexus] .nexus-country-face{fill:var(--panel);stroke:var(--accent);stroke-width:3}
 [data-feel=nexus] .nexus-country-label{font-size:14px}
 [data-feel=nexus] .nexus-country-count{font-size:13px;fill:var(--muted)!important}
-[data-feel=nexus] :is(.nexus-port-link,.nexus-link){fill:none;stroke:var(--nexus-link-ink);stroke-width:1.6;stroke-linecap:round}
-[data-feel=nexus] .nexus-link{stroke-width:2}
-[data-feel=nexus] .nexus-port-face{fill:var(--panel);stroke:var(--nexus-link-ink);stroke-width:1.6}
+[data-feel=nexus] :is(.nexus-port-link,.nexus-link){fill:none;stroke:var(--nexus-link-ink);stroke-width:1;stroke-linecap:round}
+[data-feel=nexus] .nexus-link{stroke-width:1.15}
+[data-feel=nexus] .nexus-port-face{fill:var(--panel);stroke:var(--nexus-link-ink);stroke-width:1.2}
 [data-feel=nexus] .nexus-port-label{font-size:9px}
 [data-feel=nexus] :is(.nexus-heartbeat,.nexus-event-light){fill:none;stroke-linecap:round;pointer-events:none}
 [data-feel=nexus] .nexus-heartbeat{stroke:var(--accent)}

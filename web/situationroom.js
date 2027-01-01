@@ -341,6 +341,16 @@
     const c=Math.cos(phase),s=Math.sin(phase),x=(p.x-500)/geometry.rx,y=(p.y-350)/geometry.ry;
     return {x:500+geometry.rx*(x*c-y*s),y:350+geometry.ry*(x*s+y*c)};
   }
+  // Keep the cadence anchored to the refresh timeline rather than the last
+  // paint: small rAF timing variations must not skip a whole 60 Hz frame.
+  // Limit higher-refresh displays to about 60 paints per second.
+  const nexusPaintInterval=1000/60;
+  function nexusPaintDeadline(now,next){
+    if(next===null)return now+nexusPaintInterval;
+    if(now<next-2)return null;
+    return next+nexusPaintInterval*Math.max(1,Math.floor((now-next)/nexusPaintInterval)+1);
+  }
+  const nexusTransform=({x,y})=>`translate(${x} ${y})`;
   function nexusSweepBox(b,p){
     return {p,left:b.left-p.x,right:b.right-p.x,top:b.top-p.y,bottom:b.bottom-p.y};
   }
@@ -528,13 +538,13 @@
     const a=[p.x+ux*(p.r+2),p.y+uy*(p.r+2)],b=[500-ux*67,350-uy*67];
     return {a,b,mid:[(a[0]+b[0])/2-uy*20,(a[1]+b[1])/2+ux*20]};
   }
-  const nexusPath=({a,b,mid})=>{const pair=v=>v.map(x=>Math.round(x*10)/10).join(' ');return `M${pair(a)} Q${pair(mid)} ${pair(b)}`;};
+  const nexusPath=({a,b,mid})=>{const pair=v=>v.map(x=>x.toFixed(3)).join(' ');return `M${pair(a)} Q${pair(mid)} ${pair(b)}`;};
   function nexusSegment({a,b,mid},start,end){
     const t=Math.max(0,start),u=Math.min(1,end);
     if(u-t<.000001)return '';
     const at=v=>a.map((x,i)=>(1-v)**2*x+2*v*(1-v)*mid[i]+v*v*b[i]);
     const p=at(t),q=at(u),m=p.map((x,i)=>x+(u-t)*((1-t)*(mid[i]-a[i])+t*(b[i]-mid[i])));
-    const pair=v=>v.map(x=>Math.round(x*10)/10).join(' ');
+    const pair=v=>v.map(x=>x.toFixed(3)).join(' ');
     return `M${pair(p)} Q${pair(m)} ${pair(q)}`;
   }
   function nexusLightSegments(curve,progress,profile,length){
@@ -749,7 +759,7 @@
     function stop(){if(active){active=false;observer.disconnect();boxes.clear();}}
     observer.observe(popup);observer.observe(target);return stop;
   }
-  if(typeof module!=='undefined'&&module.exports){module.exports={nexusViewWidth,nexusGeometry,nexusGroups,nexusLayout,nexusPeers,nexusBoxes,nexusOverlap,nexusTrailProfile,nexusOrbitPoint,nexusTurnMs,nexusClearance,nexusPortWindowMs,nexusPortHorizon,nexusCurve,nexusSegment,nexusLightSegments,nexusHeartbeat,nexusSignalMs,useMinimalSessionCounter,minimalActivityPaths,densityTracker,recentRows,totals,protectionMix,newProtectionRecord,observationClock,observationAge,portNodes,countryNodes,briefingFacts,briefingRotation,destinationClock,countryFlag,activitySeries,receiverCoverage,watchRing,watchOpacity,gaugeBand,tacticalStatusLights,watchCountdown,watchSector,mergedRows,metricTrend,displayMetricTrend,restartPulse,clearPulse,observeBriefingFlight,briefingFlightGeometry,reconcileChildren,setText,setAttr,setCountryLabel,svgSpec,syncSvg};return;}
+  if(typeof module!=='undefined'&&module.exports){module.exports={nexusViewWidth,nexusGeometry,nexusGroups,nexusLayout,nexusPeers,nexusBoxes,nexusOverlap,nexusTrailProfile,nexusOrbitPoint,nexusPaintDeadline,nexusTransform,nexusTurnMs,nexusClearance,nexusPortWindowMs,nexusPortHorizon,nexusCurve,nexusSegment,nexusLightSegments,nexusHeartbeat,nexusSignalMs,useMinimalSessionCounter,minimalActivityPaths,densityTracker,recentRows,totals,protectionMix,newProtectionRecord,observationClock,observationAge,portNodes,countryNodes,briefingFacts,briefingRotation,destinationClock,countryFlag,activitySeries,receiverCoverage,watchRing,watchOpacity,gaugeBand,tacticalStatusLights,watchCountdown,watchSector,mergedRows,metricTrend,displayMetricTrend,restartPulse,clearPulse,observeBriefingFlight,briefingFlightGeometry,reconcileChildren,setText,setAttr,setCountryLabel,svgSpec,syncSvg};return;}
   const el=id=>document.getElementById(id),source=document.documentElement.dataset.source;
   const observation=observationClock(),rotation=briefingRotation();let lastBriefing=-Infinity,headsupTimer=null,stopHeadsupFlight=null;
   const tracker=densityTracker();
@@ -1264,13 +1274,13 @@
         if((sentinel||tactical)&&(i===1||i===2||i===3))td.setAttribute('aria-label',value);
         tr.append(td);});return tr;},()=>{});
   }
-  let nexusPositions=[],nexusSignals=[],nexusDrawables=[],nexusFrame=0,nexusPhase=0,nexusElapsed=0,nexusLastTick=null,nexusPainted=0,nexusDNS=null,nexusBucket=-1,nexusRotationMode=null,nexusGeometryState=nexusDefaultGeometry;
+  let nexusPositions=[],nexusSignals=[],nexusDrawables=[],nexusFrame=0,nexusPhase=0,nexusElapsed=0,nexusLastTick=null,nexusNextPaint=null,nexusDNS=null,nexusBucket=-1,nexusRotationMode=null,nexusGeometryState=nexusDefaultGeometry;
   const heartbeatProfile=[[.10,1.3],[.30,2.1],[.10,1.3]];
   const nexusColors={matched:'var(--security-firewall)',blocklists:'var(--security-blocklists)',ips:'var(--security-ips)',dns:'var(--security-dns)'};
   function nexusMotionAllowed(){return canPulse()&&!document.documentElement.classList.contains('snapshot-stale')&&!(source==='demo'&&latest?.demo?.paused);}
   function stopNexusMotion(){
     if(nexusFrame)cancelAnimationFrame(nexusFrame);
-    nexusFrame=0;nexusLastTick=null;nexusSignals=[];
+    nexusFrame=0;nexusLastTick=null;nexusNextPaint=null;nexusSignals=[];
     for(const d of nexusDrawables){setAttr(d.idle,'visibility','hidden');setAttr(d.trail,'visibility','hidden');}
     if(nexusDNS)setAttr(nexusDNS,'visibility','hidden');
   }
@@ -1283,8 +1293,7 @@
     const active=new Map(nexusSignals.filter(s=>s.code).map(s=>[s.code,s]));
     for(const d of nexusDrawables){
       const p={...d.p,...nexusOrbitPoint(d.p,nexusPhase,nexusGeometryState)},curve=nexusCurve(p);
-      const round=x=>Math.round(x*10)/10;
-      setAttr(d.contact,'transform',`translate(${round(p.x)} ${round(p.y)})`);
+      setAttr(d.contact,'transform',nexusTransform(p));
       setAttr(d.link,'d',nexusPath(curve));
       const signal=motion?active.get(p.code):null;
       setAttr(d.idle,'visibility',motion&&!signal?'visible':'hidden');
@@ -1309,19 +1318,18 @@
   }
   function nexusTick(now){
     if(!nexusMotionAllowed()){stopNexusMotion();return;}
-    // Move on the display refresh cadence (at most about 60 fps), not the
-    // uneven 25 fps cadence. Expensive packing still uses the rolling window.
-    if(now-nexusPainted>=15){
-      nexusPainted=now;paintNexus(now,true);
+    const next=nexusPaintDeadline(now,nexusNextPaint);
+    if(next!==null){
+      nexusNextPaint=next;paintNexus(now,true);
       if(latest&&Math.floor(nexusElapsed/nexusPortWindowMs)!==nexusBucket){
         renderNexus(latest,{fresh:[],freshIPS:[],freshBlocklists:[]},false);
       }
     }
-    if(nexusDrawables.length||nexusSignals.length)nexusFrame=requestAnimationFrame(nexusTick);else{nexusFrame=0;nexusLastTick=null;}
+    if(nexusDrawables.length||nexusSignals.length)nexusFrame=requestAnimationFrame(nexusTick);else{nexusFrame=0;nexusLastTick=null;nexusNextPaint=null;}
   }
   function startNexusMotion(){
     if(!nexusMotionAllowed()||nexusFrame||(!nexusDrawables.length&&!nexusSignals.length))return;
-    nexusLastTick=null;nexusFrame=requestAnimationFrame(nexusTick);
+    nexusLastTick=null;nexusNextPaint=null;nexusFrame=requestAnimationFrame(nexusTick);
   }
   function renderNexus(d,delta,reset){
     const svg=el('nexus-orbit'),data=nexusGroups(d),rotating=el('map-animate').checked;
@@ -1367,7 +1375,7 @@
     const dns=node('circle',{cx:500,cy:350,r:71,class:'nexus-dns-pulse',visibility:'hidden'});dns.key='dns';children.push(dns,core);
     for(const p of nexusPositions){
       const position=nexusOrbitPoint(p,nexusPhase,nexusGeometryState);
-      const g=node('g',{class:'nexus-contact','data-nexus-contact':p.code,transform:`translate(${Math.round(position.x*10)/10} ${Math.round(position.y*10)/10})`});g.key=p.code;
+      const g=node('g',{class:'nexus-contact','data-nexus-contact':p.code,transform:nexusTransform(position)});g.key=p.code;
       const clip=node('clipPath',{id:'nexus-flag-'+p.code});clip.key=p.code;clip.append(node('circle',{cx:0,cy:0,r:p.r-3}));defs.append(clip);
       g.append(node('circle',{r:p.r,class:'nexus-country-face'}));
       const flag=node('g',{'clip-path':`url(#nexus-flag-${p.code})`});flag.append(node('use',{href:countryFlag(p.code),x:-p.r*1.6,y:-p.r*1.6,width:p.r*3.2,height:p.r*3.2}));g.append(flag);

@@ -594,7 +594,9 @@ test('Nexus keeps stable anchors through rank changes and reuses the visible SVG
  assert.deepEqual(b.map(p=>[p.code,p.x,p.y]),a.map(p=>[p.code,p.x,p.y]));
  for(const p of b){const q=a.find(p0=>p0.code===p.code);assert.deepEqual(p.satellites,q.satellites);}
  const js=require('node:fs').readFileSync(require('node:path').join(__dirname,'../web/situationroom.js'),'utf8');
- assert.match(js,/if\(now-nexusPainted>=15\)/);
+ assert.match(js,/const next=nexusPaintDeadline\(now,nexusNextPaint\)/);
+ assert.match(js,/setAttr\(d.contact,'transform',nexusTransform\(p\)\)/);
+ assert.match(js,/transform:nexusTransform\(position\)/);
  assert.match(js,/needsPacking&&rendered.get\('nexus-paint'\)!==paintKey/);
  assert.match(js,/paintNexus\(now,nexusMotionAllowed\(\),false\)/);
  assert.match(js,/const position=nexusOrbitPoint\(p,nexusPhase,nexusGeometryState\)/);
@@ -610,8 +612,40 @@ test('Nexus country and port links remain distinct over light skin artwork and d
  // Include representative pale and muted midtone scenery as well as solid backgrounds.
  for(const bg of ['#f4f7fa','#ffffff','#b8c5c6','#a8b6bc'])assert.ok(contrast(light,bg)>=3,`Light link on ${bg}`);
  for(const bg of ['#09111b','#111e2a','#1c3023'])assert.ok(contrast(dark,bg)>=3,`Dark link on ${bg}`);
- assert.match(css,/\.nexus-port-link,\.nexus-link\)\{fill:none;stroke:var\(--nexus-link-ink\);stroke-width:1\.6/);
- assert.match(css,/\.nexus-link\{stroke-width:2\}/);
+ assert.match(css,/\.nexus-port-link,\.nexus-link\)\{fill:none;stroke:var\(--nexus-link-ink\);stroke-width:1;/);
+ assert.match(css,/\.nexus-link\{stroke-width:1\.15\}/);
  assert.match(css,/\.nexus-port-face\{fill:var\(--panel\);stroke:var\(--nexus-link-ink\)/);
  assert.match(css,/\.nexus-heartbeat\{stroke:var\(--accent\)\}/);
+});
+
+
+test('Nexus refresh cadence tolerates 60 Hz jitter and bounds faster displays without catch-up paints',()=>{
+ const {nexusPaintDeadline,nexusTransform,nexusOrbitPoint,nexusTurnMs}=require('../web/situationroom.js');
+ const jitter=[0,.8,-.4,.4,-1.2,.2,0];
+ function simulate(hz,seconds=10){
+  let next=null,painted=0,lastPaint=-1,maxGap=0;
+  for(let i=0;i<hz*seconds;i++){
+   const now=i*1000/hz+jitter[i%jitter.length];
+   const deadline=nexusPaintDeadline(now,next);
+   if(deadline===null)continue;
+   if(lastPaint>=0)maxGap=Math.max(maxGap,now-lastPaint);
+   next=deadline;lastPaint=now;painted++;
+  }
+  return {painted,maxGap};
+ }
+ assert.equal(simulate(60).painted,600);
+ assert.ok(simulate(60).maxGap<20);
+ assert.equal(simulate(30).painted,300);
+ for(const hz of [90,120,144]){
+  const {painted,maxGap}=simulate(hz);
+  assert.ok(painted>=598&&painted<=601,`${hz} Hz: ${painted}`);
+  assert.ok(maxGap<35);
+ }
+ const first=nexusPaintDeadline(0,null);
+ assert.equal(nexusPaintDeadline(5,first),null);
+ assert.ok(nexusPaintDeadline(1000,first)>999);
+ // No position quantization: initial rendering and animation share a transform.
+ const p=nexusOrbitPoint({x:810,y:350},1/nexusTurnMs*2*Math.PI);
+ assert.equal(nexusTransform(p),`translate(${p.x} ${p.y})`);
+ assert.notEqual(nexusTransform(p),nexusTransform({x:810,y:350}));
 });
