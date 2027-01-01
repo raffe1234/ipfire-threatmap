@@ -1,5 +1,11 @@
 # Changelog
 
+## Patch 019e — Realistic Demo Traffic (1.22.0)
+
+- Shuffle synthetic country leaders per session with a bounded heavy-head, recurring-middle and long-tail distribution. Give each country a recurring high destination port alongside common TCP/UDP ports and occasional ephemeral variation. Preserve demo-only data, pause/speed/reset, protocol semantics and existing display layouts.
+
+- Add the original animated Nexus / Orbit Demo recording to the README and User Guide, distinguishing the pre-019e capture from the new generator. Record provenance and SHA-256, and include the file in the exact source inventory.
+
 ## Patch 019d-fix4 — Nexus subpixel label rendering (1.21.4)
 
 - Render moving Nexus country names, counts and port numbers from bounded high-resolution Canvas label tiles, positioned at fractional coordinates on a transparent overlay aligned to the SVG orbit. Reuse unchanged glyphs and retain only visible labels; preserve the SVG labels for static, print, forced-colors and unavailable Canvas rendering. No external resources, additional animation loop or security policy change.

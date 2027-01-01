@@ -8,11 +8,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"math"
 	"math/rand"
 	"net/http"
 	"net/netip"
-	"sort"
 	"strconv"
 	"time"
 )
@@ -137,37 +135,95 @@ var demoCountries = [...]demoCountry{
 	{"ZM", "Zambia", "203.0.113.184/30", "2001:db8:57::/64", 64604},
 }
 
-// Synthetic rank weights, computed once. Each store shuffles the ranks once
-// per session so no country is permanently associated with high activity.
-var demoWeights = func() [len(demoCountries)]int {
-	var limits [len(demoCountries)]int
-	total := 0
-	for i := range limits {
-		total += int(math.Round(1e6 / math.Pow(float64(i+4), 0.9)))
-		limits[i] = total
-	}
-	return limits
-}()
-
+// A session draws a shuffled country order and a bounded cumulative distribution.
+// A few countries dominate, several recur, and the rest form a long tail.
+// Shares are synthetic presentation choices, not measured threat probabilities.
 type demoMix struct {
-	order []int
-	boost int
+	order   []int
+	weights [len(demoCountries)]int
+	ports   [len(demoCountries)]uint16
 }
 
-func demoRank(ticket int) int {
-	return sort.SearchInts(demoWeights[:], ticket+1)
+func (m *demoMix) init(rng *rand.Rand) {
+	m.order = rng.Perm(len(demoCountries))
+	leaders := 3 + rng.Intn(3)
+	regular := 5 + rng.Intn(6)
+	leaderShare := 60 + rng.Intn(11)
+	regularShare := 20 + rng.Intn(11)
+	if leaderShare+regularShare > 92 {
+		regularShare = 92 - leaderShare
+	}
+	total := 0
+	for i := range m.order {
+		var share int
+		switch {
+		case i < leaders:
+			share = leaderShare
+		case i < leaders+regular:
+			share = regularShare
+		default:
+			share = 100 - leaderShare - regularShare
+		}
+		var count int
+		switch {
+		case i < leaders:
+			count = leaders
+		case i < leaders+regular:
+			count = regular
+		default:
+			count = len(m.order) - leaders - regular
+		}
+		// Allocate exact integer ticket shares without losing tail countries.
+		weight := (share * 10000) / count
+		if i == leaders-1 {
+			weight += leaderShare*10000 - weight*leaders
+		}
+		if i == leaders+regular-1 {
+			weight += regularShare*10000 - weight*regular
+		}
+		if i == len(m.order)-1 {
+			weight += (100-leaderShare-regularShare)*10000 - weight*count
+		}
+		total += weight
+		m.weights[i] = total
+		// Each country retains a recurring high-port signature for the session.
+		m.ports[i] = uint16(1024 + rng.Intn(65535-1024+1))
+	}
 }
 
 func (m *demoMix) pick(rng *rand.Rand) *demoCountry {
 	if m.order == nil {
-		m.order = rng.Perm(len(demoCountries))
-		m.boost = [...]int{0, 15, 30, 40}[rng.Intn(4)]
+		m.init(rng)
 	}
+	ticket := rng.Intn(m.weights[len(m.weights)-1])
 	rank := 0
-	if rng.Intn(100) >= m.boost {
-		rank = demoRank(rng.Intn(demoWeights[len(demoWeights)-1]))
+	for ticket >= m.weights[rank] {
+		rank++
 	}
 	return &demoCountries[m.order[rank]]
+}
+
+// Common ports recur, while a session-stable country port and occasional
+// ephemeral ports provide variety without claiming a particular service.
+func (m *demoMix) port(rng *rand.Rand, country *demoCountry, protocol string) uint16 {
+	if m.order == nil {
+		m.init(rng)
+	}
+	if rng.Intn(4) == 0 {
+		if protocol == "UDP" {
+			return [...]uint16{53, 123, 500, 4500, 51820}[rng.Intn(5)]
+		}
+		return [...]uint16{22, 23, 80, 443, 445, 3389, 8080, 8443}[rng.Intn(8)]
+	}
+	if rng.Intn(5) == 0 {
+		return uint16(1024 + rng.Intn(64512))
+	}
+	for rank, index := range m.order {
+		if &demoCountries[index] == country {
+			return m.ports[rank]
+		}
+	}
+	return 443
 }
 
 func demoConfig(value string) (bool, error) {
@@ -262,7 +318,7 @@ func (s *store) demoTick(rng *rand.Rand, now time.Time) {
 				a.SID, a.Signature, a.Direction, a.Action = 9900004, "DEMO: Simulated unclassified alert", "unknown", "unknown"
 				a.Peer, a.Location = "", nil
 			}
-			sp, dp := uint16(54321), uint16(443)
+			sp, dp := uint16(49152+rng.Intn(16384)), s.mix.port(rng, c, "TCP")
 			a.SourcePort = &sp
 			a.DestinationPort = &dp
 			s.addIPSLocked(a)
@@ -275,7 +331,7 @@ func (s *store) demoTick(rng *rand.Rand, now time.Time) {
 			prefix = c.ipv4
 			peer := demoAddress(prefix, rng)
 			lists := []string{"CIARMY", "DSHIELD", "BLOCKLIST_DE", "EMERGING_FWRULE", "BOGON"}
-			sp, dp := uint16(54321), uint16(443)
+			sp, dp := uint16(49152+rng.Intn(16384)), s.mix.port(rng, c, "TCP")
 			b := blocklistDrop{Time: now.UTC(), List: lists[rng.Intn(len(lists))], In: "red0", Source: peer, Destination: "192.0.2.250", Protocol: "TCP", SourcePort: &sp, DestinationPort: &dp, Direction: "inbound", Peer: peer, Location: &locationInfo{Country: c.code, CountryName: c.name, ASN: c.asn, Org: "Demo Network " + c.code, Network: prefix}}
 			if rng.Intn(4) == 0 {
 				b.Source, b.Destination = b.Destination, b.Source
@@ -297,18 +353,20 @@ func (s *store) demoTick(rng *rand.Rand, now time.Time) {
 			rule = "DROP_FORWARD"
 		}
 		proto := "TCP"
-		ports := []string{"22", "23", "80", "443", "3389", "8080"}
-		port := ports[rng.Intn(len(ports))]
+		port := ""
 		switch rng.Intn(8) {
 		case 0, 1:
 			proto = "UDP"
-			port = []string{"53", "123", "500"}[rng.Intn(3)]
+
 		case 2:
 			proto = "ICMP"
 			if c.ipv6 != "" {
 				proto = "ICMPv6"
 			}
 			port = ""
+		}
+		if proto == "TCP" || proto == "UDP" {
+			port = strconv.Itoa(int(s.mix.port(rng, c, proto)))
 		}
 		loc := &locationInfo{Country: c.code, CountryName: c.name, ASN: c.asn, Org: "Demo Network " + c.code, Network: prefix, Hostile: rng.Intn(5) == 0, Anycast: rng.Intn(12) == 0, Proxy: rng.Intn(10) == 0}
 		// Occasionally omit mapping metadata to exercise unknown-country handling.

@@ -54,6 +54,12 @@ retained as supplied without re-encoding or modifying the UI. It shows
 activity curves and recent firewall, blocklist, IPS and DNS summaries.
 No individual IP addresses are visible.
 
+The maintainer supplied `nexus-orbit-demo.gif` on 2027-01-01 as an
+animated 748 × 421 GIF89a recording (94 frames) of synthetic Demo activity.
+It was extracted without re-encoding from the uploaded ZIP archive. The
+recording predates patch 019e; it does not demonstrate the new synthetic
+traffic distribution. No real firewall events or addresses are represented.
+
 The exact bundled files are listed in [SHA256SUMS](SHA256SUMS); verify
 from this directory with `sha256sum -c SHA256SUMS`.
 

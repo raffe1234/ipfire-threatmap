@@ -395,6 +395,15 @@ Unskinned wallboard, Live (all firewalls), 23 of 23 retained country groups. Thi
 
 </details>
 
+<details>
+<summary>Nexus / Orbit — animated synthetic Demo recording (pre-019e)</summary>
+
+[![Animated Nexus Orbit with simulated Demo activity, synthetic country nodes and port satellites.](screenshots/nexus-orbit-demo.gif)](screenshots/nexus-orbit-demo.gif)
+
+Maintainer-supplied original animated GIF, recorded before the 019e traffic-mix changes. Synthetic observations only; its country distribution is not the updated 019e distribution or a threat ranking.
+
+</details>
+
 ### Display rotation
 
 In **Settings → Situation Room → Appearance → Feel**, choose one of the

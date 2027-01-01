@@ -61,11 +61,11 @@ func TestDemoDataAndControls(t *testing.T) {
 		t.Fatal("demo accepted real input")
 	}
 	order := slices.Clone(s.mix.order)
-	boost := s.mix.boost
+	weights := s.mix.weights
 	if !s.controlDemo(demoCommand{Action: "pause"}) || !s.controlDemo(demoCommand{"speed", "fast"}) || !s.controlDemo(demoCommand{"speed", "burst"}) {
 		t.Fatal("pause or speed rejected")
 	}
-	if !slices.Equal(s.mix.order, order) || s.mix.boost != boost {
+	if !slices.Equal(s.mix.order, order) || s.mix.weights != weights {
 		t.Fatal("pause or speed changed session mix")
 	}
 	s.demoTick(rng, now.Add(time.Hour))
@@ -195,50 +195,68 @@ func TestDemoCatalog(t *testing.T) {
 }
 
 func TestDemoMix(t *testing.T) {
-	start := 0
-	for rank, end := range demoWeights {
-		if end <= start || demoRank(start) != rank || demoRank(end-1) != rank {
-			t.Fatal("bad weight interval", rank, start, end)
+	leaders := map[int]bool{}
+	for seed := int64(0); seed < 40; seed++ {
+		rng := rand.New(rand.NewSource(seed))
+		var mix demoMix
+		mix.init(rng)
+		if mix.weights[len(mix.weights)-1] != 1000000 {
+			t.Fatal("invalid ticket total", seed, mix.weights[len(mix.weights)-1])
 		}
-		start = end
-	}
-	rng := rand.New(rand.NewSource(12082))
-	var mix demoMix
-	mix.pick(rng)
-	for _, boost := range []int{0, 15, 30, 40} {
-		mix.boost = boost
+		for i, weight := range mix.weights {
+			if i > 0 && weight <= mix.weights[i-1] {
+				t.Fatal("nonpositive country weight", i)
+			}
+		}
+		leaders[mix.order[0]] = true
 		counts := make(map[*demoCountry]int)
 		for i := 0; i < 100000; i++ {
 			counts[mix.pick(rng)]++
 		}
-		want := 1000*boost + 63*(100-boost) // Base probability is about 6.3%.
-		got := counts[&demoCountries[mix.order[0]]]
-		if len(counts) != len(demoCountries) || got < want-1000 || got > want+1000 {
-			t.Fatal("unexpected distribution", boost, len(counts), got, want)
+		if len(counts) < 70 {
+			t.Fatal("missing long tail", len(counts))
 		}
+		top := 0
+		for i := 0; i < 5; i++ {
+			top += counts[&demoCountries[mix.order[i]]]
+		}
+		if top < 60000 || top > 82000 {
+			t.Fatal("unexpected leader share", top)
+		}
+		c := &demoCountries[mix.order[0]]
+		ports := map[uint16]bool{}
+		repeats := map[uint16]int{}
+		for i := 0; i < 1000; i++ {
+			port := mix.port(rng, c, "TCP")
+			if port == 0 {
+				t.Fatal("invalid port")
+			}
+			ports[port] = true
+			repeats[port]++
+		}
+		if len(ports) < 25 || repeats[mix.ports[0]] < 400 {
+			t.Fatal("port diversity or recurrence", len(ports), repeats[mix.ports[0]])
+		}
+	}
+	if len(leaders) < 25 {
+		t.Fatal("leaders not shuffled", len(leaders))
 	}
 }
 
 func TestDemoSessionShuffle(t *testing.T) {
 	rng := rand.New(rand.NewSource(12083))
-	leaders, boosts := make(map[int]bool), make(map[int]bool)
+	var first demoMix
+	first.init(rng)
 	for i := 0; i < 100; i++ {
 		var mix demoMix
-		mix.pick(rng)
-		if len(mix.order) != len(demoCountries) {
-			t.Fatal("incomplete permutation")
-		}
-		seen := make(map[int]bool)
-		for _, country := range mix.order {
-			if country < 0 || country >= len(demoCountries) || seen[country] {
-				t.Fatal("invalid country permutation", country)
+		mix.init(rng)
+		seen := map[int]bool{}
+		for _, index := range mix.order {
+			if index < 0 || index >= len(demoCountries) || seen[index] {
+				t.Fatal("invalid permutation")
 			}
-			seen[country] = true
+			seen[index] = true
 		}
-		leaders[mix.order[0]], boosts[mix.boost] = true, true
-	}
-	if len(leaders) < 50 || len(boosts) != 4 {
-		t.Fatal("insufficient session variation", len(leaders), len(boosts))
 	}
 }
 
