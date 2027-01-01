@@ -64,9 +64,9 @@ test('the visual documentation covers every Skin and Feel, style comparisons and
   assert.match(guide, /Threat Wall \/ Minimal — real Live capture/);
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
   assert.ok(readme.includes('docs/screenshots/threat-wall-live.webp'));
-  assert.ok(readme.includes('docs/screenshots/nexus-orbit-live.webp'));
+  assert.ok(!readme.includes('docs/screenshots/nexus-orbit-live.webp'));
   assert.ok(readme.includes('docs/screenshots/nexus-orbit-demo.gif'));
-  assert.match(readme, /Nexus \/ Orbit capture: Live, all firewalls/);
+  assert.match(readme, /Nexus \/ Orbit — animated synthetic Demo capture/);
   assert.match(readme, /Threat Wall capture: Live, all firewalls/);
   assert.ok(fs.readFileSync(path.join(root, 'README.md'), 'utf8').includes('docs/screenshots/tactical-demo.webp'));
 });

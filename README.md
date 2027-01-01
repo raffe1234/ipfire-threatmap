@@ -40,10 +40,6 @@ before installing.
 
 *Nexus / Orbit (1.20.0, refined in 1.20.8):* an orbital relationship view with country flags, observed port satellites, adaptive placement of up to 32 countries and ten ports per country, a six-minute living orbit with varied radii and a wider responsive canvas, neutral heartbeat and double-ended fading event signals and recent protection records. All six Feels support Original, Light, Dark and Follow System in Settings → General; each retains its distinct layout and native dark palette.
 
-[![Nexus Orbit Situation Room showing country flag nodes, port satellites, live counters, a four-colour activity chart and recent protection records.](docs/screenshots/nexus-orbit-live.webp)](docs/screenshots/nexus-orbit-live.webp)
-
-*Nexus / Orbit capture: Live, all firewalls, 1.20.8. The 23 displayed country groups are retained observations, not unique attacks or actual network routes.*
-
 *Nexus / Orbit — animated synthetic Demo capture (recorded before 019e). The motion is a wallboard animation, not evidence of actual traffic or measured geographic threats.*
 
 [![Animated Nexus Orbit demo showing country flags, port satellites and simulated event activity.](docs/screenshots/nexus-orbit-demo.gif)](docs/screenshots/nexus-orbit-demo.gif)

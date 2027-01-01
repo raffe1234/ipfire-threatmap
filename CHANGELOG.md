@@ -1,5 +1,9 @@
 # Changelog
 
+## Documentation after 1.22.0 (019e-docs)
+
+- Show only the animated Nexus / Orbit Demo capture in the README gallery; retain the documented Live still in the User Guide. No runtime or image version changes.
+
 ## Patch 019e — Realistic Demo Traffic (1.22.0)
 
 - Shuffle synthetic country leaders per session with a bounded heavy-head, recurring-middle and long-tail distribution. Give each country a recurring high destination port alongside common TCP/UDP ports and occasional ephemeral variation. Preserve demo-only data, pause/speed/reset, protocol semantics and existing display layouts.
