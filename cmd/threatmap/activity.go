@@ -432,6 +432,10 @@ func activityHandlerFor(s *store, id int) http.HandlerFunc {
 			http.Error(w, "Activity unavailable", http.StatusServiceUnavailable)
 			return
 		}
+		// Finer resolution is opt-in and bounded to the last hour.
+		if p.name == "1h" && r.URL.Query().Get("resolution") == "minute" {
+			p.step = time.Minute
+		}
 		p.firewallID = id
 		now := time.Now()
 		if r.URL.Query().Get("watch") == "1" {

@@ -27,7 +27,8 @@
   const scope=window.threatMapSourceScope();
   const preferenceSource=document.documentElement.dataset.view==='situationroom'?'room-'+source:source;
   const period=prefs.read(preferenceSource,'activityPeriod','1h'),unit=prefs.read(preferenceSource,'rateUnit','auto');
-  const tactical=preferenceSource.startsWith('room-')&&prefs.read(preferenceSource,'feel','command-center')==='tactical';
+  const feel=preferenceSource.startsWith('room-')?prefs.read(preferenceSource,'feel','command-center'):null;
+  const tactical=feel==='tactical',minuteDetail=feel==='threat-tree'&&period==='1h';
   const periodLabel=({'1h':'Last hour','24h':'Last 24 hours','7d':'Last 7 days'})[period];
   el('activity-coverage').textContent=periodLabel+' · Loading activity…';
   let previous={},timer,controller,generation=0,stopped=false;
@@ -74,7 +75,7 @@
     let nextDelay=15000;
     const c=controller=new AbortController(),timeout=setTimeout(()=>c.abort(),8000);
     try{
-      const r=await fetch(scope.prefix+'/activity?period='+encodeURIComponent(period)+(tactical?'&watch=1':''),{cache:'no-store',signal:c.signal});
+      const r=await fetch(scope.prefix+'/activity?period='+encodeURIComponent(period)+(tactical?'&watch=1':'')+(minuteDetail?'&resolution=minute':''),{cache:'no-store',signal:c.signal});
       if(!r.ok)throw Error('Activity unavailable');const d=await r.json();
       if(!scope.matches(d)||d.mode!==source||d.period!==period)throw Error('Wrong activity source or period');
       if(g===generation&&!stopped&&!document.hidden){

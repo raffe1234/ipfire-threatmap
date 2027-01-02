@@ -874,3 +874,17 @@ test('Forest Observatory moves shared instruments, uses the chronological feed a
  assert.match(css,/\[data-feel=threat-tree\] \.minimal-center\{grid-template-rows:minmax\(0,1fr\)\}/);
  assert.match(css,/\[data-feel=threat-tree\]\[data-room-color=light\]\{--bg:#eef2e9/);
 });
+
+test('Forest Observatory includes observed partial counts without connecting gaps and fits whole feed rows',()=>{
+ const {minimalActivityPaths,forestFeedLimit}=require('../web/situationroom.js');
+ const bucket=(count,seconds)=>({matched:count,blocklists:count,ips:count,dns:count,observed_seconds:seconds,protection_observed_seconds:seconds,dns_observed_seconds:seconds});
+ const report={requested_seconds:900,buckets:[bucket(0,300),bucket(32,60),bucket(0,0)]};
+ const forest=minimalActivityPaths(report,true),nexus=minimalActivityPaths(report);
+ assert.ok(forest.every(x=>x.peak===32&&x.runs.length===1&&x.partial.length===1&&x.partial[0].count===32&&x.partial[0].observed===60));
+ assert.ok(nexus.every(x=>x.peak===1&&x.partial.length===0));
+ const minute=minimalActivityPaths({requested_seconds:180,buckets:[bucket(0,60),bucket(0,0),bucket(7,60)]},true);
+ assert.ok(minute.every(x=>x.peak===7&&x.runs.length===2&&!x.partial.length));
+ assert.equal(forestFeedLimit(260,40),6);
+ assert.equal(forestFeedLimit(800,40),12);
+ assert.equal(forestFeedLimit(35,40),1);
+});

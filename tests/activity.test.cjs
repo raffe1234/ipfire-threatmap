@@ -64,3 +64,22 @@ test('Tactical requests optional aligned Watch Ring from the same source and ref
  assert.deepEqual(requests,['/api/demo/activity?period=24h&watch=1']);
  assert.ok(delays.includes(5200));assert.ok(doc.getElementById('activity-coverage').textContent.startsWith('Last 24 hours'));
 });
+
+test('Living Canopy requests minute detail only for last-hour reports with unchanged source scope',async()=>{
+ const vm=require('node:vm'),fs=require('node:fs');
+ for(const [source,view,feel,period,suffix] of [
+  ['demo','situationroom','threat-tree','1h','&resolution=minute'],
+  ['live','situationroom','threat-tree','1h','&resolution=minute'],
+  ['demo','situationroom','threat-tree','24h',''],
+  ['demo','situationroom','nexus','1h',''],
+  ['live','overview','threat-tree','1h','']
+ ]){
+  const requests=[],nodes=new Map();
+  const make=()=>({children:[],textContent:'',style:{},append(n){this.children.push(n)},replaceChildren(){this.children=[]},setAttribute(){}});
+  const document={documentElement:{dataset:{source,view}},getElementById(id){if(!nodes.has(id))nodes.set(id,make());return nodes.get(id)},createElement:make,addEventListener(){},hidden:false};
+  const window={threatMapSourceScope:()=>({prefix:'/api/'+source,matches:()=>true}),threatMapPreferences:()=>({read:(scope,field,def)=>field==='feel'?feel:field==='activityPeriod'?period:def}),addEventListener(){}};
+  vm.runInNewContext(fs.readFileSync('web/activity.js','utf8'),{document,window,fetch:async path=>{requests.push(path);return {ok:false}},AbortController,setTimeout:()=>1,clearTimeout(){},Date});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(requests,['/api/'+source+'/activity?period='+period+suffix]);
+ }
+});

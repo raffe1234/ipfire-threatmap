@@ -1,5 +1,10 @@
 # Changelog
 
+## Patch 019f-fix6 — Forest Observatory fit and activity detail (1.23.6)
+
+- Fit the four charts and protection mix within the wallboard, with a compact two-line recent feed that adapts to available space. Small viewports retain normal page scrolling.
+- Request bounded one-minute UTC history for the last-hour Living Canopy curves in Live and Demo; preserve missing intervals and mark partially observed longer buckets without connecting them. Totals and rates use the same observed minutes. Other Feels retain their existing chart resolution.
+
 ## Patch 019f-fix5 — Forest Observatory (1.23.5)
 
 - Give Living Canopy a dedicated forest/sage composition: intelligence briefing, enlarged protection mix and four smooth session-counter charts on the left; source status, received messages and chronological observations on the right. Shared UTC history buckets retain gaps, with labelled independent count scales. The geographic tree, memory and motion engines remain unchanged.

@@ -955,20 +955,26 @@
     // counter is visible in Minimal. Both writers retain their own DOM IDs.
     total.hidden=true;total.after(session);
   }
+  function forestFeedLimit(height,rowHeight){
+    return rowHeight>0?Math.max(1,Math.min(12,Math.floor(height/rowHeight))):12;
+  }
   function minimalActivityPaths(report,independent=false){
     const series=activitySeries(report),length=series[0].points.length;
     const commonPeak=Math.max(1,...series.flatMap(s=>s.points.filter(p=>p.full).map(p=>p.count)));
     const x=i=>12+976*(i+.5)/Math.max(1,length);
     return series.map(({family,points})=>{
-      const peak=independent?Math.max(1,...points.filter(p=>p.full).map(p=>p.count)):commonPeak,y=n=>91-82*n/peak;
-      const runs=[];let run=[];
+      const peak=independent?Math.max(1,...points.filter(p=>p.count!==null).map(p=>p.count)):commonPeak,y=n=>91-82*n/peak;
+      const runs=[],partial=[];let run=[];
       for(let i=0;i<points.length;i++){
         const p=points[i];
         if(p.full)run.push([x(i),y(p.count)]);
-        else if(run.length){runs.push(run);run=[];}
+        else {
+          if(run.length){runs.push(run);run=[];}
+          if(independent&&p.count!==null)partial.push({x:x(i),y:y(p.count),count:p.count,observed:p.observed,start:p.start});
+        }
       }
       if(run.length)runs.push(run);
-      return {family,peak,runs:runs.map(points=>{
+      return {family,peak,partial,runs:runs.map(points=>{
         const [firstX,firstY]=points[0],last=points.at(-1);
         let line=`M${firstX} ${firstY}`;
         if(points.length===1)line+=`h1`;
@@ -1058,11 +1064,11 @@
     function stop(){if(active){active=false;observer.disconnect();boxes.clear();}}
     observer.observe(popup);observer.observe(target);return stop;
   }
-  if(typeof module!=='undefined'&&module.exports){module.exports={treeGroups,treeLayout,treeRibbon,treeRoute,treeMemory,treeAppearance,treeSnapshotReference,treeObservationClock,treeLimit,treeMemoryLimit,treeGrowMs,nexusViewWidth,nexusGeometry,nexusGroups,nexusLayout,nexusPeers,nexusBoxes,nexusOverlap,nexusTrailProfile,nexusOrbitPoint,nexusPaintDeadline,nexusTransform,nexusLabels,nexusLabelViewport,nexusLabelRenderer,nexusTurnMs,nexusClearance,nexusPortWindowMs,nexusPortHorizon,nexusCurve,nexusSegment,nexusLightSegments,nexusHeartbeat,nexusSignalMs,useMinimalSessionCounter,minimalActivityPaths,densityTracker,recentRows,totals,protectionMix,newProtectionRecord,observationClock,observationAge,portNodes,countryNodes,briefingFacts,briefingRotation,destinationClock,countryFlag,activitySeries,receiverCoverage,watchRing,watchOpacity,gaugeBand,tacticalStatusLights,watchCountdown,watchSector,mergedRows,metricTrend,displayMetricTrend,restartPulse,clearPulse,observeBriefingFlight,briefingFlightGeometry,reconcileChildren,setText,setAttr,setCountryLabel,svgSpec,syncSvg};return;}
+  if(typeof module!=='undefined'&&module.exports){module.exports={treeGroups,treeLayout,treeRibbon,treeRoute,treeMemory,treeAppearance,treeSnapshotReference,treeObservationClock,treeLimit,treeMemoryLimit,treeGrowMs,nexusViewWidth,nexusGeometry,nexusGroups,nexusLayout,nexusPeers,nexusBoxes,nexusOverlap,nexusTrailProfile,nexusOrbitPoint,nexusPaintDeadline,nexusTransform,nexusLabels,nexusLabelViewport,nexusLabelRenderer,nexusTurnMs,nexusClearance,nexusPortWindowMs,nexusPortHorizon,nexusCurve,nexusSegment,nexusLightSegments,nexusHeartbeat,nexusSignalMs,useMinimalSessionCounter,minimalActivityPaths,forestFeedLimit,densityTracker,recentRows,totals,protectionMix,newProtectionRecord,observationClock,observationAge,portNodes,countryNodes,briefingFacts,briefingRotation,destinationClock,countryFlag,activitySeries,receiverCoverage,watchRing,watchOpacity,gaugeBand,tacticalStatusLights,watchCountdown,watchSector,mergedRows,metricTrend,displayMetricTrend,restartPulse,clearPulse,observeBriefingFlight,briefingFlightGeometry,reconcileChildren,setText,setAttr,setCountryLabel,svgSpec,syncSvg};return;}
   const el=id=>document.getElementById(id),source=document.documentElement.dataset.source;
   const observation=observationClock(),rotation=briefingRotation();let lastBriefing=-Infinity,headsupTimer=null,stopHeadsupFlight=null;
   const tracker=densityTracker();
-  let latest=null,minutes=[],activityAvailable=false,stop=null,clockTimer=null,stopped=false,baseline=true,lastRanks=0,rankDirty=false,lastPortPulse=-Infinity;
+  let treeFeedLimit=12,latest=null,minutes=[],activityAvailable=false,stop=null,clockTimer=null,stopped=false,baseline=true,lastRanks=0,rankDirty=false,lastPortPulse=-Infinity;
   const lastPulse={},deltaTimers={},pendingDelta={},rendered=new Map();let previousActivity=null;
   const fmt=n=>n.toLocaleString(), clock=(d,utc=false)=>d.toLocaleTimeString(undefined,{hourCycle:'h23',...(utc?{timeZone:'UTC'}:{})});
   const write=(id,value)=>setText(el(id),value);
@@ -1589,7 +1595,7 @@
   }
   function renderOpsFeed(){
     if(!latest)return;
-    const rows=mergedRows(latest,minutes,tree?12:tactical?10:5),key=JSON.stringify(rows);if(rendered.get('ops-feed')===key)return;rendered.set('ops-feed',key);
+    const rows=mergedRows(latest,minutes,tree?treeFeedLimit:tactical?10:5),key=JSON.stringify(rows);if(rendered.get('ops-feed')===key)return;rendered.set('ops-feed',key);
     reconcileChildren(el('ops-feed-rows'),rows.length?rows:[null],r=>r?JSON.stringify(r):'empty',r=>{
       const tr=document.createElement('tr');
       if(!r){const td=document.createElement('td');td.colSpan=4;td.textContent='No recent observations';tr.append(td);return tr;}
@@ -1886,20 +1892,25 @@
       const length=d?.buckets?.length||0,from=Date.parse(d?.from),to=Date.parse(d?.to);
       const time=t=>new Date(t).toISOString().slice(period==='1h'?11:5,16).replace('T',' ');
       write('tree-activity-axis',length&&Number.isFinite(from)&&Number.isFinite(to)?`${time(from)} → ${time(to)} UTC · ${d.requested_seconds/length/60}-min buckets`:'Activity history unavailable');
-      coverage.textContent=d?`Session totals · ${name} · ${fmt(d.observed_seconds/60)}/${fmt(d.requested_seconds/60)} min observed · Individual scales (records/bucket); gaps incomplete`:`Session totals · ${name} activity unavailable`;
+      coverage.textContent=d?`Session totals · ${name} · ${fmt(d.observed_seconds/60)}/${fmt(d.requested_seconds/60)} min observed · Individual scales (records/bucket) · gaps: missing${period==='1h'?'':' · open marks: partial'}`:`Session totals · ${name} activity unavailable`;
       const key=JSON.stringify([d?.from,d?.to,d?.requested_seconds,d?.buckets]);
       if(rendered.get('tree-charts')===key)return;
       rendered.set('tree-charts',key);
-      for(const {family,peak,runs} of minimalActivityPaths(d,true)){
+      for(const {family,peak,runs,partial} of minimalActivityPaths(d,true)){
         const chart=el('tree-chart-'+family),id='tree-fill-'+family,defs=svgNode('defs',{}),gradient=svgNode('linearGradient',{id,x1:'0%',x2:'0%',y1:'0%',y2:'100%',gradientUnits:'objectBoundingBox'});
         gradient.append(svgNode('stop',{offset:0,'stop-color':'var(--source-color)','stop-opacity':.40}),svgNode('stop',{offset:1,'stop-color':'var(--source-color)','stop-opacity':.02}));defs.append(gradient);
-        const nodes=runs.length?[defs,svgNode('path',{d:'M12 91H988',class:'tree-chart-baseline'})]:[];
+        const hasData=runs.length||partial.length;
+        const nodes=hasData?[defs,svgNode('path',{d:'M12 91H988',class:'tree-chart-baseline'})]:[];
         for(const {line,area} of runs){
           if(area)nodes.push(svgNode('path',{d:area,fill:`url(#${id})`}));
           nodes.push(svgNode('path',{d:line,class:'tree-chart-line'}));
         }
-        chart.replaceChildren(...nodes);chart.parentElement.title=el('activity-'+family+'-coverage').textContent+' · Session total; rate for selected activity period.';write('tree-scale-'+family,runs.length?'0–'+fmt(peak):'No data');
-        chart.setAttribute('aria-label',runs.length?`${familyLabels[family]} · ${name} · independent count scale 0–${peak} per completed UTC bucket; incomplete buckets omitted`:'No fully observed activity buckets');
+        for(const p of partial){
+          const mark=svgNode('path',{d:`M${p.x-6} ${p.y}l6 -4 6 4 -6 4Z`,class:'tree-chart-partial'});
+          const title=svgNode('title',{});title.textContent=`${p.start} · ${fmt(p.count)} records in ${p.observed/60} observed min (partial)`;mark.append(title);nodes.push(mark);
+        }
+        chart.replaceChildren(...nodes);chart.parentElement.title=el('activity-'+family+'-coverage').textContent+' · Session total; rate for selected activity period.';write('tree-scale-'+family,hasData?'0–'+fmt(peak):'No data');
+        chart.setAttribute('aria-label',hasData?`${familyLabels[family]} · ${name} · independent count scale 0–${peak} records per UTC bucket; partial counts shown as open marks, missing data omitted`:'No observed activity buckets');
       }
       return;
     }
@@ -2020,8 +2031,15 @@
   document.addEventListener('fullscreenchange',()=>{hideHeadsup();if(tactical)watchMotion(performance.now());});
   window.addEventListener('resize',hideHeadsup);
   if(tree){
-    const resize=()=>{if(!stopped&&!document.hidden&&latest)renderTree(latest,{},false);};
-    if(typeof ResizeObserver==='function'){const observer=new ResizeObserver(resize);observer.observe(el('nexus-orbit'));window.addEventListener('pagehide',()=>observer.disconnect());}
+    const table=document.querySelector('.ops-feed table');
+    const stacked=window.matchMedia('(max-width:1050px),(max-aspect-ratio:4/3),(max-height:720px)');
+    const resizeFeed=()=>{
+      if(stopped||document.hidden)return;
+      const limit=stacked.matches?12:forestFeedLimit(table.clientHeight,2.5*parseFloat(getComputedStyle(document.documentElement).fontSize));
+      if(limit!==treeFeedLimit){treeFeedLimit=limit;renderOpsFeed();}
+    };
+    const resize=()=>{if(!stopped&&!document.hidden&&latest)renderTree(latest,{},false);resizeFeed();};
+    if(typeof ResizeObserver==='function'){const svg=el('nexus-orbit'),observer=new ResizeObserver(entries=>{if(entries.some(e=>e.target===svg))resize();else resizeFeed();});observer.observe(svg);observer.observe(table);window.addEventListener('pagehide',()=>observer.disconnect());}
     else{window.addEventListener('resize',resize);document.addEventListener('fullscreenchange',resize);}
   }else if(nexus){
     const svg=el('nexus-orbit');
