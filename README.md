@@ -49,7 +49,7 @@ examples and description in the [Feel Gallery](docs/FEEL-GALLERY.md).
 | **Threat Tree / Living Canopy** | | |
 | [![Threat Tree / Living Canopy — Demo thumbnail](docs/screenshots/threat-tree-thumb.webp)](docs/FEEL-GALLERY.md#threat-tree--living-canopy) | *More may come...* | |
 
-[Explore the full Feel Gallery](docs/FEEL-GALLERY.md) — including animated Demo recordings.
+[Explore the full Feel Gallery](docs/FEEL-GALLERY.md) — with animated Demo recordings of all seven Feels.
 
 All event captures on this page show synthetic Demo activity. No capture is a country threat ranking.
 

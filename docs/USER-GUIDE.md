@@ -342,9 +342,11 @@ Explore all seven layouts in the [Feel Gallery](FEEL-GALLERY.md), with screensho
   marked.
 
 <details>
-<summary>Threat Operations / Tactical — real Demo capture</summary>
+<summary>Threat Operations / Tactical — animated synthetic Demo recording (1.23.9)</summary>
 
-[![Threat Operations Tactical with its coverage gauge, radar-style map, Watch Ring and recent events.](screenshots/tactical-demo.webp)](screenshots/tactical-demo.webp)
+[![Animated Threat Operations Tactical with its coverage gauge, radar-style map, Watch Ring and recent events.](screenshots/tactical-demo.gif)](screenshots/tactical-demo.gif)
+
+[View the still image](screenshots/tactical-demo.webp).
 
 Unskinned wallboard, synthetic Demo activity. [See all Feels](FEEL-GALLERY.md) or [Skins](#skin-gallery).
 
@@ -428,11 +430,11 @@ Unskinned wallboard, Live (all firewalls), 23 of 23 retained country groups. Thi
 </details>
 
 <details>
-<summary>Nexus / Orbit — animated synthetic Demo recording (pre-019e)</summary>
+<summary>Nexus / Orbit — animated synthetic Demo recording</summary>
 
 [![Animated Nexus Orbit with simulated Demo activity, synthetic country nodes and port satellites.](screenshots/nexus-orbit-demo.gif)](screenshots/nexus-orbit-demo.gif)
 
-Maintainer-supplied original animated GIF, recorded before the 019e traffic-mix changes. Synthetic observations only; its country distribution is not the updated 019e distribution or a threat ranking.
+Maintainer-supplied recording with the updated synthetic traffic mix. Synthetic observations only; its country distribution is not a threat ranking.
 
 </details>
 

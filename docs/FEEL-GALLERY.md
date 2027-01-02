@@ -11,7 +11,7 @@ or cycle through favourites using [Display rotation](USER-GUIDE.md#display-rotat
 The examples below are real application captures with synthetic Demo activity,
 not live feeds. Some captures show earlier versions of the interface. Country
 associations are illustrative, not actual network routes or threat rankings.
-Animated recordings are shown where available. Expand “View the still image”
+All seven Feels have animated recordings. Expand “View the still image”
 for a static alternative. Select any image to open its full-size capture.
 
 | Feel | Character |
@@ -70,7 +70,16 @@ visualizations. Earth imagery is historical and illustrative, not live satellite
 
 *Introduced in [1.13.5](https://github.com/raffe1234/ipfire-threatmap/releases/tag/v1.13.5) — Threat Operations / Tactical.* A maritime-inspired console with a five-minute activity-sector Watch Ring, a receiver coverage needle and short radar-style map echoes.
 
+*Threat Operations / Tactical — animated synthetic Demo capture (1.23.9).*
+
+[![Animated Tactical console showing the enlarged Watch Ring, simulated radar echoes, receiver coverage needle and recent events.](screenshots/tactical-demo.gif)](screenshots/tactical-demo.gif)
+
+<details>
+<summary>View the still image</summary>
+
 [![Threat Operations Tactical Situation Room showing the receiver coverage needle, dark maritime map with simulated event echoes, Watch Ring, rankings and observation telemetry.](screenshots/tactical-demo.webp)](screenshots/tactical-demo.webp)
+
+</details>
 
 ## Threat Wall / Minimal
 
@@ -91,7 +100,7 @@ visualizations. Earth imagery is historical and illustrative, not live satellite
 
 *Nexus / Orbit (1.20.0, refined in 1.20.8):* an orbital relationship view with country flags, observed port satellites, adaptive placement of up to 32 countries and ten ports per country, a six-minute living orbit with varied radii and a wider responsive canvas, neutral heartbeat and double-ended fading event signals and recent protection records.
 
-*Nexus / Orbit — animated synthetic Demo capture (recorded before 019e). The motion is a wallboard animation, not evidence of actual traffic or measured geographic threats.*
+*Nexus / Orbit — animated synthetic Demo capture (with the updated synthetic traffic mix). The motion is a wallboard animation, not evidence of actual traffic or measured geographic threats.*
 
 [![Animated Nexus Orbit demo showing country flags, port satellites and simulated event activity.](screenshots/nexus-orbit-demo.gif)](screenshots/nexus-orbit-demo.gif)
 

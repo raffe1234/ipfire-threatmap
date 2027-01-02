@@ -60,6 +60,15 @@ reuse the existing UI and artwork. No new artwork, real firewall records,
 audio or external dependencies are added. See the [screenshot inventory](screenshots/README.md)
 for provenance and checksums. Existing attribution and terms remain unchanged.
 
+## 019f-docs6 — Nexus / Orbit and Tactical recordings
+
+The maintainer-supplied recordings are visibly labelled synthetic Demo.
+The Tactical introduction was trimmed to omit the desktop taskbar and
+fullscreen exit control. The updated captures and previews reuse existing
+UI and artwork; no new artwork, real firewall records, audio or external
+dependencies are added. See the [screenshot inventory](screenshots/README.md)
+for provenance and checksums. Existing attribution and terms remain unchanged.
+
 ## Verified candidate (historical)
 
 - Version: `1.0.0-rc.1`; revision

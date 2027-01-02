@@ -57,6 +57,7 @@ test('the visual documentation covers every Skin and Feel, style comparisons and
   }
   assert.ok(guide.includes('screenshots/display-profiles-demo.webp'));
   assert.ok(guide.includes('screenshots/tactical-demo.webp'));
+  assert.ok(guide.includes('screenshots/tactical-demo.gif'));
   assert.ok(guide.includes('screenshots/threat-wall-live.webp'));
   assert.ok(guide.includes('screenshots/threat-wall-demo.gif'));
   assert.match(guide, /Threat Wall \/ Minimal — animated synthetic Demo recording/);
@@ -93,6 +94,7 @@ test('the visual documentation covers every Skin and Feel, style comparisons and
     ['Command Center', 'command-center-demo.gif', 'command-center-demo.webp'],
     ['Security Operations', 'security-operations-demo.gif', 'security-operations-demo.webp'],
     ['Sentinel / Futuristic', 'sentinel-demo-preview.gif', 'sentinel-demo.webp'],
+    ['Threat Operations / Tactical', 'tactical-demo.gif', 'tactical-demo.webp'],
     ['Threat Wall / Minimal', 'threat-wall-demo.gif', 'threat-wall-demo-still.webp'],
     ['Nexus / Orbit', 'nexus-orbit-demo.gif', 'nexus-orbit-demo-still.webp'],
     ['Threat Tree / Living Canopy', 'threat-tree-demo.gif', 'threat-tree-demo-still.webp'],
@@ -110,7 +112,13 @@ test('the visual documentation covers every Skin and Feel, style comparisons and
   for (const file of ['command-center-demo.webp', 'security-operations-demo.webp', 'sentinel-demo.webp', 'tactical-demo.webp', 'threat-wall-demo-still.webp', 'nexus-orbit-demo-still.webp', 'threat-tree-demo-still.webp']) {
     assert.ok(gallery.includes(`screenshots/${file}`), file);
   }
-  assert.match(gallery, /Nexus \/ Orbit — animated synthetic Demo capture \(recorded before 019e\)/);
+  assert.match(gallery, /Nexus \/ Orbit — animated synthetic Demo capture \(with the updated synthetic traffic mix\)/);
+  for (const name of ['nexus-orbit-demo.gif', 'tactical-demo.gif']) {
+    const gif = fs.readFileSync(path.join(root, 'docs/screenshots', name));
+    assert.equal(gif.subarray(0, 6).toString(), 'GIF89a');
+    assert.equal(gif.readUInt16LE(6), 1152);
+    assert.equal(gif.readUInt16LE(8), 648);
+  }
   assert.ok(gallery.includes('USER-GUIDE.md#skin-gallery'));
   const dockerfile = fs.readFileSync(path.join(root, 'Dockerfile'), 'utf8');
   assert.match(dockerfile, /^COPY .*docs\/FEEL-GALLERY\.md .*\.\/docs\//m);

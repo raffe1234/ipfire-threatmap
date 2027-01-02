@@ -38,8 +38,9 @@ text or UI were added or altered in the captures.
 | `display-profiles-demo.webp` | `018-Display-Profiles.png` |
 
 The maintainer supplied `tactical-demo.webp` on 2026-12-22 for 019a-fix5.
-It is a real 2048 × 1152 Demo capture from 1.13.4, retained as supplied
-without re-encoding or modifying the UI.
+It was a real 2048 × 1152 Demo capture from 1.13.4, retained as supplied
+until replaced by a frame from the 1.23.9 recording in 019f-docs6.
+The original remains in Git history.
 
 The maintainer supplied `threat-wall-live.webp` on 2026-12-31 for
 019b-docs. It is a real 2048 × 1152 Live (all firewalls) capture of
@@ -57,8 +58,9 @@ No individual IP addresses are visible.
 The maintainer supplied `nexus-orbit-demo.gif` on 2027-01-01 as an
 animated 748 × 421 GIF89a recording (94 frames) of synthetic Demo activity.
 It was extracted without re-encoding from the uploaded ZIP archive. The
-recording predates patch 019e; it does not demonstrate the new synthetic
-traffic distribution. No real firewall events or addresses are represented.
+recording predated patch 019e and was replaced in 019f-docs6 by a larger
+recording of the updated synthetic distribution. The original remains in
+Git history. No real firewall events or addresses are represented.
 
 The maintainer supplied `film-2027-01-02_13.26.00.mkv` on 2027-01-02,
 a 3072 × 1728 recording of the completed 1.23.7 Forest Observatory in
@@ -83,7 +85,7 @@ kept outside the repository.
 
 ## Feel thumbnails (019f-docs3)
 
-The seven 480 × 270 WebP thumbnails are reduced-size versions of the existing
+The seven 480 × 270 WebP thumbnails are reduced-size versions of the
 synthetic Demo captures. Each uses Lanczos scaling with aspect ratio preserved,
 WebP quality 83 and no source metadata. For animations, the first frame was
 extracted; no new observation or graphic was introduced.
@@ -93,7 +95,7 @@ extracted; no new observation or graphic was introduced.
 | `command-center-thumb.webp` | `command-center-demo.webp` |
 | `security-operations-thumb.webp` | `security-operations-demo.webp` |
 | `sentinel-thumb.webp` | `sentinel-demo.webp` |
-| `tactical-thumb.webp` | `tactical-demo.webp` |
+| `tactical-thumb.webp` | `tactical-demo.gif` |
 | `threat-wall-thumb.webp` | `threat-wall-demo.gif` |
 | `nexus-orbit-thumb.webp` | `nexus-orbit-demo.gif` |
 | `threat-tree-thumb.webp` | `threat-tree-demo.gif` |
@@ -133,3 +135,23 @@ System Scope cloud artwork (CC BY 4.0) and the project-specific generated
 Skin artwork. See [the full component notices](../LICENSES.md) and
 [Skin provenance](../../web/skin-art/ARTWORK.md). The images are not evidence
 of endorsement by IPFire or the imagery providers.
+
+## Nexus / Orbit and Tactical recordings (019f-docs6)
+
+The maintainer supplied two 3072 × 1728 recordings on 2027-01-02,
+visibly labelled synthetic Demo. Both use the same 1152 × 648, 10 fps
+format as the newer gallery animations, with Lanczos scaling, a 128-colour
+adaptive palette, ordered dithering and a continuous loop. Audio and source
+metadata were omitted. The Tactical recording begins 3.5 seconds into the
+original to remove the desktop taskbar and temporary fullscreen exit
+control; the rest of the capture is unchanged. The entire Nexus recording
+uses the updated synthetic traffic distribution. Original MKVs remain
+outside the repository; no UI, events or text were added or altered.
+
+| GIF | Source recording | Frames | Duration | Bytes |
+| --- | --- | ---: | ---: | ---: |
+| `nexus-orbit-demo.gif` | `film-2027-01-02_14.46.40.mkv` | 96 | 9.6 s | 5,391,217 |
+| `tactical-demo.gif` | `film-2027-01-02_15.29.54.mkv` (1.23.9) | 58 | 5.8 s | 1,424,944 |
+
+The current Tactical still, Nexus still and both corresponding README
+thumbnails are derived from the first retained GIF frames.

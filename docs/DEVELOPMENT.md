@@ -925,7 +925,8 @@ tests check the artwork inventory and help-link contract.
 Only reviewed synthetic Demo captures, non-sensitive display settings and
 local documentation assets belong in `docs/screenshots/`. Keep the README
 short: use linked static thumbnails for every Feel and place full-size
-examples in the [Feel Gallery](FEEL-GALLERY.md). Keep Skin comparisons and
+examples in the [Feel Gallery](FEEL-GALLERY.md), with animations first and
+expandable stills for all seven Feels. Keep Skin comparisons and
 usage instructions in the User Guide. Preserve
 original asset terms and attribution, update the
 [screenshot inventory](screenshots/README.md) and its checksums, and include

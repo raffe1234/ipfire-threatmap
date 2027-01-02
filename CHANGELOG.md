@@ -1,5 +1,9 @@
 # Changelog
 
+## Documentation after 1.23.9 (019f-docs6)
+
+- Complete the seven-Feel animated gallery with a trimmed Tactical recording of 1.23.9 and a higher-resolution Nexus / Orbit recording of the updated synthetic traffic mix. Refresh both static previews and README thumbnails. No runtime or image version changes.
+
 ## Patch 019a-fix7 — Tactical instrument balance (1.23.9)
 
 - On taller wide displays, give the Tactical Watch Ring and Recent Events more room, with a larger ring, more readable event rows and additional width for action details. Retain the compact layout on shorter displays and normal scrolling as a safety fallback.
