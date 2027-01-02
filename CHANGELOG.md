@@ -1,5 +1,9 @@
 # Changelog
 
+## Documentation after 1.23.9 (019f-docs7)
+
+- Replace the Tactical Demo animation with a longer clean recording and refresh its still and README thumbnail. No runtime or image version changes.
+
 ## Documentation after 1.23.9 (019f-docs6)
 
 - Complete the seven-Feel animated gallery with a trimmed Tactical recording of 1.23.9 and a higher-resolution Nexus / Orbit recording of the updated synthetic traffic mix. Refresh both static previews and README thumbnails. No runtime or image version changes.

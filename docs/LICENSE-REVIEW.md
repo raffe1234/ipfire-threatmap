@@ -69,6 +69,14 @@ UI and artwork; no new artwork, real firewall records, audio or external
 dependencies are added. See the [screenshot inventory](screenshots/README.md)
 for provenance and checksums. Existing attribution and terms remain unchanged.
 
+## 019f-docs7 — Tactical replacement recording
+
+The longer maintainer-supplied synthetic Demo recording replaces the
+previous Tactical animation and its previews. The final 0.2 seconds
+were omitted to exclude the desktop taskbar. No new artwork, real
+firewall records, audio or external dependencies are added. Existing
+attribution and terms remain unchanged.
+
 ## Verified candidate (historical)
 
 - Version: `1.0.0-rc.1`; revision

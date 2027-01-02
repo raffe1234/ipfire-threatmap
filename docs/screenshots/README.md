@@ -153,5 +153,21 @@ outside the repository; no UI, events or text were added or altered.
 | `nexus-orbit-demo.gif` | `film-2027-01-02_14.46.40.mkv` | 96 | 9.6 s | 5,391,217 |
 | `tactical-demo.gif` | `film-2027-01-02_15.29.54.mkv` (1.23.9) | 58 | 5.8 s | 1,424,944 |
 
-The current Tactical still, Nexus still and both corresponding README
-thumbnails are derived from the first retained GIF frames.
+At 019f-docs6, the Tactical still, Nexus still and both corresponding README
+thumbnails were derived from the first retained GIF frames. The Tactical
+assets were superseded in 019f-docs7; the earlier versions remain in Git
+history.
+
+## Tactical replacement recording (019f-docs7)
+
+The maintainer supplied `film-2027-01-02_15.39.54.mkv` on 2027-01-02,
+a 3072 × 1728 synthetic Demo recording of Tactical 1.23.9. The first
+10.3 seconds of the 10.5-second source were retained; the final 0.2
+seconds were omitted to exclude the desktop taskbar. No introduction
+was removed. The replacement `tactical-demo.gif` is 1152 × 648, 10 fps
+(103 frames, 10.3 seconds, 2,189,432 bytes), with Lanczos scaling, a
+128-colour adaptive palette, ordered dithering and a continuous loop.
+Audio and source metadata were omitted. The still and README thumbnail
+are derived from its first frame. The recording is visibly labelled
+Demo; no real firewall records, UI changes or new artwork are introduced.
+The source MKV remains outside the repository.
