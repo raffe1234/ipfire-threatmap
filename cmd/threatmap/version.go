@@ -13,8 +13,8 @@ import (
 
 // The patch is our development milestone, independent of the product version.
 // Docker supplies the version and source identity at link time, not at runtime.
-const developmentPatch = "019a-fix6"
-const developmentVersion = "1.23.8-dev"
+const developmentPatch = "019a-fix7"
+const developmentVersion = "1.23.9-dev"
 
 var (
 	buildVersion      = developmentVersion

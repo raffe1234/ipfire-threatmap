@@ -911,3 +911,18 @@ test('Tactical heading and compact wide-screen layout keep normal scroll as fall
  assert.match(css,/\[data-feel=tactical\] body\{height:auto;min-height:100vh/);
  assert.match(css,/@media\(max-width:1250px\),\(max-aspect-ratio:4\/3\)\{[\s\S]*?\[data-feel=tactical\] \.wall-main\{grid-template-columns:minmax\(0,1fr\)/);
 });
+
+test('Tactical taller wide displays enlarge the ring and event feed without clipping',()=>{
+ const css=require('node:fs').readFileSync(require('node:path').join(__dirname,'../web/situationroom.css'),'utf8');
+ const compact=css.indexOf('@media(min-width:1251px) and (min-height:720px) and (min-aspect-ratio:4/3){');
+ const tall=css.indexOf('@media(min-width:1501px) and (min-height:900px) and (min-aspect-ratio:4/3){');
+ const narrow=css.indexOf('@media(max-width:1250px),(max-aspect-ratio:4/3){',tall);
+ assert.ok(compact>=0&&tall>compact&&narrow>tall);
+ const block=css.slice(tall,narrow);
+ assert.ok(block.includes('grid-template-columns:minmax(0,13fr) minmax(0,61fr) minmax(0,26fr)'));
+ assert.ok(block.includes('#watch-ring-svg{width:min(100%,36vh)}'));
+ assert.ok(block.includes('.ops-feed table{font-size:.84rem}'));
+ assert.ok(block.includes('.ops-feed :is(td,th){padding:.25rem .15rem;line-height:1.3}'));
+ assert.ok(block.includes('.ops-feed th:nth-child(4){width:43%}'));
+ assert.doesNotMatch(block,/overflow(?:-y)?:\s*(?:hidden|clip)/);
+});

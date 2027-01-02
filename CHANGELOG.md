@@ -1,5 +1,9 @@
 # Changelog
 
+## Patch 019a-fix7 — Tactical instrument balance (1.23.9)
+
+- On taller wide displays, give the Tactical Watch Ring and Recent Events more room, with a larger ring, more readable event rows and additional width for action details. Retain the compact layout on shorter displays and normal scrolling as a safety fallback.
+
 ## Patch 019a-fix6 — Tactical refinement (1.23.8)
 
 - Identify the Tactical wallboard with a two-line Threat Operations / Tactical heading instead of the generic ThreatMap label. Fit the console to wide displays with height-aware type, a bounded Watch Ring and compact event rows, retaining normal document scrolling when content does not fit. No changes to observations, rotation or Watch Ring semantics.
