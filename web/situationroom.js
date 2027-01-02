@@ -1154,7 +1154,12 @@
   const wallboardLabel=prefs.read('general','wallboardLabel','IPFire');
   let watchState=null,watchReceived=0,watchRunning=false,watchSweepAnimation=null;
   if(tactical){
-    write('feel-title','THREAT OPERATIONS');write('observation-title','Receiver');write('ports-title','Top ports');
+    write('feel-title','THREAT OPERATIONS');
+    document.querySelector('.ops-product').hidden=true;
+    const tacticalTitle=document.createElement('span');
+    tacticalTitle.className='tactical-title';tacticalTitle.textContent='TACTICAL';
+    el('feel-title').append(' ',tacticalTitle);
+    write('observation-title','Receiver');write('ports-title','Top ports');
     write('port-key','Bars: share of retained firewall records');
     const main=document.querySelector('.wall-main'),map=el('map-panel');
     const status=document.querySelector('.source-status'),coverage=document.querySelector('.ops-coverage'),cards=document.querySelector('.activity-cards');

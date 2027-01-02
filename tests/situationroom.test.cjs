@@ -888,3 +888,26 @@ test('Forest Observatory includes observed partial counts without connecting gap
  assert.equal(forestFeedLimit(800,40),12);
  assert.equal(forestFeedLimit(35,40),1);
 });
+
+
+test('Tactical heading and compact wide-screen layout keep normal scroll as fallback',()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const read=name=>fs.readFileSync(path.join(__dirname,'../web',name),'utf8');
+ const js=read('situationroom.js'),css=read('situationroom.css');
+ const tactical=js.slice(js.indexOf("  if(tactical){\n    write('feel-title'"),js.indexOf('  if(minimal||nexus){'));
+ assert.match(tactical,/write\('feel-title','THREAT OPERATIONS'\)/);
+ assert.match(tactical,/document\.querySelector\('\.ops-product'\)\.hidden=true/);
+ assert.match(tactical,/tacticalTitle\.textContent='TACTICAL'/);
+ assert.match(tactical,/el\('feel-title'\)\.append\(' ',tacticalTitle\)/);
+ assert.match(css,/\[data-feel=tactical\] \.tactical-title\{display:block;color:var\(--accent\)/);
+ const start=css.indexOf('@media(min-width:1251px) and (min-height:720px) and (min-aspect-ratio:4/3){');
+ assert.ok(start>=0);
+ const block=css.slice(start,css.indexOf('\n@media',start+1));
+ assert.match(block,/font-size:clamp\(13px,min\(\.86vw,1\.42vh\),28px\)/);
+ assert.match(block,/\[data-feel=tactical\] body\{[^}]*grid-template-rows:auto minmax\(min-content,1fr\) auto/);
+ assert.match(block,/#watch-ring-svg\{width:min\(100%,31vh\)/);
+ assert.match(block,/\.map-panel:not\(:fullscreen\) \.map-stage\{container-type:size/);
+ assert.doesNotMatch(block,/overflow(?:-y)?:\s*(?:hidden|clip)/);
+ assert.match(css,/\[data-feel=tactical\] body\{height:auto;min-height:100vh/);
+ assert.match(css,/@media\(max-width:1250px\),\(max-aspect-ratio:4\/3\)\{[\s\S]*?\[data-feel=tactical\] \.wall-main\{grid-template-columns:minmax\(0,1fr\)/);
+});

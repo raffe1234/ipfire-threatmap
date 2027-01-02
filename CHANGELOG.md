@@ -1,5 +1,9 @@
 # Changelog
 
+## Patch 019a-fix6 — Tactical refinement (1.23.8)
+
+- Identify the Tactical wallboard with a two-line Threat Operations / Tactical heading instead of the generic ThreatMap label. Fit the console to wide displays with height-aware type, a bounded Watch Ring and compact event rows, retaining normal document scrolling when content does not fit. No changes to observations, rotation or Watch Ring semantics.
+
 ## Documentation after 1.23.7 (019f-docs5)
 
 - Add animated Command Center and Security Operations Demo recordings to the Feel Gallery, retaining their static alternatives and README thumbnails. Tactical remains a still-image example. No runtime or image version changes.

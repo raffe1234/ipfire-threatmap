@@ -934,14 +934,15 @@
  --bg:var(--room-light-surface,#0b100d);--panel:var(--room-light-panel,#131b15);--line:var(--room-light-line,#666a4e);--muted:var(--room-light-muted,#c0c3aa);--text:var(--room-light-ink,#f4f1dc);--accent:var(--room-light-accent,#f4c46a);
  --instrument-light:var(--room-light-accent,#a1a383);--instrument-dark:var(--room-light-recess,#101711);--heat-new:var(--room-light-heat-new,#97634e);--heat-mid:var(--room-light-heat-mid,#795d49);--heat-old:var(--room-light-heat-old,#555c42);
 }
-[data-feel=tactical] body{height:auto;min-height:100vh;grid-template-rows:auto minmax(min-content,1fr) auto;gap:.45rem;padding:.45rem .65rem}
+[data-feel=tactical] body{height:auto;min-height:100vh;grid-template-rows:auto minmax(min-content,1fr) auto;gap:.45rem;padding:.45rem .65rem;--screen-pad-block:.45rem;--screen-pad-inline:.65rem}
 [data-feel=tactical] .wall-header{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);background:linear-gradient(100deg,var(--room-light-panel,#151b14),var(--room-light-surface,#0b100d));border-radius:.2rem;gap:.7rem;padding:.35rem .65rem}
 [data-feel=tactical] .wall-brand{gap:.65rem;min-width:0;margin:0}
 [data-feel=tactical] .wall-brand .feel-heading{min-width:0;overflow-wrap:anywhere}
 [data-feel=tactical] .tactical-clocks{display:flex;justify-content:center;align-items:start;gap:1.2rem}
 [data-feel=tactical] .tactical-clocks .clock{text-align:center}
 [data-feel=tactical] .wall-state{text-align:right;justify-self:end}
-[data-feel=tactical] .wall-brand h1{font-size:clamp(1.25rem,1.8vw,2.4rem);color:var(--text);letter-spacing:.045em}
+[data-feel=tactical] .wall-brand h1{font-size:clamp(1.1rem,1.45vw,1.8rem);color:var(--text);letter-spacing:.045em;line-height:1.04}
+[data-feel=tactical] .tactical-title{display:block;color:var(--accent);font-size:.68em;letter-spacing:.22em;margin-top:.18em}
 [data-feel=tactical] .wall-state strong{display:inline-block;color:var(--text);border:1px solid var(--line);padding:.2rem .45rem;border-radius:.2rem}
 [data-feel=tactical][data-source=demo] .wall-state strong{color:var(--room-light-warning,#ffd17a);border-color:var(--room-light-warning,#ffc65f);background:var(--room-light-demo-surface-25,#5a410f40)}
 [data-feel=tactical] .clock time{font-size:1.55rem}
@@ -1061,7 +1062,19 @@
 [data-feel=tactical] .map-panel:not(:fullscreen) .map-stage{min-height:0;flex:1;display:grid;place-items:center}
 [data-feel=tactical] .map-panel:not(:fullscreen) .map-canvas{width:100%;margin:auto}
 [data-feel=tactical] footer{font-size:.68rem;line-height:1.15}
-@media(min-width:1251px) and (min-height:850px) and (min-aspect-ratio:4/3){
+/* Fit the console to wide displays without suppressing document overflow.
+   Height caps keep the ring and typography from growing with width alone;
+   min-content remains a safety net for increased text size or unusual data. */
+@media(min-width:1251px) and (min-height:720px) and (min-aspect-ratio:4/3){
+ :root[data-view=situationroom][data-feel=tactical]{font-size:clamp(13px,min(.86vw,1.42vh),28px)}
+ [data-feel=tactical] body{display:grid;grid-template-rows:auto minmax(min-content,1fr) auto;height:100vh;gap:.35rem;padding:.35rem .55rem;--screen-pad-block:.35rem;--screen-pad-inline:.55rem}
+ [data-feel=tactical] .wall-main{gap:.35rem}
+ [data-feel=tactical] .tactical-column,[data-feel=tactical] .tactical-rankings{gap:.35rem}
+ [data-feel=tactical] .tactical-watch{flex:0 0 auto}
+ [data-feel=tactical] #watch-ring-svg{width:min(100%,31vh);justify-self:center}
+ [data-feel=tactical] .watch-instrument{gap:.25rem}
+ [data-feel=tactical] .ops-feed :is(td,th){padding:.16rem .15rem;line-height:1.25}
+ [data-feel=tactical] .map-panel:not(:fullscreen) .map-stage{container-type:size;min-height:15rem}
  [data-feel=tactical] .map-panel:not(:fullscreen) .map-stage .map-canvas{width:min(100%,200cqh)}
 }
 @media(max-width:1250px),(max-aspect-ratio:4/3){

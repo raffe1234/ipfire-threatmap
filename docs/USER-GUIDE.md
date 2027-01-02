@@ -296,8 +296,10 @@ Explore all seven layouts in the [Feel Gallery](FEEL-GALLERY.md), with screensho
   chart and activity spectrum.
 - **Sentinel / Futuristic:** satellite-style globe and instrument-inspired
   panels. Earth imagery is historical and illustrative, not live satellite video.
-- **Threat Operations / Tactical:** dark olive maritime console, receiver
-  coverage needle, fading map echoes and Watch Ring. Each of four concentric
+- **Threat Operations / Tactical:** dark olive maritime console with a Threat Operations / Tactical heading,
+  receiver coverage needle, fading map echoes and Watch Ring. On wide
+  displays the typography and ring size adapt to the viewport height;
+  narrower or shorter displays retain normal document scrolling. Each of four concentric
   rings holds twelve completed five-minute UTC buckets, newest at twelve
   o’clock and older clockwise. Colour intensity is relative to each family's
   observed counts, not a threat rating; dark segments represent observed zero,
