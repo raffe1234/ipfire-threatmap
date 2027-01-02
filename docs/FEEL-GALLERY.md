@@ -11,8 +11,8 @@ or cycle through favourites using [Display rotation](USER-GUIDE.md#display-rotat
 The examples below are real application captures with synthetic Demo activity,
 not live feeds. Some captures show earlier versions of the interface. Country
 associations are illustrative, not actual network routes or threat rankings.
-Select a still image to open its full-size capture; expand an animation to
-watch the original recording.
+Animated recordings are shown where available. Expand “View the still image”
+for a static alternative. Select any image to open its full-size capture.
 
 | Feel | Character |
 | --- | --- |
@@ -43,12 +43,12 @@ event feeds, protection trends and an activity spectrum.
 A satellite-style globe with instrument-inspired panels, country and port
 visualizations. Earth imagery is historical and illustrative, not live satellite video.
 
-[![Sentinel Situation Room showing a satellite-style globe and simulated activity.](screenshots/sentinel-demo.webp)](screenshots/sentinel-demo.webp)
+[![Animated Sentinel Situation Room showing a satellite-style globe, simulated event paths, counters and activity charts.](screenshots/sentinel-demo-preview.gif)](screenshots/sentinel-demo-preview.gif)
 
 <details>
-<summary>Watch the animated Demo recording (9-second loop)</summary>
+<summary>View the still image</summary>
 
-[![Animated Sentinel Situation Room showing a satellite-style globe, simulated event paths, counters and activity charts.](screenshots/sentinel-demo-preview.gif)](screenshots/sentinel-demo-preview.gif)
+[![Sentinel Situation Room showing a satellite-style globe and simulated activity.](screenshots/sentinel-demo.webp)](screenshots/sentinel-demo.webp)
 
 </details>
 
@@ -62,14 +62,14 @@ visualizations. Earth imagery is historical and illustrative, not live satellite
 
 *New in [1.19.0](https://github.com/raffe1234/ipfire-threatmap/releases/tag/v1.19.0), refined in [1.19.1](https://github.com/raffe1234/ipfire-threatmap/releases/tag/v1.19.1) — Threat Wall / Minimal.* A black dotted atlas with moving fade trails, quiet live session counters, a top-five country ranking and a four-colour activity chart. Designed for a clean, full-screen TV wallboard.
 
-[![Threat Wall Minimal — synthetic Demo preview.](screenshots/threat-wall-demo-still.webp)](screenshots/threat-wall-demo-still.webp)
-
-<details>
-<summary>Watch the animated Demo recording</summary>
-
 *Threat Wall / Minimal — animated synthetic Demo capture. Moving event lights and country counts represent fictional observations, not actual network routes or a threat ranking.*
 
 [![Animated Threat Wall Minimal showing a dotted world map, fading event trails, simulated session counters, country ranking and smooth activity curves.](screenshots/threat-wall-demo.gif)](screenshots/threat-wall-demo.gif)
+
+<details>
+<summary>View the still image</summary>
+
+[![Threat Wall Minimal — synthetic Demo preview.](screenshots/threat-wall-demo-still.webp)](screenshots/threat-wall-demo-still.webp)
 
 </details>
 
@@ -77,14 +77,14 @@ visualizations. Earth imagery is historical and illustrative, not live satellite
 
 *Nexus / Orbit (1.20.0, refined in 1.20.8):* an orbital relationship view with country flags, observed port satellites, adaptive placement of up to 32 countries and ten ports per country, a six-minute living orbit with varied radii and a wider responsive canvas, neutral heartbeat and double-ended fading event signals and recent protection records.
 
-[![Nexus Orbit — synthetic Demo preview.](screenshots/nexus-orbit-demo-still.webp)](screenshots/nexus-orbit-demo-still.webp)
-
-<details>
-<summary>Watch the animated Demo recording</summary>
-
 *Nexus / Orbit — animated synthetic Demo capture (recorded before 019e). The motion is a wallboard animation, not evidence of actual traffic or measured geographic threats.*
 
 [![Animated Nexus Orbit demo showing country flags, port satellites and simulated event activity.](screenshots/nexus-orbit-demo.gif)](screenshots/nexus-orbit-demo.gif)
+
+<details>
+<summary>View the still image</summary>
+
+[![Nexus Orbit — synthetic Demo preview.](screenshots/nexus-orbit-demo-still.webp)](screenshots/nexus-orbit-demo-still.webp)
 
 </details>
 
@@ -92,14 +92,14 @@ visualizations. Earth imagery is historical and illustrative, not live satellite
 
 *Threat Tree / Living Canopy (1.23.0, refined in 1.23.7):* a living geographic hierarchy from the firewall root to observed country, family and port branches, with a tapered trunk, asymmetric limbs, circular port tips, gentle canopy sway, independent port-tip ageing tied to Thermal memory duration, fading parents, snapshot-based restoration after tab changes and symbolic event lights. DNS remains local. Forest Observatory adds a dedicated forest/sage palette, an intelligence briefing, protection mix, four independent smooth activity curves and a chronological event feed around the unchanged tree.
 
-[![Threat Tree Living Canopy — synthetic Demo preview.](screenshots/threat-tree-demo-still.webp)](screenshots/threat-tree-demo-still.webp)
-
-<details>
-<summary>Watch the animated Demo recording</summary>
-
 *Threat Tree / Living Canopy — animated synthetic Demo capture (1.23.7, Forest Observatory). The branches grow and wither, and symbolic event lights follow the hierarchy. This is a recording, not a live feed or a geographic threat ranking.*
 
 [![Animated Threat Tree Living Canopy showing a forest-green wallboard, country branches, fading port tips, activity curves and simulated observations.](screenshots/threat-tree-demo.gif)](screenshots/threat-tree-demo.gif)
+
+<details>
+<summary>View the still image</summary>
+
+[![Threat Tree Living Canopy — synthetic Demo preview.](screenshots/threat-tree-demo-still.webp)](screenshots/threat-tree-demo-still.webp)
 
 </details>
 

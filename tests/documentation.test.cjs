@@ -89,9 +89,22 @@ test('the visual documentation covers every Skin and Feel, style comparisons and
     assert.ok(readme.includes(`(docs/screenshots/${key}-thumb.webp)](docs/FEEL-GALLERY.md#${anchor})`), heading);
     assert.ok(gallery.includes(`](#${anchor})`), heading);
   }
-  for (const file of ['sentinel-demo-preview.gif', 'threat-wall-demo.gif', 'nexus-orbit-demo.gif', 'threat-tree-demo.gif']) {
-    assert.ok(gallery.includes(`screenshots/${file}`), file);
+  const animatedFeels = [
+    ['Sentinel / Futuristic', 'sentinel-demo-preview.gif', 'sentinel-demo.webp'],
+    ['Threat Wall / Minimal', 'threat-wall-demo.gif', 'threat-wall-demo-still.webp'],
+    ['Nexus / Orbit', 'nexus-orbit-demo.gif', 'nexus-orbit-demo-still.webp'],
+    ['Threat Tree / Living Canopy', 'threat-tree-demo.gif', 'threat-tree-demo-still.webp'],
+  ];
+  for (const [heading, animation, still] of animatedFeels) {
+    const section = gallery.split(`## ${heading}\n`)[1].split('\n## ')[0];
+    const [visible, collapsed] = section.split('<details>');
+    assert.ok(visible.includes(`](screenshots/${animation})`), heading);
+    assert.ok(!visible.includes(`](screenshots/${still})`), heading);
+    assert.ok(collapsed.startsWith('\n<summary>View the still image</summary>'), heading);
+    assert.ok(collapsed.includes(`](screenshots/${still})`), heading);
+    assert.ok(!collapsed.includes(`](screenshots/${animation})`), heading);
   }
+  assert.equal((gallery.match(/<details>/g) || []).length, animatedFeels.length);
   for (const file of ['command-center-demo.webp', 'security-operations-demo.webp', 'sentinel-demo.webp', 'tactical-demo.webp', 'threat-wall-demo-still.webp', 'nexus-orbit-demo-still.webp', 'threat-tree-demo-still.webp']) {
     assert.ok(gallery.includes(`screenshots/${file}`), file);
   }

@@ -101,7 +101,7 @@ extracted; no new observation or graphic was introduced.
 The three `*-demo-still.webp` images for Threat Wall, Nexus and Threat Tree
 are first-frame extracts from their corresponding Demo GIFs, at the GIF’s
 original dimensions, encoded as WebP quality 91 with no source metadata.
-They provide larger static previews before opening the animations.
+They provide full-size static alternatives to the animations.
 
 The exact bundled files are listed in [SHA256SUMS](SHA256SUMS); verify
 from this directory with `sha256sum -c SHA256SUMS`.

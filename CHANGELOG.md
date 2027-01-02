@@ -1,5 +1,9 @@
 # Changelog
 
+## Documentation after 1.23.7 (019f-docs4)
+
+- Show the four available Demo animations directly in the Feel Gallery, with expandable still-image alternatives. Keep README thumbnails static and retain the three still-only Feels. No runtime or image version changes.
+
 ## Documentation after 1.23.7 (019f-docs3)
 
 - Add a dedicated Feel Gallery for all seven Situation Room layouts, with linked static Demo thumbnails in the README and existing full-size captures and animations on the gallery page. Keep Skin examples separate and retain User Guide instructions and Live captures. No runtime or image version changes.
