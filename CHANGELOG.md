@@ -1,5 +1,9 @@
 # Changelog
 
+## Documentation after 1.23.7 (019f-docs2)
+
+- Replace the Threat Wall / Minimal Live still in the README with an animated synthetic Demo capture. Retain the Live still in the User Guide and add the animation, provenance and source inventory. No runtime or image version changes.
+
 ## Documentation after 1.23.7 (019f-docs)
 
 - Add the maintainer’s animated Forest Observatory Demo capture to the README and User Guide gallery, with recorded provenance, SHA-256 and exact source inventory. Complete the Living Canopy documentation without changing the runtime or image version.

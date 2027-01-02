@@ -38,6 +38,14 @@ audio or external dependency is added. See the [screenshot inventory](screenshot
 for conversion details and checksums. Existing attribution and terms remain
 unchanged.
 
+## 019f-docs2 — Threat Wall capture follow-up
+
+The maintainer-supplied animated Threat Wall / Minimal capture is visibly
+labelled Demo and uses the existing map artwork and UI. No new artwork,
+real firewall records, audio or external dependency is added. See the
+[screenshot inventory](screenshots/README.md) for conversion details and
+checksums. Existing attribution and terms remain unchanged.
+
 ## Verified candidate (historical)
 
 - Version: `1.0.0-rc.1`; revision

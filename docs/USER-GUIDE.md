@@ -346,6 +346,16 @@ Unskinned wallboard, synthetic Demo activity. [See the other Feels and Skins](#s
 </details>
 
 <details>
+<summary>Threat Wall / Minimal — animated synthetic Demo recording</summary>
+
+[![Animated Threat Wall Minimal with simulated counters, dotted atlas with fading trails, country ranking and four smooth activity curves.](screenshots/threat-wall-demo.gif)](screenshots/threat-wall-demo.gif)
+
+Unskinned wallboard, synthetic Demo activity. The animation is a recording,
+not a live feed or a geographic threat ranking.
+
+</details>
+
+<details>
 <summary>Threat Wall / Minimal — real Live capture (1.19.1)</summary>
 
 [![Threat Wall Minimal showing live counters, dotted atlas with fading trails, country ranking and four smooth activity curves.](screenshots/threat-wall-live.webp)](screenshots/threat-wall-live.webp)

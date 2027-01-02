@@ -71,6 +71,16 @@ show the explicit Demo labels, the one-minute Thermal memory and
 five-minute activity buckets; no real firewall events or IP addresses
 are represented. The original MKV is kept outside the repository.
 
+The maintainer supplied `film-2027-01-02_13.42.00.mkv` on 2027-01-02,
+a 3072 × 1728 recording of Threat Wall / Minimal in synthetic Demo mode.
+The full video was converted to `threat-wall-demo.gif` at 1152 × 648,
+10 fps (96 frames, 9.6 seconds, 627,944 bytes), using Lanczos scaling,
+a 128-colour adaptive palette and ordered dithering with a continuous
+loop. Audio and source metadata were omitted. No UI, events or text
+were added or altered. The recording is visibly labelled Demo; no real
+firewall events or IP addresses are represented. The original MKV is
+kept outside the repository.
+
 The exact bundled files are listed in [SHA256SUMS](SHA256SUMS); verify
 from this directory with `sha256sum -c SHA256SUMS`.
 

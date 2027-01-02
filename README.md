@@ -44,15 +44,15 @@ before installing.
 
 *New in [1.19.0](https://github.com/raffe1234/ipfire-threatmap/releases/tag/v1.19.0), refined in [1.19.1](https://github.com/raffe1234/ipfire-threatmap/releases/tag/v1.19.1) — Threat Wall / Minimal.* A black dotted atlas with moving fade trails, quiet live session counters, a top-five country ranking and a four-colour activity chart. Designed for a clean, full-screen TV wallboard.
 
+*Threat Wall / Minimal — animated synthetic Demo capture. Moving event lights and country counts represent fictional observations, not actual network routes or a threat ranking.*
+
+[![Animated Threat Wall Minimal showing a dotted world map, fading event trails, simulated session counters, country ranking and smooth activity curves.](docs/screenshots/threat-wall-demo.gif)](docs/screenshots/threat-wall-demo.gif)
+
 *Nexus / Orbit (1.20.0, refined in 1.20.8):* an orbital relationship view with country flags, observed port satellites, adaptive placement of up to 32 countries and ten ports per country, a six-minute living orbit with varied radii and a wider responsive canvas, neutral heartbeat and double-ended fading event signals and recent protection records. All seven Feels support Original, Light, Dark and Follow System in Settings → General; each retains its distinct layout and native dark palette.
 
 *Nexus / Orbit — animated synthetic Demo capture (recorded before 019e). The motion is a wallboard animation, not evidence of actual traffic or measured geographic threats.*
 
 [![Animated Nexus Orbit demo showing country flags, port satellites and simulated event activity.](docs/screenshots/nexus-orbit-demo.gif)](docs/screenshots/nexus-orbit-demo.gif)
-
-[![Threat Wall Minimal Situation Room showing a dotted world map, fading event trails, live session counters, country ranking and smooth activity curves.](docs/screenshots/threat-wall-live.webp)](docs/screenshots/threat-wall-live.webp)
-
-*Threat Wall capture: Live, all firewalls. Country associations are estimates, not actual network routes or threat rankings.*
 
 *Situation Room — Sentinel / Futuristic. Animated Demo recording (9-second loop), not a live feed.* [View the still image instead.](docs/screenshots/sentinel-demo.webp)
 
@@ -62,7 +62,7 @@ before installing.
 
 [![Threat Operations Tactical Situation Room showing the receiver coverage needle, dark maritime map with simulated event echoes, Watch Ring, rankings and observation telemetry.](docs/screenshots/tactical-demo.webp)](docs/screenshots/tactical-demo.webp)
 
-The other event captures on this page show synthetic Demo activity. No capture is a country threat ranking.
+All event captures on this page show synthetic Demo activity. No capture is a country threat ranking.
 
 ### Make it yours
 
