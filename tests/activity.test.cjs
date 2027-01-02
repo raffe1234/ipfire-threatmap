@@ -65,11 +65,11 @@ test('Tactical requests optional aligned Watch Ring from the same source and ref
  assert.ok(delays.includes(5200));assert.ok(doc.getElementById('activity-coverage').textContent.startsWith('Last 24 hours'));
 });
 
-test('Living Canopy requests minute detail only for last-hour reports with unchanged source scope',async()=>{
+test('Living Canopy uses standard activity buckets for every source and period',async()=>{
  const vm=require('node:vm'),fs=require('node:fs');
  for(const [source,view,feel,period,suffix] of [
-  ['demo','situationroom','threat-tree','1h','&resolution=minute'],
-  ['live','situationroom','threat-tree','1h','&resolution=minute'],
+  ['demo','situationroom','threat-tree','1h',''],
+  ['live','situationroom','threat-tree','1h',''],
   ['demo','situationroom','threat-tree','24h',''],
   ['demo','situationroom','nexus','1h',''],
   ['live','overview','threat-tree','1h','']

@@ -1892,7 +1892,7 @@
       const length=d?.buckets?.length||0,from=Date.parse(d?.from),to=Date.parse(d?.to);
       const time=t=>new Date(t).toISOString().slice(period==='1h'?11:5,16).replace('T',' ');
       write('tree-activity-axis',length&&Number.isFinite(from)&&Number.isFinite(to)?`${time(from)} → ${time(to)} UTC · ${d.requested_seconds/length/60}-min buckets`:'Activity history unavailable');
-      coverage.textContent=d?`Session totals · ${name} · ${fmt(d.observed_seconds/60)}/${fmt(d.requested_seconds/60)} min observed · Individual scales (records/bucket) · gaps: missing${period==='1h'?'':' · open marks: partial'}`:`Session totals · ${name} activity unavailable`;
+      coverage.textContent=d?`Session totals · ${name} · ${fmt(d.observed_seconds/60)}/${fmt(d.requested_seconds/60)} min observed · Individual scales (records/bucket) · gaps: missing · open marks: partial`:`Session totals · ${name} activity unavailable`;
       const key=JSON.stringify([d?.from,d?.to,d?.requested_seconds,d?.buckets]);
       if(rendered.get('tree-charts')===key)return;
       rendered.set('tree-charts',key);

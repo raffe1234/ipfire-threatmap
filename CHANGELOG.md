@@ -1,5 +1,9 @@
 # Changelog
 
+## Patch 019f-fix7 — Smooth Forest Observatory curves (1.23.7)
+
+- Restore standard five-minute activity buckets in the last-hour Living Canopy curves for Live and Demo. Keep the compact scroll-free wallboard and open markers for partially observed buckets. Remove the unused minute-resolution request option; longer periods and all other Feels retain their existing resolution.
+
 ## Patch 019f-fix6 — Forest Observatory fit and activity detail (1.23.6)
 
 - Fit the four charts and protection mix within the wallboard, with a compact two-line recent feed that adapts to available space. Small viewports retain normal page scrolling.

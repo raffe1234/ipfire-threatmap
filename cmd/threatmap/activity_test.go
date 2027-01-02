@@ -270,44 +270,21 @@ func TestActivityWatchWaitsForFinalMinute(t *testing.T) {
 	}
 }
 
-func TestActivityMinuteDetailPreservesSourceAndCoverage(t *testing.T) {
-	now := time.Now()
-	s := newDemoStore()
-	s.activity, _ = newActivity(now, nil, "demo")
-	m := now.Unix()/60 - 1
-	s.activity.put(activityMinute{Minute: m, Received: 8, Matched: 3, IPS: 2, Blocklists: 1, DNS: 4, Valid: true, ProtectionObserved: true, DNSObserved: true})
-	// One observed zero, followed by a missing minute and a nonzero minute.
-	s.activity.put(activityMinute{Minute: m - 2, Valid: true, ProtectionObserved: true, DNSObserved: true})
-	read := func(query string) activityReport {
-		t.Helper()
-		w := httptest.NewRecorder()
-		activityHandler(s)(w, httptest.NewRequest("GET", "/api/demo/activity?"+query, nil))
-		var r activityReport
-		if err := json.Unmarshal(w.Body.Bytes(), &r); err != nil || w.Code != 200 {
-			t.Fatal(w.Code, err)
-		}
-		return r
+func TestActivityFiveMinuteBucketsPreservePartialCoverage(t *testing.T) {
+	now := activityStart().Truncate(time.Minute)
+	a, _ := newActivity(now, nil, "demo")
+	m := now.Unix() / 60
+	a.put(activityMinute{Minute: m - 1, Received: 8, Matched: 3, IPS: 2, Blocklists: 1, DNS: 4, Valid: true, ProtectionObserved: true, DNSObserved: true})
+	a.put(activityMinute{Minute: m - 3, Valid: true, ProtectionObserved: true, DNSObserved: true})
+	for minute := m - 10; minute < m-5; minute++ {
+		a.put(activityMinute{Minute: minute, Valid: true, ProtectionObserved: true, DNSObserved: true})
 	}
-	coarse := read("period=1h")
-	fine := read("period=1h&resolution=minute")
-	if len(coarse.Buckets) != 12 || len(fine.Buckets) != 60 || fine.Mode != "demo" || fine.Period != coarse.Period || fine.ObservedSeconds != coarse.ObservedSeconds || fine.Received != coarse.Received || fine.Matched != coarse.Matched || fine.DNS != coarse.DNS || fine.IPS != coarse.IPS || fine.Blocklists != coarse.Blocklists {
-		t.Fatal("resolution altered data or source", coarse, fine)
+	r := a.report(now, historyPeriods["1h"])
+	if len(r.Buckets) != 12 || r.Mode != "demo" || r.ObservedSeconds != 420 || r.RequestedSeconds != 3600 || r.Received != 8 || r.Matched != 3 || r.IPS != 2 || r.Blocklists != 1 || r.DNS != 4 {
+		t.Fatal("wrong last-hour report", r)
 	}
-	var observed, zero, missing int
-	for _, b := range fine.Buckets {
-		switch {
-		case b.ObservedSeconds == 0:
-			missing++
-		case b.Matched == 0:
-			zero++
-		case b.Matched == 3 && b.ObservedSeconds == 60:
-			observed++
-		}
-	}
-	if observed != 1 || zero != 1 || missing != 58 {
-		t.Fatal("wrong minute coverage", observed, zero, missing)
-	}
-	if len(read("period=24h&resolution=minute").Buckets) != 24 {
-		t.Fatal("minute resolution must remain bounded to one hour")
+	missing, zero, partial := r.Buckets[9], r.Buckets[10], r.Buckets[11]
+	if missing.ObservedSeconds != 0 || zero.ObservedSeconds != 300 || zero.Matched != 0 || partial.ObservedSeconds != 120 || partial.Matched != 3 || partial.ProtectionObservedSeconds != 120 || partial.DNSObservedSeconds != 120 {
+		t.Fatal("missing, observed zero and partial coverage must remain distinct", missing, zero, partial)
 	}
 }
