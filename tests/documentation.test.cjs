@@ -15,7 +15,7 @@ test('every documentation capture is referenced, reviewed and explicitly include
   assert.deepEqual(files, [...images, 'README.md', 'SHA256SUMS'].sort());
 
   const referenced = new Set();
-  for (const doc of ['README.md', 'docs/USER-GUIDE.md']) {
+  for (const doc of ['README.md', 'docs/USER-GUIDE.md', 'docs/FEEL-GALLERY.md']) {
     const markdown = fs.readFileSync(path.join(root, doc), 'utf8');
     for (const [, href] of markdown.matchAll(/\]\(((?:docs\/)?screenshots\/[^\s)]+\.(?:webp|gif))\)/g)) {
       const file = path.posix.normalize(path.posix.join(path.posix.dirname(doc), href));
@@ -67,15 +67,38 @@ test('the visual documentation covers every Skin and Feel, style comparisons and
   assert.match(guide, /Nexus \/ Orbit — real Live capture/);
   assert.match(guide, /Threat Wall \/ Minimal — real Live capture/);
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
+  assert.ok(guide.includes('FEEL-GALLERY.md'));
+  const gallery = fs.readFileSync(path.join(root, 'docs/FEEL-GALLERY.md'), 'utf8');
+  assert.match(readme, /More may come\.\.\./);
+  assert.ok(!/docs\/screenshots\/[^)]+\.gif/.test(readme), 'README should not embed animations');
   assert.ok(!readme.includes('docs/screenshots/threat-wall-live.webp'));
-  assert.ok(readme.includes('docs/screenshots/threat-wall-demo.gif'));
   assert.ok(!readme.includes('docs/screenshots/nexus-orbit-live.webp'));
-  assert.ok(readme.includes('docs/screenshots/nexus-orbit-demo.gif'));
-  assert.ok(readme.includes('docs/screenshots/threat-tree-demo.gif'));
-  assert.match(readme, /Threat Tree \/ Living Canopy — animated synthetic Demo capture/);
-  assert.match(readme, /Nexus \/ Orbit — animated synthetic Demo capture/);
-  assert.match(readme, /Threat Wall \/ Minimal — animated synthetic Demo capture/);
-  assert.ok(fs.readFileSync(path.join(root, 'README.md'), 'utf8').includes('docs/screenshots/tactical-demo.webp'));
+  const feels = [
+    ['Command Center', 'command-center'],
+    ['Security Operations', 'security-operations'],
+    ['Sentinel / Futuristic', 'sentinel'],
+    ['Threat Operations / Tactical', 'tactical'],
+    ['Threat Wall / Minimal', 'threat-wall'],
+    ['Nexus / Orbit', 'nexus-orbit'],
+    ['Threat Tree / Living Canopy', 'threat-tree'],
+  ];
+  const headings = [...gallery.matchAll(/^## (.+)$/gm)].map(([, heading]) => heading);
+  assert.deepEqual(headings, feels.map(([heading]) => heading));
+  for (const [heading, key] of feels) {
+    const anchor = heading.toLowerCase().replace(/\//g, '').replace(/ /g, '-');
+    assert.ok(readme.includes(`(docs/screenshots/${key}-thumb.webp)](docs/FEEL-GALLERY.md#${anchor})`), heading);
+    assert.ok(gallery.includes(`](#${anchor})`), heading);
+  }
+  for (const file of ['sentinel-demo-preview.gif', 'threat-wall-demo.gif', 'nexus-orbit-demo.gif', 'threat-tree-demo.gif']) {
+    assert.ok(gallery.includes(`screenshots/${file}`), file);
+  }
+  for (const file of ['command-center-demo.webp', 'security-operations-demo.webp', 'sentinel-demo.webp', 'tactical-demo.webp', 'threat-wall-demo-still.webp', 'nexus-orbit-demo-still.webp', 'threat-tree-demo-still.webp']) {
+    assert.ok(gallery.includes(`screenshots/${file}`), file);
+  }
+  assert.match(gallery, /Nexus \/ Orbit — animated synthetic Demo capture \(recorded before 019e\)/);
+  assert.ok(gallery.includes('USER-GUIDE.md#skin-gallery'));
+  const dockerfile = fs.readFileSync(path.join(root, 'Dockerfile'), 'utf8');
+  assert.match(dockerfile, /^COPY .*docs\/FEEL-GALLERY\.md .*\.\/docs\//m);
 });
 
 test('PowerShell quick start uses a single-line Docker command with the same ports, volumes and safety flags',()=>{

@@ -1,6 +1,6 @@
 # Documentation captures
 
-[Project overview](../../README.md) · [User guide and Skin gallery](../USER-GUIDE.md#skin-gallery) · [Licenses and credits](../LICENSES.md)
+[Project overview](../../README.md) · [Feel Gallery](../FEEL-GALLERY.md) · [User guide and Skin gallery](../USER-GUIDE.md#skin-gallery) · [Licenses and credits](../LICENSES.md)
 
 These are screenshots and animations of IPFire ThreatMap, not
 illustrative mockups. Event visualizations use synthetic Demo data except
@@ -80,6 +80,28 @@ loop. Audio and source metadata were omitted. No UI, events or text
 were added or altered. The recording is visibly labelled Demo; no real
 firewall events or IP addresses are represented. The original MKV is
 kept outside the repository.
+
+## Feel thumbnails (019f-docs3)
+
+The seven 480 × 270 WebP thumbnails are reduced-size versions of the existing
+synthetic Demo captures. Each uses Lanczos scaling with aspect ratio preserved,
+WebP quality 83 and no source metadata. For animations, the first frame was
+extracted; no new observation or graphic was introduced.
+
+| Thumbnail | Source capture |
+| --- | --- |
+| `command-center-thumb.webp` | `command-center-demo.webp` |
+| `security-operations-thumb.webp` | `security-operations-demo.webp` |
+| `sentinel-thumb.webp` | `sentinel-demo.webp` |
+| `tactical-thumb.webp` | `tactical-demo.webp` |
+| `threat-wall-thumb.webp` | `threat-wall-demo.gif` |
+| `nexus-orbit-thumb.webp` | `nexus-orbit-demo.gif` |
+| `threat-tree-thumb.webp` | `threat-tree-demo.gif` |
+
+The three `*-demo-still.webp` images for Threat Wall, Nexus and Threat Tree
+are first-frame extracts from their corresponding Demo GIFs, at the GIF’s
+original dimensions, encoded as WebP quality 91 with no source metadata.
+They provide larger static previews before opening the animations.
 
 The exact bundled files are listed in [SHA256SUMS](SHA256SUMS); verify
 from this directory with `sha256sum -c SHA256SUMS`.

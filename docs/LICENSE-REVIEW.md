@@ -46,6 +46,13 @@ real firewall records, audio or external dependency is added. See the
 [screenshot inventory](screenshots/README.md) for conversion details and
 checksums. Existing attribution and terms remain unchanged.
 
+## 019f-docs3 — Separate Feel Gallery
+
+Static previews and thumbnails are derived only from existing reviewed
+Demo captures. No new artwork, real firewall records or external
+dependencies are added. See the [screenshot inventory](screenshots/README.md)
+for provenance and checksums. Existing attribution and terms remain unchanged.
+
 ## Verified candidate (historical)
 
 - Version: `1.0.0-rc.1`; revision

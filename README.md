@@ -19,7 +19,7 @@ component. See [GitHub Releases](https://github.com/raffe1234/ipfire-threatmap/r
 for published versioned images, checksums and corresponding source collections.
 Published images support Linux AMD64 and ARM64. Start with a published version if available; building from source is optional.
 
-[Try Demo](#try-demo) · [Install (Docker run)](#quick-start-docker-run-with-real-data) · [Windows PowerShell](#quick-start-windows-powershell) · [Install (Compose)](#quick-start-docker-compose) · [First use](#quick-start-usage) · [Direct links](#direct-links) · [User guide](docs/USER-GUIDE.md) · [Installation guide](docs/INSTALL.md) · [FAQ](docs/FAQ.md) · [Support](#support-and-contributing)
+[Try Demo](#try-demo) · [Install (Docker run)](#quick-start-docker-run-with-real-data) · [Windows PowerShell](#quick-start-windows-powershell) · [Install (Compose)](#quick-start-docker-compose) · [First use](#quick-start-usage) · [Direct links](#direct-links) · [Feel Gallery](docs/FEEL-GALLERY.md) · [User guide](docs/USER-GUIDE.md) · [Installation guide](docs/INSTALL.md) · [FAQ](docs/FAQ.md) · [Support](#support-and-contributing)
 
 ## What it does
 
@@ -36,31 +36,20 @@ before installing.
 
 ## See it in action
 
-*Threat Tree / Living Canopy (1.23.0, refined in 1.23.7):* a living geographic hierarchy from the firewall root to observed country, family and port branches, with a tapered trunk, asymmetric limbs, circular port tips, gentle canopy sway, independent port-tip ageing tied to Thermal memory duration, fading parents, snapshot-based restoration after tab changes and symbolic event lights. DNS remains local. Forest Observatory adds a dedicated forest/sage palette, an intelligence briefing, protection mix, four independent smooth activity curves and a chronological event feed around the unchanged tree.
+### Situation Room Feels
 
-*Threat Tree / Living Canopy — animated synthetic Demo capture (1.23.7, Forest Observatory). The branches grow and wither, and symbolic event lights follow the hierarchy. This is a recording, not a live feed or a geographic threat ranking.*
+Seven distinct wallboard designs. Select a thumbnail to open its full-size
+examples and description in the [Feel Gallery](docs/FEEL-GALLERY.md).
 
-[![Animated Threat Tree Living Canopy showing a forest-green wallboard, country branches, fading port tips, activity curves and simulated observations.](docs/screenshots/threat-tree-demo.gif)](docs/screenshots/threat-tree-demo.gif)
+| **Command Center** | **Security Operations** | **Sentinel / Futuristic** |
+| :---: | :---: | :---: |
+| [![Command Center — Demo thumbnail](docs/screenshots/command-center-thumb.webp)](docs/FEEL-GALLERY.md#command-center) | [![Security Operations — Demo thumbnail](docs/screenshots/security-operations-thumb.webp)](docs/FEEL-GALLERY.md#security-operations) | [![Sentinel / Futuristic — Demo thumbnail](docs/screenshots/sentinel-thumb.webp)](docs/FEEL-GALLERY.md#sentinel--futuristic) |
+| **Threat Operations / Tactical** | **Threat Wall / Minimal** | **Nexus / Orbit** |
+| [![Threat Operations / Tactical — Demo thumbnail](docs/screenshots/tactical-thumb.webp)](docs/FEEL-GALLERY.md#threat-operations--tactical) | [![Threat Wall / Minimal — Demo thumbnail](docs/screenshots/threat-wall-thumb.webp)](docs/FEEL-GALLERY.md#threat-wall--minimal) | [![Nexus / Orbit — Demo thumbnail](docs/screenshots/nexus-orbit-thumb.webp)](docs/FEEL-GALLERY.md#nexus--orbit) |
+| **Threat Tree / Living Canopy** | | |
+| [![Threat Tree / Living Canopy — Demo thumbnail](docs/screenshots/threat-tree-thumb.webp)](docs/FEEL-GALLERY.md#threat-tree--living-canopy) | *More may come...* | |
 
-*New in [1.19.0](https://github.com/raffe1234/ipfire-threatmap/releases/tag/v1.19.0), refined in [1.19.1](https://github.com/raffe1234/ipfire-threatmap/releases/tag/v1.19.1) — Threat Wall / Minimal.* A black dotted atlas with moving fade trails, quiet live session counters, a top-five country ranking and a four-colour activity chart. Designed for a clean, full-screen TV wallboard.
-
-*Threat Wall / Minimal — animated synthetic Demo capture. Moving event lights and country counts represent fictional observations, not actual network routes or a threat ranking.*
-
-[![Animated Threat Wall Minimal showing a dotted world map, fading event trails, simulated session counters, country ranking and smooth activity curves.](docs/screenshots/threat-wall-demo.gif)](docs/screenshots/threat-wall-demo.gif)
-
-*Nexus / Orbit (1.20.0, refined in 1.20.8):* an orbital relationship view with country flags, observed port satellites, adaptive placement of up to 32 countries and ten ports per country, a six-minute living orbit with varied radii and a wider responsive canvas, neutral heartbeat and double-ended fading event signals and recent protection records. All seven Feels support Original, Light, Dark and Follow System in Settings → General; each retains its distinct layout and native dark palette.
-
-*Nexus / Orbit — animated synthetic Demo capture (recorded before 019e). The motion is a wallboard animation, not evidence of actual traffic or measured geographic threats.*
-
-[![Animated Nexus Orbit demo showing country flags, port satellites and simulated event activity.](docs/screenshots/nexus-orbit-demo.gif)](docs/screenshots/nexus-orbit-demo.gif)
-
-*Situation Room — Sentinel / Futuristic. Animated Demo recording (9-second loop), not a live feed.* [View the still image instead.](docs/screenshots/sentinel-demo.webp)
-
-[![Animated Sentinel Situation Room showing a satellite-style globe, simulated event paths, counters and activity charts.](docs/screenshots/sentinel-demo-preview.gif)](docs/screenshots/sentinel-demo.webp)
-
-*Introduced in [1.13.5](https://github.com/raffe1234/ipfire-threatmap/releases/tag/v1.13.5) — Threat Operations / Tactical.* A maritime-inspired console with a five-minute activity-sector Watch Ring, a receiver coverage needle and short radar-style map echoes.
-
-[![Threat Operations Tactical Situation Room showing the receiver coverage needle, dark maritime map with simulated event echoes, Watch Ring, rankings and observation telemetry.](docs/screenshots/tactical-demo.webp)](docs/screenshots/tactical-demo.webp)
+[Explore the full Feel Gallery](docs/FEEL-GALLERY.md) — including animated Demo recordings.
 
 All event captures on this page show synthetic Demo activity. No capture is a country threat ranking.
 
@@ -81,15 +70,7 @@ and open its link directly on a TV.
 **Display Rotation:** Automatically cycle through selected Situation Room Feels or saved Display Profiles, with individual display times, configurable or shuffled order and optional fade, crossfade or dramatic transitions. Save a named rotation and copy its direct TV link; no browser-specific setup is needed on the TV. See [the User Guide](docs/USER-GUIDE.md#display-rotation).
 
 <details>
-<summary>See Command Center, Security Operations and Dashboard</summary>
-
-### Command Center
-
-![Command Center Situation Room with a flat world map, recent simulated events and protection activity counters.](docs/screenshots/command-center-demo.webp)
-
-### Security Operations
-
-![Security Operations Situation Room with a glowing world map, observation coverage, event feed and protection trend charts.](docs/screenshots/security-operations-demo.webp)
+<summary>See the Dashboard</summary>
 
 ### Dashboard
 
@@ -114,7 +95,7 @@ continue down the same Demo page.
 
 </details>
 
-Screenshots and the animated preview are real application captures; some are resized or cropped for documentation.
+Screenshots and gallery animations are real application captures; some are resized or cropped for documentation.
 See [map and flag credits](docs/LICENSES.md#third-party-components), [Sentinel imagery credits](docs/LICENSES.md#sentinel-satellite-imagery-fix21) and [Skin artwork credits](docs/LICENSES.md#immersive-skin-artwork-016e).
 
 ## Try Demo

@@ -1,5 +1,9 @@
 # Changelog
 
+## Documentation after 1.23.7 (019f-docs3)
+
+- Add a dedicated Feel Gallery for all seven Situation Room layouts, with linked static Demo thumbnails in the README and existing full-size captures and animations on the gallery page. Keep Skin examples separate and retain User Guide instructions and Live captures. No runtime or image version changes.
+
 ## Documentation after 1.23.7 (019f-docs2)
 
 - Replace the Threat Wall / Minimal Live still in the README with an animated synthetic Demo capture. Retain the Live still in the User Guide and add the animation, provenance and source inventory. No runtime or image version changes.

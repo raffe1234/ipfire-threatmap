@@ -1,6 +1,6 @@
 # IPFire ThreatMap — User guide
 
-[Overview](../README.md) · [Install and operate](INSTALL.md) · [FAQ](FAQ.md) · [Releases](https://github.com/raffe1234/ipfire-threatmap/releases)
+[Overview](../README.md) · [Feel Gallery](FEEL-GALLERY.md) · [Install and operate](INSTALL.md) · [FAQ](FAQ.md) · [Releases](https://github.com/raffe1234/ipfire-threatmap/releases)
 
 This guide describes the current interface. The Settings help links open this
 guide on GitHub in a new tab; the display itself works on your LAN without
@@ -289,6 +289,8 @@ Medium and Extreme, with denser backing behind small data text. Saved display pr
 
 **Feels**
 
+Explore all seven layouts in the [Feel Gallery](FEEL-GALLERY.md), with screenshots and animated Demo recordings.
+
 - **Command Center:** classic overview with the map and compact operational panels.
 - **Security Operations:** flat world map, dense monitoring panels, trend
   chart and activity spectrum.
@@ -341,7 +343,7 @@ Medium and Extreme, with denser backing behind small data text. Saved display pr
 
 [![Threat Operations Tactical with its coverage gauge, radar-style map, Watch Ring and recent events.](screenshots/tactical-demo.webp)](screenshots/tactical-demo.webp)
 
-Unskinned wallboard, synthetic Demo activity. [See the other Feels and Skins](#skin-gallery).
+Unskinned wallboard, synthetic Demo activity. [See all Feels](FEEL-GALLERY.md) or [Skins](#skin-gallery).
 
 </details>
 
@@ -537,7 +539,7 @@ country threat rankings or live sky and weather conditions. All examples
 in the following three groups use the Extreme style and showcase the three
 original Feels. Tactical, Threat Wall / Minimal, Nexus / Orbit and Threat Tree /
 Living Canopy are shown separately above without Skins; all four are also available in the
-[README gallery](../README.md#see-it-in-action).
+[Feel Gallery](FEEL-GALLERY.md).
 Click a Skin image to open its full-size 1920 × 1080 capture.
 
 <details>
