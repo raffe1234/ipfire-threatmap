@@ -1,5 +1,9 @@
 # Changelog
 
+## Patch 019f-fix5 — Forest Observatory (1.23.5)
+
+- Give Living Canopy a dedicated forest/sage composition: intelligence briefing, enlarged protection mix and four smooth session-counter charts on the left; source status, received messages and chronological observations on the right. Shared UTC history buckets retain gaps, with labelled independent count scales. The geographic tree, memory and motion engines remain unchanged.
+
 ## Patch 019f-fix4 — Living Canopy rotation support (1.23.4)
 
 - Accept Threat Tree / Living Canopy in server-validated named Feel rotations and Display Profiles. Check browser/server Feel parity and exercise ordered and shuffled rotation playback.

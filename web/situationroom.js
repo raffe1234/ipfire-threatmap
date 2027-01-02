@@ -955,11 +955,12 @@
     // counter is visible in Minimal. Both writers retain their own DOM IDs.
     total.hidden=true;total.after(session);
   }
-  function minimalActivityPaths(report){
+  function minimalActivityPaths(report,independent=false){
     const series=activitySeries(report),length=series[0].points.length;
-    const peak=Math.max(1,...series.flatMap(s=>s.points.filter(p=>p.full).map(p=>p.count)));
-    const x=i=>12+976*(i+.5)/Math.max(1,length),y=n=>91-82*n/peak;
+    const commonPeak=Math.max(1,...series.flatMap(s=>s.points.filter(p=>p.full).map(p=>p.count)));
+    const x=i=>12+976*(i+.5)/Math.max(1,length);
     return series.map(({family,points})=>{
+      const peak=independent?Math.max(1,...points.filter(p=>p.full).map(p=>p.count)):commonPeak,y=n=>91-82*n/peak;
       const runs=[];let run=[];
       for(let i=0;i<points.length;i++){
         const p=points[i];
@@ -967,7 +968,7 @@
         else if(run.length){runs.push(run);run=[];}
       }
       if(run.length)runs.push(run);
-      return {family,runs:runs.map(points=>{
+      return {family,peak,runs:runs.map(points=>{
         const [firstX,firstY]=points[0],last=points.at(-1);
         let line=`M${firstX} ${firstY}`;
         if(points.length===1)line+=`h1`;
@@ -1227,7 +1228,7 @@
       const scope=document.createElement('p');scope.id='nexus-scope';scope.textContent='Waiting for observations';
       const controls=document.createElement('div');controls.className='nexus-controls';
       const details=document.createElement('details'),summary=document.createElement('summary'),note=document.createElement('p');
-      summary.textContent=tree?'Tree details':'Orbit details';note.textContent=tree?'Geographic groups, not network routes or unique attacks. Thermal memory sets the time since a tip was last newly observed; individual ports and their last active parent wither together. Opening or reconnecting restores only recent retained observations at their original server-relative age; no old or expired tips are renewed. Restore is limited to the retained event rings. Counts are observations since each active tip appeared, including active tips not displayed, not a rolling total. Up to 12 countries and three observed TCP/UDP ports per family; other active tips may be omitted. Thermal memory Off shows retained records without withering. Lights show selected observations, not delivery or severity. DNS is local.':'Country estimates, not routes. Counts are retained mapped firewall, blocklist and IPS records (may overlap); ports are observed TCP/UDP destination ports. Up to 32 countries and 10 ports per country; visible nodes depend on available space throughout the orbit. Port bubble size reflects relative port frequency within that country. The slow orbit and neutral heartbeat are decorative, not traffic; coloured lights represent selected new observations. DNS is local. Motion shows selected new records; not delivery or severity.';
+      summary.textContent=tree?'Tree details':'Orbit details';note.textContent=tree?'Geographic groups, not network routes or unique attacks. Thermal memory sets the time since a tip was last newly observed; individual ports and their last active parent wither together. Opening or reconnecting restores only recent retained observations at their original server-relative age; no old or expired tips are renewed. Restore is limited to the retained event rings. Counts are observations since each active tip appeared, including active tips not displayed, not a rolling total. Up to 12 countries and three observed TCP/UDP ports per family; other active tips may be omitted. Thermal memory Off shows retained records without withering. Lights show selected observations, not delivery or severity. DNS is local. The four charts use individual record-count scales; incomplete UTC buckets are omitted.':'Country estimates, not routes. Counts are retained mapped firewall, blocklist and IPS records (may overlap); ports are observed TCP/UDP destination ports. Up to 32 countries and 10 ports per country; visible nodes depend on available space throughout the orbit. Port bubble size reflects relative port frequency within that country. The slow orbit and neutral heartbeat are decorative, not traffic; coloured lights represent selected new observations. DNS is local. Motion shows selected new records; not delivery or severity.';
       details.append(summary,note);
       const fullscreen=document.createElement('button');fullscreen.type='button';fullscreen.textContent='Fullscreen';fullscreen.addEventListener('click',()=>{if(document.fullscreenElement===stage)document.exitFullscreen();else stage.requestFullscreen?.().catch(()=>{});});
       controls.append(details,fullscreen);heading.append(scope,controls);
@@ -1249,6 +1250,34 @@
       useMinimalSessionCounter(el('activity-'+f+'-total'),el('session-'+f));
       metric.title=definition.textContent+' · Session total; rate for selected activity period.';
     }
+  }
+  if(tree){
+    const left=document.querySelector('.minimal-left'),right=document.querySelector('.nexus-right'),cards=document.querySelector('.activity-cards');
+    const mix=document.querySelector('.activity-mix'),brief=el('briefing-panel'),feed=document.querySelector('.ops-feed');
+    mix.querySelector('.ops-donut').hidden=false;
+    left.prepend(brief,mix);
+    const received=el('metric-received');right.querySelector('.source-status').after(received);
+    // Keep the existing recent-list writers and nodes available, but show only
+    // the shared chronological feed in this Feel.
+    for(const f of protectionFields)el('flow-'+f).hidden=true;
+    feed.hidden=false;feed.querySelector('h3').firstChild.textContent='Recent activity ';
+    write('ops-feed-label',source==='demo'?'DEMO · Simulated observations':'LIVE · Logged observations');
+    right.append(feed);
+    document.querySelector('.ops-trend').hidden=true;
+    const axis=document.createElement('p');axis.id='tree-activity-axis';axis.className='tree-activity-axis';
+    left.insertBefore(axis,el('minimal-coverage'));
+    for(const f of protectionFields){
+      const metric=el('metric-'+f),rate=el('activity-'+f+'-rate'),heading=metric.querySelector('h2');
+      const chart=document.createElementNS('http://www.w3.org/2000/svg','svg');
+      chart.id='tree-chart-'+f;chart.setAttribute('viewBox','0 0 1000 100');chart.setAttribute('preserveAspectRatio','none');
+      chart.setAttribute('role','img');chart.setAttribute('aria-label','Activity unavailable');
+      chart.setAttribute('class','tree-activity-chart');
+      const cap=document.createElement('small');cap.className='tree-chart-scale';cap.id='tree-scale-'+f;
+      const label=document.createElement('small');label.className='tree-session-caption';label.textContent='Session records';
+      heading.append(rate);metric.append(chart,cap,label);
+    }
+    el('minimal-coverage').textContent='Session totals · Waiting for activity report';
+    el('nexus-stage').setAttribute('aria-label','Observed geographic tree relationships');
   }
   write('brand-text',wallboardLabel);
   document.title=wallboardLabel+' | '+(tree?'Threat Tree / Living Canopy':nexus?'Nexus / Orbit':minimal?'Threat Wall / Minimal':tactical?'Threat Operations / Tactical':sentinel?'Sentinel':ops?'Security Operations':'Command Center');
@@ -1308,7 +1337,7 @@
     });
   }
   function renderBriefing(now,reset=false){
-    if(nexus||minimal||!latest)return;
+    if((nexus&&!tree)||minimal||!latest)return;
     if(!briefingInterval){displayBriefing('Observation','Briefing disabled in Settings','Selected source');return;}
     if(source==='demo'&&latest.demo.paused){rotation.clear();lastBriefing=-Infinity;displayBriefing('Demo paused','No new synthetic observations','DEMO · selected source');return;}
     if(now-lastBriefing<briefingInterval)return;
@@ -1528,14 +1557,14 @@
     }
     mode(now,reset?0:fields.slice(1).reduce((n,f)=>n+Math.max(0,next[f]-old[f]),0));
     latest=d;
-    renderMix(next);if(instruments)renderOpsSnapshot(d);
+    renderMix(next);if(instruments||tree)renderOpsSnapshot(d);
     observation.update(now,{reset,paused:source==='demo'&&d.demo.paused,fresh:newProtectionRecord(next,old)});renderObservation(now);
     if(reset){lastBriefing=-Infinity;rotation.clear();}
     renderBriefing(now,reset);
     if(!nexus&&(reset||delta.changed||delta.ipsChanged||delta.blocklistsChanged)){window.threatMapUpdate(d.events,delta.fresh,reset,d.ips.events,delta.freshIPS,d.blocklists.events,delta.freshBlocklists);}
     if(!nexus&&!reset&&delta.freshDNS)window.threatMapDNSHit(true);
     if(nexus)renderNexus(d,delta,reset);
-    if(!instruments&&!minimal)for(const f of fields.slice(1))rows(f);
+    if(!instruments&&!minimal&&!tree)for(const f of fields.slice(1))rows(f);
     if(!nexus&&(reset||delta.changed)){rankDirty=true;ranks(d,reset,now);}
     if(!nexus&&!minimal&&!reset&&delta.changed)pulsePorts(delta.fresh,now);
     write('sr-receiver',source==='demo'?(d.demo.paused?'Demo generator: Paused':'Demo generator: Running'):'UDP listener: Active · '+(d.last_received?'Logs observed':'Waiting for logs'));
@@ -1560,7 +1589,7 @@
   }
   function renderOpsFeed(){
     if(!latest)return;
-    const rows=mergedRows(latest,minutes,tactical?10:5),key=JSON.stringify(rows);if(rendered.get('ops-feed')===key)return;rendered.set('ops-feed',key);
+    const rows=mergedRows(latest,minutes,tree?12:tactical?10:5),key=JSON.stringify(rows);if(rendered.get('ops-feed')===key)return;rendered.set('ops-feed',key);
     reconcileChildren(el('ops-feed-rows'),rows.length?rows:[null],r=>r?JSON.stringify(r):'empty',r=>{
       const tr=document.createElement('tr');
       if(!r){const td=document.createElement('td');td.colSpan=4;td.textContent='No recent observations';tr.append(td);return tr;}
@@ -1853,6 +1882,27 @@
     const name=({'1h':'Last hour','24h':'Last 24 hours','7d':'Last 7 days'})[period];
     coverage.textContent=d?`Session totals · Rates/chart: ${name} · ${fmt(d.observed_seconds/60)}/${fmt(d.requested_seconds/60)} min observed`:`Session totals · ${name} rates/chart unavailable`;
     coverage.title=el('activity-coverage').textContent;
+    if(tree){
+      const length=d?.buckets?.length||0,from=Date.parse(d?.from),to=Date.parse(d?.to);
+      const time=t=>new Date(t).toISOString().slice(period==='1h'?11:5,16).replace('T',' ');
+      write('tree-activity-axis',length&&Number.isFinite(from)&&Number.isFinite(to)?`${time(from)} → ${time(to)} UTC · ${d.requested_seconds/length/60}-min buckets`:'Activity history unavailable');
+      coverage.textContent=d?`Session totals · ${name} · ${fmt(d.observed_seconds/60)}/${fmt(d.requested_seconds/60)} min observed · Individual scales (records/bucket); gaps incomplete`:`Session totals · ${name} activity unavailable`;
+      const key=JSON.stringify([d?.from,d?.to,d?.requested_seconds,d?.buckets]);
+      if(rendered.get('tree-charts')===key)return;
+      rendered.set('tree-charts',key);
+      for(const {family,peak,runs} of minimalActivityPaths(d,true)){
+        const chart=el('tree-chart-'+family),id='tree-fill-'+family,defs=svgNode('defs',{}),gradient=svgNode('linearGradient',{id,x1:'0%',x2:'0%',y1:'0%',y2:'100%',gradientUnits:'objectBoundingBox'});
+        gradient.append(svgNode('stop',{offset:0,'stop-color':'var(--source-color)','stop-opacity':.40}),svgNode('stop',{offset:1,'stop-color':'var(--source-color)','stop-opacity':.02}));defs.append(gradient);
+        const nodes=runs.length?[defs,svgNode('path',{d:'M12 91H988',class:'tree-chart-baseline'})]:[];
+        for(const {line,area} of runs){
+          if(area)nodes.push(svgNode('path',{d:area,fill:`url(#${id})`}));
+          nodes.push(svgNode('path',{d:line,class:'tree-chart-line'}));
+        }
+        chart.replaceChildren(...nodes);chart.parentElement.title=el('activity-'+family+'-coverage').textContent+' · Session total; rate for selected activity period.';write('tree-scale-'+family,runs.length?'0–'+fmt(peak):'No data');
+        chart.setAttribute('aria-label',runs.length?`${familyLabels[family]} · ${name} · independent count scale 0–${peak} per completed UTC bucket; incomplete buckets omitted`:'No fully observed activity buckets');
+      }
+      return;
+    }
     const key=JSON.stringify([d?.from,d?.to,d?.requested_seconds,d?.buckets]);
     if(rendered.get('minimal-chart')===key)return;
     rendered.set('minimal-chart',key);
@@ -1938,7 +1988,7 @@
   function renderMix(counts){
     const key=JSON.stringify(protectionFields.map(f=>counts[f]));if(rendered.get('mix')===key)return;rendered.set('mix',key);
     const mix=protectionMix(counts);
-    if(instruments&&!tactical){const donut=el('ops-donut');let offset=0,cursor=donut.querySelector('.ops-donut-segment');
+    if((instruments||tree)&&!tactical){const donut=el('ops-donut');let offset=0,cursor=donut.querySelector('.ops-donut-segment');
       for(const {family,percent} of mix){
         let segment=donut.querySelector('.ops-donut-segment.source-'+family);
         if(!(percent>0)){if(segment===cursor)cursor=segment?.nextElementSibling||null;segment?.remove();continue;}
@@ -1958,9 +2008,9 @@
     }
   }
   window.threatMapOverview={activity(d){
-    if(!nexus&&!minimal&&!d&&(/ activity (rise|fall)$/.test(el('briefing-topic').textContent)||['Storage warning','Storage gap'].includes(el('briefing-topic').textContent)))displayBriefing('Activity unavailable','Waiting for a fresh activity report','Selected source');
+    if((!nexus||tree)&&!minimal&&!d&&(/ activity (rise|fall)$/.test(el('briefing-topic').textContent)||['Storage warning','Storage gap'].includes(el('briefing-topic').textContent)))displayBriefing('Activity unavailable','Waiting for a fresh activity report','Selected source');
     if(!nexus&&!minimal&&d&&previousActivity&&canPulse())for(const f of fields){const coverage=f==='dns'?'dns_observed_seconds':f==='ips'||f==='blocklists'?'protection_observed_seconds':'observed_seconds';if(d[coverage]&&previousActivity[coverage]&&d[f]!==previousActivity[f]){const card=el('metric-'+f);restartPulse(card,'period-change');}}
-    previousActivity=d;updateMetricTrends(document.documentElement.classList.contains('snapshot-stale')?null:d);minutes=d?.dns_recent||[];activityAvailable=Boolean(d);if(minimal||nexus)renderMinimalActivity(d);if(nexus)rows('dns');else if(instruments)renderOpsActivity(d);else if(!minimal)rows('dns');write('sr-storage','Activity storage: '+(!d?'Unavailable':d.write_error?'Write error':d.lost_minutes_since_start?'Minutes not saved':d.persistent?'Persistent':'Memory only'));}};
+    previousActivity=d;updateMetricTrends(document.documentElement.classList.contains('snapshot-stale')?null:d);minutes=d?.dns_recent||[];activityAvailable=Boolean(d);if(minimal||nexus)renderMinimalActivity(d);if(tree)renderOpsFeed();else if(nexus)rows('dns');else if(instruments)renderOpsActivity(d);else if(!minimal)rows('dns');write('sr-storage','Activity storage: '+(!d?'Unavailable':d.write_error?'Write error':d.lost_minutes_since_start?'Minutes not saved':d.persistent?'Persistent':'Memory only'));}};
   function start(){if(stopped||document.hidden||stop)return;baseline=true;tick();clockTimer=setInterval(tick,1000);stop=window.threatMapLive({EventSource:window.EventSource,fetch:window.fetch.bind(window),schedule:setTimeout,cancel:clearTimeout,apply,status,sourceName:source,scope:window.threatMapSourceScope()});}
   function pause(){stop?.();stop=null;clearInterval(clockTimer);clearEffects();status('Paused while hidden');}
   document.addEventListener('visibilitychange',()=>document.hidden?pause():start());

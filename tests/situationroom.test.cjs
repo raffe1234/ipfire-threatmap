@@ -847,3 +847,30 @@ test('canopy reconstructs still-living tips after reconnect without renewing old
  assert.equal(m.groups(0).nodes[0].count,3);
  m.restore(nexusPeers(snapshot),0,NaN);assert.deepEqual(m.groups(0).nodes,[]);
 });
+
+test('Forest Observatory smooth curves use explicit independent family scales and preserve gaps',()=>{
+ const {minimalActivityPaths}=require('../web/situationroom.js');
+ const bucket=(matched,blocklists,ips,dns,observed=60,dnsObserved=60)=>({matched,blocklists,ips,dns,observed_seconds:observed,protection_observed_seconds:observed,dns_observed_seconds:dnsObserved});
+ const report={requested_seconds:300,buckets:[bucket(100,10,5,0),bucket(50,5,0,2),bucket(90,9,3,1,30,0),bucket(0,0,0,0,0,0),bucket(20,2,1,0)]};
+ const forest=minimalActivityPaths(report,true),nexus=minimalActivityPaths(report);
+ assert.deepEqual(forest.map(x=>x.peak),[100,10,5,2]);
+ assert.deepEqual(nexus.map(x=>x.peak),[100,100,100,100]);
+ assert.deepEqual(forest.map(x=>x.runs.length),[2,2,2,2]);
+ assert.equal(forest[0].runs[1].area,'');
+ assert.match(forest[3].runs[0].line,/^M109.6 91C.* 9$/);
+ assert.ok(minimalActivityPaths(null,true).every(x=>!x.runs.length));
+ const zero=minimalActivityPaths({requested_seconds:60,buckets:[bucket(0,0,0,0)]},true);
+ assert.ok(zero.every(x=>x.peak===1&&x.runs[0].line.endsWith('91h1')));
+});
+
+test('Forest Observatory moves shared instruments, uses the chronological feed and leaves Nexus chart separate',()=>{
+ const fs=require('node:fs'),js=fs.readFileSync('web/situationroom.js','utf8'),css=fs.readFileSync('web/situationroom.css','utf8');
+ assert.match(js,/left\.prepend\(brief,mix\)/);
+ assert.match(js,/right\.querySelector\('\.source-status'\)\.after\(received\)/);
+ assert.match(js,/if\(tree\)renderOpsFeed\(\);else if\(nexus\)rows\('dns'\)/);
+ assert.match(js,/minimalActivityPaths\(d,true\)/);
+ assert.match(js,/minimalActivityPaths\(d\)\)/);
+ assert.match(js,/if\(\(nexus&&!tree\)\|\|minimal\|\|!latest\)return/);
+ assert.match(css,/\[data-feel=threat-tree\] \.minimal-center\{grid-template-rows:minmax\(0,1fr\)\}/);
+ assert.match(css,/\[data-feel=threat-tree\]\[data-room-color=light\]\{--bg:#eef2e9/);
+});

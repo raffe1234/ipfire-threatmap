@@ -284,3 +284,6 @@
 }
 [data-skin-motion=slow] .skin-atmosphere canvas{animation-play-state:running!important}
 @media print{.skin-atmosphere{display:none!important}}
+
+:root[data-feel=threat-tree]{--skin-feel-panel:var(--panel)}
+:root[data-feel=threat-tree][data-room-color=light]{--skin-feel-panel:var(--panel)}
