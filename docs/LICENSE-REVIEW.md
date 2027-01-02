@@ -29,6 +29,15 @@ imagery and generated Skin scenes retain their existing attribution and
 terms. No new underlying artwork is introduced. See the
 [screenshot inventory](screenshots/README.md) for provenance and checksums.
 
+## 019f-docs — Forest Observatory capture follow-up
+
+The new animated Living Canopy capture is maintainer-supplied footage
+of version 1.23.7, visibly labelled Demo. It reuses the existing project
+UI and flag artwork; no new underlying artwork, real firewall records,
+audio or external dependency is added. See the [screenshot inventory](screenshots/README.md)
+for conversion details and checksums. Existing attribution and terms remain
+unchanged.
+
 ## Verified candidate (historical)
 
 - Version: `1.0.0-rc.1`; revision

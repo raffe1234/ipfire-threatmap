@@ -2,7 +2,7 @@
 
 [Project overview](../../README.md) · [User guide and Skin gallery](../USER-GUIDE.md#skin-gallery) · [Licenses and credits](../LICENSES.md)
 
-These are screenshots and an animation of IPFire ThreatMap, not
+These are screenshots and animations of IPFire ThreatMap, not
 illustrative mockups. Event visualizations use synthetic Demo data except
 for the explicitly labelled Threat Wall and Nexus / Orbit Live captures. Neither source
 represents a country's real threat level. The
@@ -59,6 +59,17 @@ animated 748 × 421 GIF89a recording (94 frames) of synthetic Demo activity.
 It was extracted without re-encoding from the uploaded ZIP archive. The
 recording predates patch 019e; it does not demonstrate the new synthetic
 traffic distribution. No real firewall events or addresses are represented.
+
+The maintainer supplied `film-2027-01-02_13.26.00.mkv` on 2027-01-02,
+a 3072 × 1728 recording of the completed 1.23.7 Forest Observatory in
+synthetic Demo mode. The full video was converted to
+`threat-tree-demo.gif` at 1152 × 648, 10 fps (96 frames, 9.6 seconds,
+2,006,459 bytes), using Lanczos scaling, a 128-colour adaptive palette
+and ordered dithering with a continuous loop. Audio and source metadata
+were omitted. No UI, events or text were added or altered. Sampled frames
+show the explicit Demo labels, the one-minute Thermal memory and
+five-minute activity buckets; no real firewall events or IP addresses
+are represented. The original MKV is kept outside the repository.
 
 The exact bundled files are listed in [SHA256SUMS](SHA256SUMS); verify
 from this directory with `sha256sum -c SHA256SUMS`.

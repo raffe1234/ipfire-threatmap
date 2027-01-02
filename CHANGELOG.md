@@ -1,5 +1,9 @@
 # Changelog
 
+## Documentation after 1.23.7 (019f-docs)
+
+- Add the maintainer’s animated Forest Observatory Demo capture to the README and User Guide gallery, with recorded provenance, SHA-256 and exact source inventory. Complete the Living Canopy documentation without changing the runtime or image version.
+
 ## Patch 019f-fix7 — Smooth Forest Observatory curves (1.23.7)
 
 - Restore standard five-minute activity buckets in the last-hour Living Canopy curves for Live and Demo. Keep the compact scroll-free wallboard and open markers for partially observed buckets. Remove the unused minute-resolution request option; longer periods and all other Feels retain their existing resolution.

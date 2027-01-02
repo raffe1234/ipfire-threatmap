@@ -982,3 +982,16 @@ lifecycle rules. No change to source streams, storage or capture limits.
 ### Canopy snapshot continuity
 
 Event snapshots expose `as_of` (server UTC snapshot clock); an initial SSE subscriber receives a current clock even without new events. The optional Demo state includes `paused_at` while paused. Living Canopy uses these references to restore only retained records within Thermal memory duration without making them fresh or replaying animations.
+
+
+### Forest Observatory (019f-fix5–fix7)
+
+Living Canopy rearranges shared Situation Room instruments instead of
+duplicating data or requests. Its side panels fit wide wallboards, with
+normal page scrolling on small viewports and a bounded chronological
+feed of up to twelve observations. The standard activity report supplies
+twelve five-minute buckets for the last hour; each family has its own
+count scale. Fully observed buckets form smooth curves, partially
+observed counts appear as separate open markers, and missing observations
+remain gaps. No special one-minute request option remains. Thermal memory,
+session totals and selected-period chart/rate scopes are independent.

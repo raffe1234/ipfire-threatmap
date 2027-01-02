@@ -384,11 +384,20 @@ Decorations are omitted in print.
 
 #### Threat Tree / Living Canopy
 
-Forest Observatory uses a dedicated forest/sage palette. The left column combines Intelligence Briefing, Protection Activity Mix and four session counters over smooth activity history curves. Rates and curves use the selected activity period; each curve has its own labelled count scale. Last-hour curves group completed UTC minutes into five-minute buckets. For all periods, partial observed counts are shown as open markers, and only fully observed buckets are connected. Gaps remain missing, not zero. The right column combines receiver status, received messages and as many recent observations as fit (up to twelve, in time order). Small screens use normal page scrolling. The tree and Thermal memory are unchanged.
+Forest Observatory uses a dedicated forest/sage palette. The left column combines Intelligence Briefing, Protection Activity Mix and four session counters over smooth activity history curves. Rates and curves use the selected activity period; each curve has its own labelled count scale. Last-hour curves group completed UTC minutes into five-minute buckets. For all periods, partial observed counts are shown as open markers, and only fully observed buckets are connected. Gaps remain missing, not zero. The right column combines receiver status, received messages and as many recent observations as fit (up to twelve, in time order). Small screens use normal page scrolling. The wallboard fits its side panels without internal scrollbars on wide displays; Thermal memory controls the tree independently of the activity-chart period.
 
 Select Threat Tree / Living Canopy under Situation Room → Appearance → Feel. The firewall is the bottom root of a geographic grouping of newly observed mapped firewall, blocklist and IPS records (retained records when Thermal memory is Off). Geography is an illustrative display taxonomy, not actual network routes. Up to 12 countries are selected by activity, with up to three observed TCP/UDP destination ports per family; omitted countries remain counted in the heading. The counts in the thermal view sum observations since each active tip first appeared, including active tips not currently shown, and are not a rolling total. FW, BL and IPS identify the three protection families. DNS is a separate local branch; no invented country or port. Counts may overlap and are not unique attacks.
 
 A common tapered trunk opens into asymmetric limbs, with activity-scaled country flags and round family and port tips. The canvas reserves space for dense port groups. A subtle 48-second sway is decorative and respects the resolved Map animations preference. Opening or reconnecting (including after a tab change or Settings navigation) restores still-living observations from the retained event rings at their original age using the server snapshot clock; new delivered observations then grow or refresh branches. Restoration is limited to the retained records, so after a gap or high throughput some previously displayed tips or counts may differ. No activity is written to browser storage. A paused Demo snapshot uses the server pause reference. Each country/family/destination-port tip has its own age, measured from the last newly observed matching record against Thermal memory duration. A tip loses its colour, turns brown, thins and disappears at the end of the selected duration; new matching records refresh it. The parent takes the age of its most recent visible child (or portless family activity), so the last tip and its parent wither together. Occupied port slots stay until expiry, with new tips filling vacancies; the display memory is bounded to 1,024 tip keys. Restoring a retained snapshot does not renew expired tips or replay event lights. Thermal memory Off shows retained records without withering. This does not indicate a threat ending. Selected fresh events produce short family-coloured light flows along their symbolic hierarchy, inward or outward according to the observed direction; local DNS and inward signals give the root a brief pulse. Animations stop when disabled, hidden, stale or Demo is paused. Original, Dark, Light, Follow System and Skins use the shared palette and wallboard controls. The diagram does not assert delivery, risk or exact location.
+
+<details>
+<summary>Threat Tree / Living Canopy — animated synthetic Demo recording (1.23.7)</summary>
+
+[![Animated Forest Observatory with living geographic branches, fading port tips, protection activity mix, four smooth five-minute curves and a chronological Demo feed.](screenshots/threat-tree-demo.gif)](screenshots/threat-tree-demo.gif)
+
+Unskinned forest-green wallboard with one-minute Thermal memory and a last-hour activity period. The 9.6-second recording shows synthetic observations; the branches are illustrative relationships, not actual network routes or a threat ranking.
+
+</details>
 
 #### Nexus / Orbit
 
@@ -516,8 +525,8 @@ Every Skin works with every Feel. The images below are real application
 captures of **synthetic Demo activity**; they do not represent real traffic,
 country threat rankings or live sky and weather conditions. All examples
 in the following three groups use the Extreme style and showcase the three
-original Feels. Tactical, Threat Wall / Minimal and Nexus / Orbit are shown
-separately above without Skins; all three are also available in the
+original Feels. Tactical, Threat Wall / Minimal, Nexus / Orbit and Threat Tree /
+Living Canopy are shown separately above without Skins; all four are also available in the
 [README gallery](../README.md#see-it-in-action).
 Click a Skin image to open its full-size 1920 × 1080 capture.
 
