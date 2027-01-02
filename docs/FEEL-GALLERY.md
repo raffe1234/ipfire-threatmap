@@ -29,14 +29,28 @@ for a static alternative. Select any image to open its full-size capture.
 A classic overview with the world map, activity counters, source status and
 compact operational panels.
 
+[![Animated Command Center showing simulated event trails, live-updating counters, source status and recent observations.](screenshots/command-center-demo.gif)](screenshots/command-center-demo.gif)
+
+<details>
+<summary>View the still image</summary>
+
 [![Command Center Situation Room with a flat world map, recent simulated events and protection activity counters.](screenshots/command-center-demo.webp)](screenshots/command-center-demo.webp)
+
+</details>
 
 ## Security Operations
 
 A flat world map surrounded by dense monitoring panels, observation coverage,
 event feeds, protection trends and an activity spectrum.
 
+[![Animated Security Operations showing simulated event trails, protection activity mix, coverage, trend and event feed.](screenshots/security-operations-demo.gif)](screenshots/security-operations-demo.gif)
+
+<details>
+<summary>View the still image</summary>
+
 [![Security Operations Situation Room with a glowing world map, observation coverage, event feed and protection trend charts.](screenshots/security-operations-demo.webp)](screenshots/security-operations-demo.webp)
+
+</details>
 
 ## Sentinel / Futuristic
 

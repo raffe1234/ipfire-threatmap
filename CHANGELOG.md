@@ -1,5 +1,9 @@
 # Changelog
 
+## Documentation after 1.23.7 (019f-docs5)
+
+- Add animated Command Center and Security Operations Demo recordings to the Feel Gallery, retaining their static alternatives and README thumbnails. Tactical remains a still-image example. No runtime or image version changes.
+
 ## Documentation after 1.23.7 (019f-docs4)
 
 - Show the four available Demo animations directly in the Feel Gallery, with expandable still-image alternatives. Keep README thumbnails static and retain the three still-only Feels. No runtime or image version changes.

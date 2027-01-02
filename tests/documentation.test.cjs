@@ -90,6 +90,8 @@ test('the visual documentation covers every Skin and Feel, style comparisons and
     assert.ok(gallery.includes(`](#${anchor})`), heading);
   }
   const animatedFeels = [
+    ['Command Center', 'command-center-demo.gif', 'command-center-demo.webp'],
+    ['Security Operations', 'security-operations-demo.gif', 'security-operations-demo.webp'],
     ['Sentinel / Futuristic', 'sentinel-demo-preview.gif', 'sentinel-demo.webp'],
     ['Threat Wall / Minimal', 'threat-wall-demo.gif', 'threat-wall-demo-still.webp'],
     ['Nexus / Orbit', 'nexus-orbit-demo.gif', 'nexus-orbit-demo-still.webp'],

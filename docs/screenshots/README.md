@@ -103,6 +103,24 @@ are first-frame extracts from their corresponding Demo GIFs, at the GIF’s
 original dimensions, encoded as WebP quality 91 with no source metadata.
 They provide full-size static alternatives to the animations.
 
+## Command Center and Security Operations animations (019f-docs5)
+
+The maintainer supplied two 3072 × 1728 recordings on 2027-01-02, both
+visibly labelled synthetic Demo. The full videos were converted to
+1152 × 648 GIFs, 10 fps (96 frames, 9.6 seconds), using Lanczos scaling,
+a 128-colour adaptive palette, ordered dithering and a continuous loop.
+Audio and source metadata were omitted. Sampled frames show no real
+firewall records or IP addresses. Original MKVs remain outside the
+repository; no UI, events or text were added or altered.
+
+| GIF | Source recording | Bytes |
+| --- | --- | ---: |
+| `command-center-demo.gif` | `film-2027-01-02_14.32.20.mkv` | 2,137,194 |
+| `security-operations-demo.gif` | `film-2027-01-02_14.31.00.mkv` | 2,423,972 |
+
+Existing static captures and README thumbnails remain unchanged.
+Tactical retains its existing still image.
+
 The exact bundled files are listed in [SHA256SUMS](SHA256SUMS); verify
 from this directory with `sha256sum -c SHA256SUMS`.
 

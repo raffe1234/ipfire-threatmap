@@ -53,6 +53,13 @@ Demo captures. No new artwork, real firewall records or external
 dependencies are added. See the [screenshot inventory](screenshots/README.md)
 for provenance and checksums. Existing attribution and terms remain unchanged.
 
+## 019f-docs5 — Command Center and Security Operations recordings
+
+The two maintainer-supplied animations are labelled synthetic Demo and
+reuse the existing UI and artwork. No new artwork, real firewall records,
+audio or external dependencies are added. See the [screenshot inventory](screenshots/README.md)
+for provenance and checksums. Existing attribution and terms remain unchanged.
+
 ## Verified candidate (historical)
 
 - Version: `1.0.0-rc.1`; revision
